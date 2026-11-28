@@ -127,7 +127,7 @@ export type MetricsData = {
   problems: string[];
 };
 
-const DEAL_COLUMNS = "id, stage, payment_status, event_date, created_at, subtotal_pretax, total_with_tax, amount_paid, company, source, archived, event_type";
+const DEAL_COLUMNS = "id, stage, payment_status, event_date, created_at, subtotal_pretax, total_with_tax, amount_paid, company, source, lead_source, archived, event_type";
 
 export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = new Date()): Promise<MetricsInputs> {
   const today = nyToday(now);
