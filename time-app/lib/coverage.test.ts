@@ -471,8 +471,8 @@ test("an instant reads back as the New York wall-clock value it was written from
 });
 
 test("a browser an hour ahead of New York still writes and reads New York time (2026-11-26)", () => {
-  // Alina entered the week of Dec 6 from a browser on UTC-4 and typed 1:30-10:30;
-  // read in the browser's zone it was saved as 12:30-9:30 Eastern.
+  // A browser on UTC-4 typing 1:30-10:30 must save 1:30-10:30 Eastern; read in the
+  // browser's zone it would save 12:30-9:30.
   const was = process.env.TZ;
   process.env.TZ = "America/Halifax";
   try {
