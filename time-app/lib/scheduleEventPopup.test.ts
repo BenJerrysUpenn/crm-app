@@ -67,12 +67,6 @@ const WEEK = "2030-09-15"; // a Sunday
 function edt(date: string, hhmm: string) {
   return new Date(`${date}T${hhmm}:00-04:00`).toISOString();
 }
-/** A datetime-local value for an instant, in this machine's zone, as the popup writes one. */
-function localInput(iso: string) {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const deal = (id: number, company: string, date: string, start: string, end: string, stage = "Booked Paid") => ({
   id, event_name: null, company, venue_name: null, contact_first_name: null, contact_last_name: null,
@@ -269,8 +263,8 @@ test("a new shift preselects the one event it fits", async () => {
     const panel = popup(page);
     assert.match(text(panel), /New shift/);
     const [start, end] = [...panel.querySelectorAll('input[type="datetime-local"]')];
-    await setValue(start, localInput(edt(MON, "11:00")));
-    await setValue(end, localInput(edt(MON, "14:30")));
+    await setValue(start, `${MON}T11:00`);
+    await setValue(end, `${MON}T14:30`);
     const type = [...panel.querySelectorAll("label")].find((l) => text(l).startsWith("Shift type"))!.querySelector("select")!;
     await setValue(type, "Catering");
     const field = eventField(page);
@@ -281,6 +275,59 @@ test("a new shift preselects the one event it fits", async () => {
     assert.equal(sent.at(-1)?.body?.deal_id, 700);
     const made = db.rows("shifts").at(-1)!;
     assert.equal(made.deal_id, 700);
+  });
+});
+
+// --- times are store time, whatever the browser's zone ------------------------------
+
+/** Run `fn` with this machine's clock on `zone`, as a manager's laptop out of town would be. */
+async function inZone(zone: string, fn: () => Promise<void>) {
+  const was = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    await fn();
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+}
+
+test("from a browser an hour ahead of New York, the popup shows and saves store time (2026-11-26)", async () => {
+  await inZone("America/Halifax", async () => {
+    await onSchedule(async (page) => {
+      // Saved 11:00-15:00 Eastern; the popup shows 11:00, not Halifax's 12:00.
+      await click(chip(page, ONE_FITS));
+      const [start, end] = [...popup(page).querySelectorAll('input[type="datetime-local"]')] as unknown as HTMLInputElement[];
+      assert.deepEqual([start.value, end.value], [`${MON}T11:00`, `${MON}T15:00`]);
+      await setValue(start, `${MON}T13:30`);
+      await setValue(end, `${MON}T22:30`);
+      await submit(page);
+      assert.equal(row(1).starts_at, edt(MON, "13:30"));
+      assert.equal(row(1).ends_at, edt(MON, "22:30"));
+    });
+  });
+});
+
+test("an end time before the start is refused and nothing is saved", async () => {
+  await onSchedule(async (page) => {
+    await click(chip(page, ONE_FITS));
+    const [start, end] = [...popup(page).querySelectorAll('input[type="datetime-local"]')];
+    await setValue(start, `${MON}T15:00`);
+    await setValue(end, `${MON}T11:00`);
+    await click(button(popup(page), "Submit"));
+    assert.match(text(popup(page)), /End time must be after the start time\./);
+    assert.deepEqual(sent, []);
+  });
+});
+
+test("a start time cleared to nothing is refused and nothing is saved", async () => {
+  await onSchedule(async (page) => {
+    await click(chip(page, ONE_FITS));
+    const [start] = [...popup(page).querySelectorAll('input[type="datetime-local"]')];
+    await setValue(start, "");
+    await click(button(popup(page), "Submit"));
+    assert.match(text(popup(page)), /Pick a valid start and end time\./);
+    assert.deepEqual(sent, []);
   });
 });
 
@@ -312,7 +359,7 @@ test("fixing the hours from the chip and saving writes no deal_id: the shift sta
   await onSchedule(async (page) => {
     await click(chip(page, ONE_FITS));
     const [, end] = [...popup(page).querySelectorAll('input[type="datetime-local"]')];
-    await setValue(end, localInput(edt(MON, "15:30")));
+    await setValue(end, `${MON}T15:30`);
     assert.equal(eventField(page).selected, "None");
     await submit(page);
     const save = sent.find((r) => r.method === "PATCH");
@@ -398,8 +445,8 @@ test("a linked shift moved to a day with one event that fits warns and clears, a
   await onSchedule(async (page) => {
     await click(chip(page, LINKED));
     const [start, end] = [...popup(page).querySelectorAll('input[type="datetime-local"]')];
-    await setValue(start, localInput(edt(MON, "11:00")));
-    await setValue(end, localInput(edt(MON, "15:00")));
+    await setValue(start, `${MON}T11:00`);
+    await setValue(end, `${MON}T15:00`);
     const field = eventField(page);
     assert.match(field.panelText, /This shift was on Thursday Linked, which is on another day\. Saving takes it off that event\./);
     assert.equal(field.selected, "None");
