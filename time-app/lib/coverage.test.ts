@@ -485,6 +485,13 @@ test("a browser an hour ahead of New York still writes and reads New York time (
   }
 });
 
+test("on a DST change day, an early-morning New York value is written in the offset that holds at that hour", () => {
+  // Spring forward 2026-03-08 at 02:00 EST: 03:30 is already EDT (UTC-4).
+  assert.equal(nyInputToIso("2026-03-08T03:30"), "2026-03-08T07:30:00.000Z");
+  // Fall back 2026-11-01 at 02:00 EDT: 03:00 is EST (UTC-5).
+  assert.equal(nyInputToIso("2026-11-01T03:00"), "2026-11-01T08:00:00.000Z");
+});
+
 // --- daylight saving --------------------------------------------------------
 
 test("DST fall-back (2026-11-01): wall clock, not elapsed time, decides cover", () => {
