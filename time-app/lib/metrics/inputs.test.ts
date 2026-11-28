@@ -158,7 +158,7 @@ function d(over: Partial<DealRow>): DealRow {
   };
 }
 
-test("leads are deals created that Sunday-to-Saturday week, by source; archived deals left out; a referral is its own channel", () => {
+test("leads are deals created that Sunday-to-Saturday week, by source; archived deals left out", () => {
   const weeks = leadsByWeek(
     [
       d({ id: 1, source: "form" }),
@@ -167,15 +167,26 @@ test("leads are deals created that Sunday-to-Saturday week, by source; archived 
       d({ id: 4, source: null, created_at: "2026-09-30T12:00:00Z" }),
       d({ id: 5, archived: 1 }),
       d({ id: 6, source: "phone", created_at: "2026-10-11T14:00:00Z" }), // Sunday: the next week
-      d({ id: 7, source: "phone", lead_source: "referral" }), // advocate-credited: referral, not phone
-      d({ id: 8, source: "form", lead_source: "joey@benjerryphilly.com" }), // a non-referral lead_source stays its source
     ],
     ["2026-09-27", "2026-10-04"],
   );
   assert.deepEqual(weeks, [
     { week: "2026-09-27", total: 1, form: 0, email: 0, phone: 0, referral: 0, other: 1 },
-    { week: "2026-10-04", total: 5, form: 2, email: 0, phone: 1, referral: 1, other: 1 },
+    { week: "2026-10-04", total: 3, form: 1, email: 0, phone: 1, referral: 0, other: 1 },
   ]);
+});
+
+test("a deal credited to an advocate partner counts once, as a referral, not in its intake source; any other lead_source keeps its source", () => {
+  const weeks = leadsByWeek(
+    [
+      d({ id: 1, source: "phone", lead_source: "referral" }),
+      d({ id: 2, source: null, lead_source: "referral" }),
+      d({ id: 3, source: "form", lead_source: "staff@example.com" }),
+      d({ id: 4, source: "email", lead_source: null }),
+    ],
+    ["2026-10-04"],
+  );
+  assert.deepEqual(weeks, [{ week: "2026-10-04", total: 4, form: 1, email: 1, phone: 0, referral: 2, other: 0 }]);
 });
 
 test("outreach: 'sequenced' is an email sent, 'replied' a reply; other events ignored; Sunday starts the week", () => {
