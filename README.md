@@ -404,7 +404,9 @@ is in-store except where it overlaps the same person's unpunched catering or mar
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
 house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
-back. Tests: `npm test` in `time-app/` includes
+back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (form, email,
+phone, referral, other); a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
+`deals.source`. Tests: `npm test` in `time-app/` includes
 `lib/metrics/*.test.ts`.
 
 The Bookkeeping passes card (bj-finance #937, `lib/metrics/passHistory.ts`,
