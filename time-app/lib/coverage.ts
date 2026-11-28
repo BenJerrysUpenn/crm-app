@@ -15,7 +15,8 @@
 //
 // Everything here is America/New_York wall-clock. Shifts are stored as UTC
 // instants, so the only timezone work is converting an instant to a NY date
-// plus a minute-of-day — after that it is integer arithmetic, which is what
+// plus a minute-of-day (nyWallClock; nyInputToIso converts a NY datetime-local
+// value back to an instant through it) — after that it is integer arithmetic, which is what
 // makes the DST weekends behave. On the fall-back day a 00:00–06:00 shift is
 // seven real hours but still covers wall-clock 00:00–06:00; on the
 // spring-forward day the same shift is five real hours and still covers

@@ -837,7 +837,8 @@ run in a read-only transaction. Where it runs: bj-box, from
 ## Event on a shift (time app)
 A shift added on the Schedule page says which event it is for through
 `shifts.deal_id`, the same column the shifts made for a booked deal carry. Managers
-and owners set it in the shift popup. The position says which events the dropdown
+and owners set it in the shift popup, whose start and end are New York wall-clock in any browser
+(`nyInput` and `nyInputToIso`, `time-app/lib/coverage.ts`). The position says which events the dropdown
 lists for the shift's New York date, with `archived = 0`, plus None:
 
 | Position | Field | Deal stages listed |
