@@ -58,6 +58,7 @@ import {
   formatDayLabel,
   formatMinutes,
   mergeIntervals,
+  nyInput,
   nyWallClock,
   resolveOpenWindow,
   uncovered,
@@ -2156,32 +2157,6 @@ export function wallClockInput(date: string, hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   const day = addDays(date, Math.floor(h / 24));
   return `${day}T${String(h % 24).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-/**
- * A New York datetime-local value ("2026-09-15T11:00") as an ISO instant, for
- * writing a fixed punch. Whatever time zone the browser is in, the fix means
- * New York wall clock, the same clock every finding is written in. Null when
- * the value is not a datetime-local.
- */
-export function nyInputToIso(local: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
-  const asUtc = Date.parse(`${local}:00Z`);
-  if (Number.isNaN(asUtc)) return null;
-  // New York's offset at an instant, as wall clock minus UTC.
-  const offsetAt = (ms: number) => {
-    const wall = nyWallClock(new Date(ms).toISOString());
-    return Date.parse(`${wall.date}T${formatMinutes(wall.minutes)}:00Z`) - ms;
-  };
-  let ms = asUtc - offsetAt(asUtc);
-  ms = asUtc - offsetAt(ms); // once more, for a value near a DST change
-  return new Date(ms).toISOString();
-}
-
-/** An instant as a New York datetime-local value. */
-function nyInput(iso: string): string {
-  const wall = nyWallClock(iso);
-  return `${wall.date}T${formatMinutes(wall.minutes)}`;
 }
 
 /**

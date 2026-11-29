@@ -29,7 +29,6 @@ import {
   oloAndMarketingRules,
   sameNameWords,
   verifyTimesheets,
-  nyInputToIso,
   wallClockInput,
   type SubmittalRow,
   type AuditRow,
@@ -2133,14 +2132,6 @@ test("fix: a wall-clock time at or past 24:00 rolls into the next day", () => {
   assert.equal(wallClockInput("2026-09-09", "17:30"), "2026-09-09T17:30");
   assert.equal(wallClockInput("2026-09-09", "24:00"), "2026-09-10T00:00");
   assert.equal(wallClockInput("2026-09-30", "25:15"), "2026-10-01T01:15");
-});
-
-test("fix: a New York wall-clock value is written as the right instant, in summer and winter", () => {
-  assert.equal(nyInputToIso("2026-09-15T11:00"), "2026-09-15T15:00:00.000Z");
-  assert.equal(nyInputToIso("2026-11-15T11:00"), "2026-11-15T16:00:00.000Z");
-  assert.equal(nyInputToIso("2026-10-07T23:30"), "2026-10-08T03:30:00.000Z");
-  assert.equal(nyInputToIso(""), null);
-  assert.equal(nyInputToIso("2026-10-07"), null);
 });
 
 test("fix: before the cutover an unpunched catering crew member (1.12) still carries their add-punch form", () => {

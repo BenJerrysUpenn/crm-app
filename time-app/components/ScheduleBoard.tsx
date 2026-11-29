@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Modal from "./Modal";
 import CheckWeekButton from "./CheckWeekButton";
 import { fmtTime } from "@/lib/format";
+import { nyInput, nyInputToIso } from "@/lib/coverage";
 import { formatHours } from "@/lib/shiftChecks";
 import {
   describeForSave,
@@ -57,19 +58,13 @@ function dayLabel(dateStr: string) {
     day: "numeric",
   });
 }
-// Convert a stored UTC timestamp to a datetime-local value in local wall time.
-function toLocalInput(iso: string) {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-// The popup's start and end are browser-local datetime-local values; the event
-// rule reads instants. An unfinished value is passed through as it is, and the
-// rule reads it as no date.
-function localInputInstant(value: string): string {
-  const at = new Date(value);
-  return Number.isNaN(at.getTime()) ? value : at.toISOString();
+// The popup's start and end are New York datetime-local values (nyInput,
+// nyInputToIso), whatever time zone the browser is in: a manager scheduling
+// from out of town types store time and the shift is saved as store time. The
+// event rule reads instants. An unfinished value is passed through as it is,
+// and the rule reads it as no date.
+function inputInstant(value: string): string {
+  return nyInputToIso(value) ?? value;
 }
 
 type Draft = {
@@ -255,7 +250,7 @@ export default function ScheduleBoard({
 
   // The shift in the popup against that day's events for its position. Null when
   // its position takes no event or its start is not a real time yet.
-  const draftDate = draft && eventKindOf(draft.position) !== null ? shiftDate(localInputInstant(draft.starts_at)) : null;
+  const draftDate = draft && eventKindOf(draft.position) !== null ? shiftDate(inputInstant(draft.starts_at)) : null;
   const draftDayEvents: ScheduleEvent[] | "loading" | "failed" | null =
     draftDate === null
       ? null
@@ -283,7 +278,7 @@ export default function ScheduleBoard({
   }, [outsideWeekDate]);
   const draftCurrentEvent = draft?.deal_id != null ? linkedEvents?.find((e) => e.id === draft.deal_id) ?? null : null;
   const draftFitting =
-    draft && Array.isArray(draftEvents) ? fittingEvents({ starts_at: localInputInstant(draft.starts_at), ends_at: localInputInstant(draft.ends_at) }, draftEvents) : [];
+    draft && Array.isArray(draftEvents) ? fittingEvents({ starts_at: inputInstant(draft.starts_at), ends_at: inputInstant(draft.ends_at) }, draftEvents) : [];
   const draftDropdown =
     draft && draftDate !== null && Array.isArray(draftEvents) && linkedEvents !== null
       ? eventDropdown({
@@ -490,8 +485,8 @@ export default function ScheduleBoard({
       id: s.id,
       employee_id: s.employee_id ?? "",
       location_id: String(s.location_id ?? ""),
-      starts_at: toLocalInput(s.starts_at),
-      ends_at: toLocalInput(s.ends_at),
+      starts_at: nyInput(s.starts_at),
+      ends_at: nyInput(s.ends_at),
       position: s.position ?? "",
       notes: s.notes ?? "",
       deal_id: s.deal_id ?? null,
@@ -506,13 +501,13 @@ export default function ScheduleBoard({
   // does not cover this shift (or could not be read) and is assigning anyway.
   async function save(confirmLong = false, confirmAvailability = false) {
     if (!draft) return;
-    const start = new Date(draft.starts_at);
-    const end = new Date(draft.ends_at);
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    const startIso = nyInputToIso(draft.starts_at);
+    const endIso = nyInputToIso(draft.ends_at);
+    if (!startIso || !endIso) {
       setErr("Pick a valid start and end time.");
       return;
     }
-    if (end <= start) {
+    if (endIso <= startIso) {
       setErr("End time must be after the start time.");
       return;
     }
@@ -523,8 +518,8 @@ export default function ScheduleBoard({
       const payload = {
         employee_id: draft.employee_id || null,
         location_id: draft.location_id ? Number(draft.location_id) : null,
-        starts_at: start.toISOString(),
-        ends_at: end.toISOString(),
+        starts_at: startIso,
+        ends_at: endIso,
         position: draft.position || null,
         notes: draft.notes || null,
         confirmLong,
