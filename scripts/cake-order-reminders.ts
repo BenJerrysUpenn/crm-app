@@ -12,25 +12,15 @@
 import { withPgCakeOrderStore } from "@/lib/cakeOrdersPg";
 import { runCakeOrderCli } from "../time-app/lib/cakeOrders/cli";
 import { claudeCli } from "../time-app/lib/cashCount/claudeCli";
-import { imapMailbox, mailRoute } from "../time-app/lib/cakeOrders/mail";
+import { imapMailbox } from "../time-app/lib/cakeOrders/mail";
 import { slackClient } from "../time-app/lib/cakeOrders/slack";
-
-// How the mailbox connection leaves (mail.ts mailRoute): read once, before
-// anything else, so a bad CAKE_ORDERS_IMAP_SSH is a usage error naming it.
-let connect: ReturnType<typeof mailRoute>;
-try {
-  connect = mailRoute(process.env);
-} catch (e) {
-  console.error(`[cake-orders] ERROR: ${e instanceof Error ? e.message : String(e)}`);
-  process.exit(2);
-}
 
 runCakeOrderCli(process.argv.slice(2), {
   env: process.env,
   now: () => new Date(),
   openStore: withPgCakeOrderStore,
   slackFor: slackClient,
-  mailFor: (login) => imapMailbox({ ...login, connect }),
+  mailFor: imapMailbox,
   claudeFor: (token) => claudeCli({ bin: process.env.CAKE_ORDERS_CLAUDE_BIN?.trim() || "claude", token, env: process.env }),
   out: (line) => console.log(line),
   err: (line) => console.error(line),

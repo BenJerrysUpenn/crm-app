@@ -39,12 +39,12 @@
 //   0  ran; what was due was posted, or nothing was due
 //   1  a failure: the database, Vault, the mailbox or Slack could not be used,
 //      migration 54 is not applied, or a step of the run failed (each printed)
-//   2  bad usage: unknown argument, or DATABASE_URL or
-//      CAKE_ORDERS_ORDER_ADDRESS missing
+//   2  bad usage: CAKE_ORDERS_IMAP_SSH not an ssh host name, an unknown
+//      argument, or DATABASE_URL or CAKE_ORDERS_ORDER_ADDRESS missing
 
 import type { AskClaude } from "../cashCount/claudeCli";
 import type { VaultReader } from "../cashCount/cli";
-import type { MailReader } from "./mail";
+import { mailRoute, type ImapOptions, type MailReader } from "./mail";
 import { runCakeOrderReminders, type CakeOrderResult } from "./run";
 import type { SlackClient } from "./slack";
 import type { CakeOrderStore } from "./store";
@@ -64,7 +64,7 @@ export type CakeOrderCliDeps = {
   now: () => Date;
   openStore: OpenCakeOrderStore;
   slackFor: (token: string) => SlackClient;
-  mailFor: (login: { user: string; password: string }) => MailReader;
+  mailFor: (opts: ImapOptions) => MailReader;
   claudeFor: (token: string) => AskClaude;
   out: (line: string) => void;
   err: (line: string) => void;
@@ -75,6 +75,15 @@ const USAGE = "usage: cake-order-reminders [--dry-run]  (DATABASE_URL and CAKE_O
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): Promise<number> {
+  // How the mailbox connection leaves (mail.ts mailRoute), read before
+  // anything else, so a bad CAKE_ORDERS_IMAP_SSH is a usage error naming it.
+  let connect: ImapOptions["connect"];
+  try {
+    connect = mailRoute(deps.env);
+  } catch (e) {
+    deps.err(`${TAG} ERROR: ${errText(e)}`);
+    return 2;
+  }
   let dryRun = false;
   for (const arg of argv) {
     if (arg === "--dry-run") dryRun = true;
@@ -118,7 +127,7 @@ export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): P
         now: deps.now().getTime(),
         store,
         slack: deps.slackFor(slackToken),
-        mail: deps.mailFor({ user: mailUser, password: mailPassword }),
+        mail: deps.mailFor({ user: mailUser, password: mailPassword, connect }),
         orderAddress,
         ask: claudeToken ? deps.claudeFor(claudeToken) : null,
         channel: deps.env.CAKE_ORDERS_SLACK_CHANNEL?.trim() || undefined,
