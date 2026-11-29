@@ -785,6 +785,7 @@ nothing and exits 1.
 | Vault `gmail_sender_address`, `gmail_app_password` | The mailbox the order emails reach and its Gmail app password (already in Vault), read over IMAP. Required |
 | Vault `claude_usage_token` | As for the cash count reminders. Missing means plain messages |
 | `CAKE_ORDERS_CLAUDE_BIN` | The `claude` executable (default: `claude` on `PATH`). Set in the droplet's systemd unit |
+| `CAKE_ORDERS_IMAP_SSH` | Optional: an ssh `Host` in the service user's ssh config; the mailbox connection then runs through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail). Unset connects straight to Gmail. The unit on bj-box sets `dell-imap`, because Gmail refuses its address |
 | `CAKE_ORDERS_SLACK_CHANNEL` | Optional: move the channel |
 
 ```
