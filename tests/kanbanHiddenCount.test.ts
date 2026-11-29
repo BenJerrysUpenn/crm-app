@@ -1,6 +1,6 @@
 // The pipeline board's "N hidden" figure (lib/boardDeals.ts): the board holds
 // only the open columns' deals, so the figure is the open-deal count the page
-// read, less the deals shown; with no count it falls back to the deals held.
+// read, less the deals shown; with no count it shows no hidden figure at all.
 //
 // Rendered to static markup: effects do not run, so nothing is read. The
 // browser client is built from synthetic settings and never called.
@@ -33,14 +33,18 @@ afterAll(() => {
 const deal = (id: number, stage: string) =>
   ({ id, stage, company: `Synthetic ${id}`, event_date: null, archived: 0 }) as unknown as Deal;
 
-function counter(openCount: number | null): string {
-  const html = renderToStaticMarkup(
+function board(openCount: number | null): string {
+  return renderToStaticMarkup(
     createElement(KanbanBoard, {
       initialDeals: [deal(1, "Open"), deal(2, "Booked Paid")],
       initialStages: DEFAULT_VISIBLE,
       initialOpenCount: openCount,
     }),
   );
+}
+
+function counter(openCount: number | null): string {
+  const html = board(openCount);
   const m = /(\d+) deals?(?:<!-- -->)*\s*<span[^>]*>(?:<!-- -->)*\s*·\s*(?:<!-- -->)*(-?\d+)(?:<!-- -->)* hidden/.exec(html);
   if (!m) throw new Error("no deal counter in the board");
   return `${m[1]} shown, ${m[2]} hidden`;
@@ -51,7 +55,9 @@ describe("KanbanBoard hidden-deal count", () => {
     expect(counter(30)).toBe("2 shown, 28 hidden");
   });
 
-  it("falls back to the deals held when the count failed", () => {
-    expect(counter(null)).toBe("2 shown, 0 hidden");
+  it("shows no hidden figure when the count failed, rather than a wrong one", () => {
+    const html = board(null);
+    expect(html).toMatch(/2(?:<!-- -->)*\s*deals/);
+    expect(html).not.toContain("hidden</span>");
   });
 });

@@ -11,6 +11,7 @@ import {
   loadStageDeals,
   replaceStageDeals,
   stagesToLoad,
+  stillOpen,
 } from "@/lib/boardDeals";
 import type { Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
@@ -103,5 +104,15 @@ describe("stagesToLoad", () => {
   it("keeps the loaded columns still open and forgets a closed one", () => {
     // Booked Paid was closed: it is no longer held, so reopening it reads it fresh.
     expect([...stagesToLoad(["Open", "Closed Lost"], loaded).kept]).toEqual(["Open"]);
+  });
+});
+
+describe("stillOpen", () => {
+  it("keeps only the read's columns that are still open", () => {
+    // Closed Lost was closed while its read was in flight.
+    expect(stillOpen(["Closed Lost", "Event Complete"], ["Open", "Event Complete"])).toEqual([
+      "Event Complete",
+    ]);
+    expect(stillOpen(["Open"], [])).toEqual([]);
   });
 });

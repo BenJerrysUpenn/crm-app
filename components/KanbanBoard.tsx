@@ -21,6 +21,7 @@ import {
   loadStageDeals,
   replaceStageDeals,
   stagesToLoad,
+  stillOpen,
 } from "@/lib/boardDeals";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
@@ -55,7 +56,7 @@ export default function KanbanBoard({
   /** The open deals of `initialStages`, read by the page. */
   initialDeals: Deal[];
   initialStages: readonly Stage[];
-  /** Open deals in every column, for the "N hidden" count; null if the count failed. */
+  /** Open deals in every column, for the "N hidden" count; null if the count failed (no figure shown). */
   initialOpenCount: number | null;
   userEmail?: string;
 }) {
@@ -110,7 +111,7 @@ export default function KanbanBoard({
         setToast({ message: `Could not load deals: ${error}`, kind: "error" });
         return;
       }
-      for (const s of missing) loadedStages.current.add(s);
+      for (const s of stillOpen(missing, visibleRef.current)) loadedStages.current.add(s);
       setDeals((prev) => replaceStageDeals(prev, missing, fresh));
     });
   }, [visibleStages, hydrated, supabase]);
@@ -125,12 +126,10 @@ export default function KanbanBoard({
       const stages = [...visibleRef.current];
       loadStageDeals(supabase, stages).then(({ deals: fresh, error }) => {
         if (error) return;
-        loadedStages.current = new Set(stages);
+        loadedStages.current = new Set(stillOpen(stages, visibleRef.current));
         setDeals((prev) => replaceStageDeals(prev, stages, fresh));
       });
-      countOpenDeals(supabase).then((n) => {
-        if (n !== null) setOpenCount(n);
-      });
+      countOpenDeals(supabase).then(setOpenCount);
     }
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
@@ -305,13 +304,15 @@ export default function KanbanBoard({
             <div className="flex items-center gap-3">
               <div className="text-sm text-slate-400 whitespace-nowrap">
                 {totalShown} {totalShown === 1 ? "deal" : "deals"}
-                {(visibleStages.length < STAGES.length ||
-                  searchQuery.trim() !== "") && (
-                  <span className="text-slate-500">
-                    {" "}
-                    · {(openCount ?? deals.length) - totalShown} hidden
-                  </span>
-                )}
+                {/* No count (it failed): no hidden figure, rather than a wrong one. */}
+                {openCount !== null &&
+                  (visibleStages.length < STAGES.length ||
+                    searchQuery.trim() !== "") && (
+                    <span className="text-slate-500">
+                      {" "}
+                      · {openCount - totalShown} hidden
+                    </span>
+                  )}
               </div>
               <ColumnFilter visible={visibleSet} onChange={setVisibleStages} />
             </div>

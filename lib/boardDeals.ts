@@ -31,7 +31,8 @@ export async function loadStageDeals(
 
 /**
  * How many open deals there are in every column, shown or not, for the
- * board's "N hidden" count. A count only: no rows are read. Null if it fails.
+ * board's "N hidden" count. A count only: no rows are read. Null if it fails:
+ * the board then shows no hidden figure rather than a wrong one.
  */
 export async function countOpenDeals(supabase: SupabaseClient): Promise<number | null> {
   const { count, error } = await supabase
@@ -73,4 +74,13 @@ export function stagesToLoad(
     load: visible.filter((s) => !loaded.has(s)),
     kept: new Set(visible.filter((s) => loaded.has(s))),
   };
+}
+
+/**
+ * The columns of a finished read that are still open. A column closed while
+ * its read was in flight is not marked as held, so opening it again reads it
+ * fresh instead of showing that read's rows.
+ */
+export function stillOpen(read: readonly Stage[], visible: readonly Stage[]): Stage[] {
+  return read.filter((s) => visible.includes(s));
 }
