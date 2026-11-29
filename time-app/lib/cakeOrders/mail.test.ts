@@ -180,23 +180,26 @@ test("IMAP dates and headers", () => {
 function fakeSsh(port: number) {
   const calls: { command: string; args: string[] }[] = [];
   let killed = 0;
+  let onKill = () => {};
+  const ended = new Promise<void>((resolve) => (onKill = resolve));
   const events = new EventEmitter();
   const spawn = (command: string, args: string[]) => {
     calls.push({ command, args });
     const sock = connect(port, "127.0.0.1");
-    return { stdin: sock, stdout: sock, kill: () => { killed++; sock.destroy(); }, once: (e: "error", fn: (err: Error) => void) => events.once(e, fn) };
+    return { stdin: sock, stdout: sock, kill: () => { killed++; sock.destroy(); onKill(); }, once: (e: "error", fn: (err: Error) => void) => events.once(e, fn) };
   };
-  return { calls, spawn, events, killed: () => killed };
+  /** Resolves when ssh is killed; a read that leaves ssh running never resolves it, so the test times out. */
+  return { calls, spawn, events, killed: () => killed, ended };
 }
 
-test("through ssh: runs ssh -W to Gmail's IMAP port via the named host, reads the mailbox, then ends ssh", async () => {
+test("through ssh: runs ssh -W to Gmail's IMAP port via the named host, reads the mailbox, then ends ssh", { timeout: 5000 }, async () => {
   const fake = await fakeGmail();
   const ssh = fakeSsh(fake.port);
   const box = imapMailbox({ user: "owner@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }) });
   const got = await box.search("to:orders@example.test");
   assert.equal(got.length, 2);
   assert.deepEqual(ssh.calls, [{ command: "ssh", args: ["-W", "imap.gmail.com:993", "dell-imap"] }]);
-  await new Promise((r) => setTimeout(r, 20));
+  await ssh.ended;
   assert.equal(ssh.killed(), 1);
 });
 
@@ -209,6 +212,25 @@ test("through ssh: an ssh that cannot start fails the read with that reason", as
   } };
   const box = imapMailbox({ user: "u@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }), timeoutMs: 2000 });
   await assert.rejects(box.search("x"), /ssh to dell-imap could not start: spawn ssh ENOENT/);
+});
+
+test("through ssh: without a stand-in, the ssh pipe carries TLS that names imap.gmail.com, so the relay sees no plain IMAP", async () => {
+  // The relay end of the pipe records what it is sent, then hangs up: a TLS
+  // ClientHello (record type 0x16) whose SNI is Gmail's IMAP host, never a
+  // plain-text IMAP command such as LOGIN.
+  let seen = Buffer.alloc(0);
+  server = createServer((sock: Socket) => {
+    sock.on("data", (chunk) => {
+      seen = Buffer.concat([seen, chunk]);
+      sock.destroy();
+    });
+  });
+  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+  const ssh = fakeSsh((server.address() as { port: number }).port);
+  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn }), timeoutMs: 2000 });
+  await assert.rejects(box.search("x"));
+  assert.equal(seen[0], 0x16, "a TLS handshake record");
+  assert.ok(seen.includes(Buffer.from("imap.gmail.com")), "the handshake names imap.gmail.com");
 });
 
 test("through ssh: a host that could be read as an ssh option is refused", () => {
