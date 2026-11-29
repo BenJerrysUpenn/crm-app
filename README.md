@@ -793,7 +793,7 @@ npm run cake-order-reminders -- --dry-run   # prints the plan, the unread emails
 npm run cake-order-reminders                # posts what is due
 ```
 Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database, Vault, the
-mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, or no
+mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` that is not an ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 
