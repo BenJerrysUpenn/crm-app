@@ -785,6 +785,7 @@ nothing and exits 1.
 | Vault `gmail_sender_address`, `gmail_app_password` | The mailbox the order emails reach and its Gmail app password (already in Vault), read over IMAP. Required |
 | Vault `claude_usage_token` | As for the cash count reminders. Missing means plain messages |
 | `CAKE_ORDERS_CLAUDE_BIN` | The `claude` executable (default: `claude` on `PATH`). Set in the droplet's systemd unit |
+| `CAKE_ORDERS_IMAP_SSH` | Optional: an ssh `Host` in the service user's ssh config; the mailbox connection then runs through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail). Unset connects straight to Gmail. The unit on bj-box sets `dell-imap`, because Gmail refuses its address |
 | `CAKE_ORDERS_SLACK_CHANNEL` | Optional: move the channel |
 
 ```
@@ -792,7 +793,7 @@ npm run cake-order-reminders -- --dry-run   # prints the plan, the unread emails
 npm run cake-order-reminders                # posts what is due
 ```
 Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database, Vault, the
-mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, or no
+mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` that is not an ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 

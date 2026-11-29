@@ -20,7 +20,7 @@ runCakeOrderCli(process.argv.slice(2), {
   now: () => new Date(),
   openStore: withPgCakeOrderStore,
   slackFor: slackClient,
-  mailFor: (login) => imapMailbox(login),
+  mailFor: imapMailbox,
   claudeFor: (token) => claudeCli({ bin: process.env.CAKE_ORDERS_CLAUDE_BIN?.trim() || "claude", token, env: process.env }),
   out: (line) => console.log(line),
   err: (line) => console.error(line),
