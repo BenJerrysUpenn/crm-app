@@ -13,6 +13,9 @@
 //                              set in the unit, not in this public repo)
 //   CAKE_ORDERS_CLAUDE_BIN     the claude executable (default: claude on PATH)
 //   CAKE_ORDERS_SLACK_CHANNEL  move the channel
+//   CAKE_ORDERS_IMAP_SSH       an ssh Host to reach Gmail's IMAP through
+//                              (`ssh -W`; mail.ts throughSsh). bj-box sets
+//                              dell-imap: Gmail refuses its datacenter address
 //
 // The tokens come from Supabase Vault at run time, over the same connection:
 //   slack_cake_orders_bot_token  the "Cake Orders" Slack app's bot token (required)

@@ -18,8 +18,9 @@
 // is never in an error, a log line or a command line. Every failure throws
 // with the server's own words, which never echo it.
 
+import { spawn as nodeSpawn } from "node:child_process";
 import { connect as tlsConnect } from "node:tls";
-import type { Duplex } from "node:stream";
+import { Duplex, type Readable, type Writable } from "node:stream";
 
 export const IMAP_HOST = "imap.gmail.com";
 export const IMAP_PORT = 993;
@@ -116,6 +117,44 @@ class ImapReader {
       line = `${line.slice(0, m.index)}\u0000${await this.line()}`;
     }
   }
+}
+
+/** What throughSsh needs of the ssh process: its pipes, a kill, and its spawn error. */
+export type SshChild = {
+  stdin: Writable;
+  stdout: Readable;
+  kill(): unknown;
+  once(event: "error", listener: (e: Error) => void): unknown;
+};
+
+export type SshRouteOptions = {
+  /** Starts ssh; tests hand a stand-in wired to a fake server. */
+  spawn?: (command: string, args: string[]) => SshChild;
+  /** Wraps the ssh pipe in TLS; tests hand back the plain pipe. */
+  secure?: (pipe: Duplex) => Duplex;
+};
+
+/**
+ * Opens the mailbox connection through `ssh -W imap.gmail.com:993 <host>`,
+ * where `<host>` is a Host in the service user's ssh config. Gmail refuses
+ * the app-password login from bj-box's datacenter address but takes it from
+ * the Dell's home one, so on bj-box the connection leaves through the Dell
+ * (withers-ventures-home droplet/README.md, "The cake order packing
+ * reminders"). TLS still runs end to end with Gmail, checked against
+ * imap.gmail.com: the Dell relays bytes it cannot read. ssh's own complaints
+ * go to stderr, so they land in the unit's journal.
+ */
+export function throughSsh(host: string, opts: SshRouteOptions = {}): () => Duplex {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(host)) throw new Error(`not an ssh host name: ${JSON.stringify(host)}`);
+  const spawn = opts.spawn ?? ((command, args) => nodeSpawn(command, args, { stdio: ["pipe", "pipe", "inherit"] }));
+  const secure = opts.secure ?? ((pipe) => tlsConnect({ socket: pipe, servername: IMAP_HOST }));
+  return () => {
+    const child = spawn("ssh", ["-W", `${IMAP_HOST}:${IMAP_PORT}`, host]);
+    const socket = secure(Duplex.from({ readable: child.stdout, writable: child.stdin }));
+    child.once("error", (e) => socket.destroy(new Error(`ssh to ${host} could not start: ${e.message}`)));
+    socket.once("close", () => child.kill());
+    return socket;
+  };
 }
 
 /** IMAP over TLS to Gmail, read only. See the top of this file. */

@@ -12,15 +12,20 @@
 import { withPgCakeOrderStore } from "@/lib/cakeOrdersPg";
 import { runCakeOrderCli } from "../time-app/lib/cakeOrders/cli";
 import { claudeCli } from "../time-app/lib/cashCount/claudeCli";
-import { imapMailbox } from "../time-app/lib/cakeOrders/mail";
+import { imapMailbox, throughSsh } from "../time-app/lib/cakeOrders/mail";
 import { slackClient } from "../time-app/lib/cakeOrders/slack";
+
+// CAKE_ORDERS_IMAP_SSH names an ssh Host the mailbox connection leaves
+// through (bj-box: dell-imap, since Gmail refuses its own address); unset, it
+// connects straight to Gmail.
+const imapSsh = process.env.CAKE_ORDERS_IMAP_SSH?.trim();
 
 runCakeOrderCli(process.argv.slice(2), {
   env: process.env,
   now: () => new Date(),
   openStore: withPgCakeOrderStore,
   slackFor: slackClient,
-  mailFor: (login) => imapMailbox(login),
+  mailFor: (login) => imapMailbox({ ...login, connect: imapSsh ? throughSsh(imapSsh) : undefined }),
   claudeFor: (token) => claudeCli({ bin: process.env.CAKE_ORDERS_CLAUDE_BIN?.trim() || "claude", token, env: process.env }),
   out: (line) => console.log(line),
   err: (line) => console.error(line),

@@ -14,12 +14,14 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, connect, type Server, type Socket } from "node:net";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 
 import { loadAppModule } from "../testing/fakeSupabase.ts";
 import type * as Mail from "./mail.ts";
 
 const mail = await loadAppModule<typeof Mail>("lib/cakeOrders/mail.ts");
-const { headerOf, imapDate, imapMailbox, imapQuote } = mail;
+const { headerOf, imapDate, imapMailbox, imapQuote, throughSsh } = mail;
 
 const PASSWORD = "abcd efgh ijkl mnop";
 const EMAIL_1 = "From: Someone <a@example.test>\r\nSubject: =?UTF-8?B?Q2FrZSDwn46C?=\r\nMessage-ID: <one@example.test>\r\n\r\nFirst body\r\n";
@@ -170,4 +172,47 @@ test("IMAP dates and headers", () => {
   assert.equal(headerOf(EMAIL_1, "Message-ID"), "<one@example.test>");
   assert.equal(headerOf(EMAIL_2, "Subject"), "Second folded");
   assert.equal(headerOf(EMAIL_2, "Message-ID"), "");
+});
+
+// --- through the Dell: `ssh -W imap.gmail.com:993 <host>` ------------------
+
+/** A stand-in ssh: its pipes are one plain socket to the fake server. */
+function fakeSsh(port: number) {
+  const calls: { command: string; args: string[] }[] = [];
+  let killed = 0;
+  const events = new EventEmitter();
+  const spawn = (command: string, args: string[]) => {
+    calls.push({ command, args });
+    const sock = connect(port, "127.0.0.1");
+    return { stdin: sock, stdout: sock, kill: () => { killed++; sock.destroy(); }, once: (e: "error", fn: (err: Error) => void) => events.once(e, fn) };
+  };
+  return { calls, spawn, events, killed: () => killed };
+}
+
+test("through ssh: runs ssh -W to Gmail's IMAP port via the named host, reads the mailbox, then ends ssh", async () => {
+  const fake = await fakeGmail();
+  const ssh = fakeSsh(fake.port);
+  const box = imapMailbox({ user: "owner@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }) });
+  const got = await box.search("to:orders@example.test");
+  assert.equal(got.length, 2);
+  assert.deepEqual(ssh.calls, [{ command: "ssh", args: ["-W", "imap.gmail.com:993", "dell-imap"] }]);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(ssh.killed(), 1);
+});
+
+test("through ssh: an ssh that cannot start fails the read with that reason", async () => {
+  const ssh = { spawn: () => {
+    const events = new EventEmitter();
+    const child = { stdin: new PassThrough(), stdout: new PassThrough(), kill: () => true, once: (e: "error", fn: (err: Error) => void) => events.once(e, fn) };
+    setTimeout(() => events.emit("error", new Error("spawn ssh ENOENT")), 5);
+    return child;
+  } };
+  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }), timeoutMs: 2000 });
+  await assert.rejects(box.search("x"), /ssh to dell-imap could not start: spawn ssh ENOENT/);
+});
+
+test("through ssh: a host that could be read as an ssh option is refused", () => {
+  assert.throws(() => throughSsh("-oProxyCommand=evil"), /not an ssh host name/);
+  assert.throws(() => throughSsh("dell imap"), /not an ssh host name/);
+  assert.throws(() => throughSsh(""), /not an ssh host name/);
 });
