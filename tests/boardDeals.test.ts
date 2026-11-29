@@ -75,12 +75,17 @@ describe("replaceStageDeals", () => {
     expect(next.find((d) => d.id === 1)?.event_date).toBe("a2");
   });
 
-  it("drops a deal that left a re-read stage and adds one that arrived, once", () => {
-    // Deal 2 moved Booked Paid -> Closed Lost elsewhere; Closed Lost is re-read.
+  it("drops a deal that left a re-read stage", () => {
+    // Deal 2 left Booked Paid elsewhere; Booked Paid is re-read and no longer has it.
     const next = replaceStageDeals(prev, ["Open", "Booked Paid"], [deal(1, "Open", "a")]);
     expect(ids(next)).toEqual([3, 1]);
+  });
+
+  it("holds a deal that arrived in a re-read stage once, in its new stage", () => {
+    // Deal 2 moved Booked Paid -> Closed Lost elsewhere; Closed Lost is re-read.
     const arrived = replaceStageDeals(prev, ["Closed Lost"], [deal(2, "Closed Lost", "b"), deal(3, "Closed Lost", "c")]);
     expect(ids(arrived)).toEqual([1, 2, 3]);
+    expect(arrived.find((d) => d.id === 2)?.stage).toBe("Closed Lost");
   });
 });
 
