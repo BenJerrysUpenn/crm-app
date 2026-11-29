@@ -157,6 +157,22 @@ export function throughSsh(host: string, opts: SshRouteOptions = {}): () => Dupl
   };
 }
 
+/**
+ * How the job's mailbox connection leaves, from its environment:
+ * CAKE_ORDERS_IMAP_SSH names an ssh Host to go through (bj-box sets
+ * dell-imap, since Gmail refuses its own address); unset or blank, straight
+ * to Gmail. Throws, naming the variable, for a value that is not a host name.
+ */
+export function mailRoute(env: Record<string, string | undefined>, opts: SshRouteOptions = {}): (() => Duplex) | undefined {
+  const host = env.CAKE_ORDERS_IMAP_SSH?.trim();
+  if (!host) return undefined;
+  try {
+    return throughSsh(host, opts);
+  } catch (e) {
+    throw new Error(`CAKE_ORDERS_IMAP_SSH: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** IMAP over TLS to Gmail, read only. See the top of this file. */
 export function imapMailbox(opts: ImapOptions): MailReader {
   const open = opts.connect ?? (() => tlsConnect({ host: IMAP_HOST, port: IMAP_PORT, servername: IMAP_HOST }));

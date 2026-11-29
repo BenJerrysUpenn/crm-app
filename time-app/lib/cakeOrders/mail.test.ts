@@ -21,7 +21,7 @@ import { loadAppModule } from "../testing/fakeSupabase.ts";
 import type * as Mail from "./mail.ts";
 
 const mail = await loadAppModule<typeof Mail>("lib/cakeOrders/mail.ts");
-const { headerOf, imapDate, imapMailbox, imapQuote, throughSsh } = mail;
+const { headerOf, imapDate, imapMailbox, imapQuote, mailRoute, throughSsh } = mail;
 
 const PASSWORD = "abcd efgh ijkl mnop";
 const EMAIL_1 = "From: Someone <a@example.test>\r\nSubject: =?UTF-8?B?Q2FrZSDwn46C?=\r\nMessage-ID: <one@example.test>\r\n\r\nFirst body\r\n";
@@ -237,4 +237,17 @@ test("through ssh: a host that could be read as an ssh option is refused", () =>
   assert.throws(() => throughSsh("-oProxyCommand=evil"), /not an ssh host name/);
   assert.throws(() => throughSsh("dell imap"), /not an ssh host name/);
   assert.throws(() => throughSsh(""), /not an ssh host name/);
+});
+
+test("the route: CAKE_ORDERS_IMAP_SSH unset or blank goes straight to Gmail; a host goes through it; a bad one is named", async () => {
+  assert.equal(mailRoute({}), undefined);
+  assert.equal(mailRoute({ CAKE_ORDERS_IMAP_SSH: "  " }), undefined);
+  assert.throws(() => mailRoute({ CAKE_ORDERS_IMAP_SSH: "-oProxyCommand=evil" }), /^Error: CAKE_ORDERS_IMAP_SSH: not an ssh host name/);
+  const fake = await fakeGmail();
+  const ssh = fakeSsh(fake.port);
+  const connect = mailRoute({ CAKE_ORDERS_IMAP_SSH: " dell-imap " }, { spawn: ssh.spawn, secure: (p) => p });
+  assert.ok(connect);
+  const got = await imapMailbox({ user: "owner@example.test", password: PASSWORD, connect }).search("to:orders@example.test");
+  assert.equal(got.length, 2);
+  assert.deepEqual(ssh.calls[0].args, ["-W", "imap.gmail.com:993", "dell-imap"]);
 });
