@@ -99,10 +99,11 @@ export default function KanbanBoard({
   // column closed is forgotten, so opening it again reads it fresh.
   useEffect(() => {
     if (!hydrated) return;
-    const missing = stagesToLoad(visibleStages, loadedStages.current);
-    loadedStages.current = new Set(
-      visibleStages.filter((s) => loadedStages.current.has(s)),
+    const { load: missing, kept } = stagesToLoad(
+      visibleStages,
+      loadedStages.current,
     );
+    loadedStages.current = kept;
     if (missing.length === 0) return;
     loadStageDeals(supabase, missing).then(({ deals: fresh, error }) => {
       if (error) {

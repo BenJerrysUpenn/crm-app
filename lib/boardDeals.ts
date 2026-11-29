@@ -60,10 +60,17 @@ export function replaceStageDeals(
   ];
 }
 
-/** The open columns whose deals the board does not hold yet. */
+/**
+ * What the board does when its open columns change: `load` is the open columns
+ * whose deals it does not hold yet, and `kept` the loaded columns still open.
+ * A closed column is forgotten, so opening it again reads it fresh.
+ */
 export function stagesToLoad(
   visible: readonly Stage[],
   loaded: ReadonlySet<Stage>,
-): Stage[] {
-  return visible.filter((s) => !loaded.has(s));
+): { load: Stage[]; kept: Set<Stage> } {
+  return {
+    load: visible.filter((s) => !loaded.has(s)),
+    kept: new Set(visible.filter((s) => loaded.has(s))),
+  };
 }

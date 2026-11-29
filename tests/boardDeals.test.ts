@@ -90,12 +90,18 @@ describe("replaceStageDeals", () => {
 });
 
 describe("stagesToLoad", () => {
-  it("is the open columns the board does not hold yet", () => {
-    const loaded = new Set<Stage>(["Open", "Booked Paid"]);
-    expect(stagesToLoad(["Open", "Closed Lost", "Booked Paid", "Event Complete"], loaded)).toEqual([
+  const loaded = new Set<Stage>(["Open", "Booked Paid"]);
+
+  it("loads the open columns the board does not hold yet", () => {
+    expect(stagesToLoad(["Open", "Closed Lost", "Booked Paid", "Event Complete"], loaded).load).toEqual([
       "Closed Lost",
       "Event Complete",
     ]);
-    expect(stagesToLoad(["Open"], loaded)).toEqual([]);
+    expect(stagesToLoad(["Open"], loaded).load).toEqual([]);
+  });
+
+  it("keeps the loaded columns still open and forgets a closed one", () => {
+    // Booked Paid was closed: it is no longer held, so reopening it reads it fresh.
+    expect([...stagesToLoad(["Open", "Closed Lost"], loaded).kept]).toEqual(["Open"]);
   });
 });
