@@ -7,7 +7,7 @@ import type { Deal } from "@/lib/types";
 // is opened, and switching back to the window re-reads only the open columns.
 // Every read is a full Supabase egress cost (the Free plan's 5 GB a month,
 // withers-ventures-home docs/system-bom.md "Plan limits"); reading every open
-// deal on every load and every window focus was about 2 MB each time, nine
+// deal on every load and every window focus costs about 2 MB each time, nine
 // tenths of it Closed Lost, Closed Below Min and Event Complete deals in
 // columns that are hidden by default. Archived deals are never read.
 
