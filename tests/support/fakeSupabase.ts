@@ -42,6 +42,7 @@ function builder(db: FakeDb, table: string) {
   let inserted: Row[] = [];
   let returning = false;
   let orderBy: { col: string; asc: boolean } | null = null;
+  let countOnly = false;
 
   const rows = () => (db.tables[table] ??= []);
 
@@ -83,6 +84,8 @@ function builder(db: FakeDb, table: string) {
       db.tables[table] = rows().filter((r) => !matched.includes(r));
       return { data: null, error: null };
     }
+    // select(cols, { count: "exact", head: true }): the count and no rows.
+    if (countOnly) return { data: null, error: null, count: matched.length } as never;
     const out = matched.map((r) => ({ ...r }));
     if (orderBy) {
       const { col, asc } = orderBy;
@@ -92,8 +95,9 @@ function builder(db: FakeDb, table: string) {
   }
 
   const b = {
-    select(_cols?: string) {
+    select(_cols?: string, opts?: { count?: "exact"; head?: boolean }) {
       if (op !== "select") returning = true;
+      if (opts?.head) countOnly = true;
       return b;
     },
     insert(r: Row | Row[]) {
