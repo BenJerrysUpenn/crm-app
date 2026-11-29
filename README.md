@@ -145,6 +145,15 @@ if the write fails.
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
 stay hidden. Within each column, cards sort by `event_date` ascending.
 
+The board reads only the columns that are open (`lib/boardDeals.ts`): the page reads the
+default columns, a column's deals are read when it is opened and dropped when it is closed,
+and switching back to the window re-reads the open columns only. The "N hidden" figure is a
+count of all open deals (`countOpenDeals`, no rows read), so it is not `deals.length`; when
+the count fails the board shows no hidden figure. A column is held as read only while it is
+open (`stillOpen`): one closed mid-read is read fresh when reopened.
+Every read is Supabase egress, which is capped (withers-ventures-home `docs/system-bom.md`,
+"Plan limits"): a new board read takes a stage list.
+
 ## Timestamps
 Deal timestamps are text. `deals.last_outbound_at`, `created_at`, `updated_at` and
 `thread_messages.sent_at` hold UTC, mostly with no Z or offset (`2026-10-22T19:17:14`).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -16,6 +16,13 @@ import type { Deal } from "@/lib/types";
 import { buildStagePatch, writeStageChange } from "@/lib/dealUpdate";
 import { requestBookedShifts } from "@/lib/bookedShiftsClient";
 import { matchesQuery } from "@/lib/search";
+import {
+  countOpenDeals,
+  loadStageDeals,
+  replaceStageDeals,
+  stagesToLoad,
+  stillOpen,
+} from "@/lib/boardDeals";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
 import DealDetailDrawer from "./DealDetailDrawer";
@@ -42,13 +49,23 @@ function loadVisible(): Stage[] {
 
 export default function KanbanBoard({
   initialDeals,
+  initialStages,
+  initialOpenCount,
   userEmail,
 }: {
+  /** The open deals of `initialStages`, read by the page. */
   initialDeals: Deal[];
+  initialStages: readonly Stage[];
+  /** Open deals in every column, for the "N hidden" count; null if the count failed (no figure shown). */
+  initialOpenCount: number | null;
   userEmail?: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [deals, setDeals] = useState<Deal[]>(initialDeals);
+  const [openCount, setOpenCount] = useState<number | null>(initialOpenCount);
+  // The columns whose deals `deals` holds (lib/boardDeals.ts). A ref, so the
+  // loaders below read the current set without re-running.
+  const loadedStages = useRef<Set<Stage>>(new Set(initialStages));
   const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const [visibleStages, setVisibleStages] = useState<Stage[]>([
@@ -76,21 +93,43 @@ export default function KanbanBoard({
   }, [visibleStages, hydrated]);
 
   const visibleSet = useMemo(() => new Set(visibleStages), [visibleStages]);
+  const visibleRef = useRef(visibleStages);
+  visibleRef.current = visibleStages;
+
+  // A column opened (or shown from saved settings) is read when it opens; a
+  // column closed is forgotten, so opening it again reads it fresh.
+  useEffect(() => {
+    if (!hydrated) return;
+    const { load: missing, kept } = stagesToLoad(
+      visibleStages,
+      loadedStages.current,
+    );
+    loadedStages.current = kept;
+    if (missing.length === 0) return;
+    loadStageDeals(supabase, missing).then(({ deals: fresh, error }) => {
+      if (error) {
+        setToast({ message: `Could not load deals: ${error}`, kind: "error" });
+        return;
+      }
+      for (const s of stillOpen(missing, visibleRef.current)) loadedStages.current.add(s);
+      setDeals((prev) => replaceStageDeals(prev, missing, fresh));
+    });
+  }, [visibleStages, hydrated, supabase]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
+  // Back on the window: re-read the open columns only, and the count.
   useEffect(() => {
     function onFocus() {
-      supabase
-        .from("deals")
-        .select("*")
-        .eq("archived", 0)
-        .order("event_date", { ascending: true })
-        .then(({ data, error }) => {
-          if (!error && data) setDeals(data as Deal[]);
-        });
+      const stages = [...visibleRef.current];
+      loadStageDeals(supabase, stages).then(({ deals: fresh, error }) => {
+        if (error) return;
+        loadedStages.current = new Set(stillOpen(stages, visibleRef.current));
+        setDeals((prev) => replaceStageDeals(prev, stages, fresh));
+      });
+      countOpenDeals(supabase).then(setOpenCount);
     }
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
@@ -265,13 +304,15 @@ export default function KanbanBoard({
             <div className="flex items-center gap-3">
               <div className="text-sm text-slate-400 whitespace-nowrap">
                 {totalShown} {totalShown === 1 ? "deal" : "deals"}
-                {(visibleStages.length < STAGES.length ||
-                  searchQuery.trim() !== "") && (
-                  <span className="text-slate-500">
-                    {" "}
-                    · {deals.length - totalShown} hidden
-                  </span>
-                )}
+                {/* No count (it failed): no hidden figure, rather than a wrong one. */}
+                {openCount !== null &&
+                  (visibleStages.length < STAGES.length ||
+                    searchQuery.trim() !== "") && (
+                    <span className="text-slate-500">
+                      {" "}
+                      · {openCount - totalShown} hidden
+                    </span>
+                  )}
               </div>
               <ColumnFilter visible={visibleSet} onChange={setVisibleStages} />
             </div>
