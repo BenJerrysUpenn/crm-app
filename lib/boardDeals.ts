@@ -31,7 +31,7 @@ export async function loadStageDeals(
 
 /**
  * How many open deals there are in every column, shown or not, for the
- * board's "N hidden" count. A count only: no rows are read.
+ * board's "N hidden" count. A count only: no rows are read. Null if it fails.
  */
 export async function countOpenDeals(supabase: SupabaseClient): Promise<number | null> {
   const { count, error } = await supabase
