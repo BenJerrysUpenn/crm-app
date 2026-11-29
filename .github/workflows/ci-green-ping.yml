@@ -7,8 +7,9 @@
 # .github/workflows/green-ping.yml through its caller template. crm-app cannot:
 # it is public, and GitHub does not let a public repo call a reusable workflow
 # from a private one. So the job below is that workflow's job copied whole (its
-# header explains each rule). Keep the two in step: when green-ping.yml changes,
-# copy its `steps:` here. The differences are only the triggers (this repo has no
+# header explains each rule). Nothing checks the two match: when green-ping.yml
+# changes, copy its `steps:` here in a crm-app PR (recorded in
+# withers-ventures-home docs/system-bom.md, the CI green ping row). The differences are only the triggers (this repo has no
 # CI workflow; its checks are the review fire and Vercel), review-required true,
 # and GitHub-hosted runners (a public repo must not run on the self-hosted bj-ci
 # hosts). The script reads the PR through the API and never checks out its code.
