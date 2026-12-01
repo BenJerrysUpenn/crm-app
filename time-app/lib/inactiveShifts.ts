@@ -23,6 +23,7 @@
 // reads need to know who worked them.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fmtDate } from "./format.ts";
 
 export type ReleasedShift = {
   id: number;
@@ -65,16 +66,10 @@ export async function releaseFutureShifts(
   return { ok: true, released: shifts };
 }
 
-const TZ = "America/New_York";
-
-function dayOf(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
-}
-
 /** The line the Team page shows after the change: how many shifts are open now, and which days. */
 export function releasedNotice(released: ReleasedShift[]): string | null {
   if (released.length === 0) return null;
-  const days = Array.from(new Set(released.map((s) => dayOf(s.starts_at))));
+  const days = Array.from(new Set(released.map((s) => fmtDate(s.starts_at))));
   const n = released.length;
   return `${n} upcoming shift${n === 1 ? " is" : "s are"} now open on the schedule (${days.join(", ")}). Assign them from the Schedule page.`;
 }
