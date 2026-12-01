@@ -45,7 +45,7 @@ export type Actor = { me: Profile; origin: string };
 type Outcome = { ok: true; result: string } | { ok: false; result: string };
 
 // Supabase hands back { data, error }; the error is advisory, and every read
-// and write on the lifecycle/offboarding chain must act on it. A swallowed
+// and write on the lifecycle, invite and fob chain must act on it. A swallowed
 // read error is the dangerous one: the steps read returning no rows reads as
 // "every step is done" and closes an open record (#330). A swallowed write
 // error reports a change that never happened. Turn either into a thrown error.
@@ -84,21 +84,27 @@ export async function listLifecycles(
   client: SupabaseClient,
   opts: { limit?: number } = {},
 ): Promise<LifecycleWithSteps[]> {
-  const { data: recs } = await client
-    .from("staff_lifecycle")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(opts.limit ?? 50);
+  const recs = orThrow(
+    await client
+      .from("staff_lifecycle")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(opts.limit ?? 50),
+    "list records",
+  );
   const rows = (recs as Lifecycle[]) ?? [];
   if (!rows.length) return [];
-  const { data: steps } = await client
-    .from("staff_lifecycle_steps")
-    .select("*")
-    .in(
-      "lifecycle_id",
-      rows.map((r) => r.id),
-    )
-    .order("seq", { ascending: true });
+  const steps = orThrow(
+    await client
+      .from("staff_lifecycle_steps")
+      .select("*")
+      .in(
+        "lifecycle_id",
+        rows.map((r) => r.id),
+      )
+      .order("seq", { ascending: true }),
+    "list steps",
+  );
   const byId = new Map<number, LifecycleStep[]>();
   for (const s of (steps as LifecycleStep[]) ?? []) {
     const arr = byId.get(s.lifecycle_id) ?? [];
@@ -177,7 +183,10 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
       origin: actor.origin,
     });
     if (!r.ok) return { ok: false, result: r.error };
-    await admin.from("staff_lifecycle").update({ employee_id: r.user_id }).eq("id", rec.id);
+    orThrow(
+      await admin.from("staff_lifecycle").update({ employee_id: r.user_id }).eq("id", rec.id),
+      "save employee id",
+    );
     rec.employee_id = r.user_id;
     return {
       ok: true,
@@ -250,11 +259,10 @@ async function assignFob(
   employee_id: string,
   card_id: string,
 ): Promise<Outcome> {
-  const { data: existing } = await admin
-    .from("staff_cards")
-    .select("employee_id")
-    .eq("card_id", card_id)
-    .maybeSingle();
+  const existing = orThrow(
+    await admin.from("staff_cards").select("employee_id").eq("card_id", card_id).maybeSingle(),
+    "read card",
+  );
   if (existing && existing.employee_id !== employee_id)
     return { ok: false, result: `Card ${card_id} is already assigned to someone else` };
   if (existing) return { ok: true, result: `Card ${card_id} was already assigned to this person` };

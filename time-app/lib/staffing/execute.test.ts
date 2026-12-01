@@ -208,3 +208,102 @@ test("a failed reopen write throws instead of silently leaving the record closed
 
   assert.equal(db.rows("staff_lifecycle")[0].status, "done");
 });
+
+// ---------------------------------------------------------------------------
+// listLifecycles, the invite employee_id write, and the fob card read (#775)
+// ---------------------------------------------------------------------------
+
+const EMPLOYEE = "00000000-0000-0000-0000-00000000000b";
+const { createAdminClient } = await loadAppModule<typeof import("../supabase/admin.ts")>(
+  "lib/supabase/admin.ts",
+);
+const admin = () => createAdminClient();
+
+function inviteForm() {
+  return {
+    email: "new.hire@example.test",
+    legal_name: "Pat Placeholder",
+    role: "employee",
+  };
+}
+
+test("a failed records read in listLifecycles throws instead of an empty board", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.missingTables = ["staff_lifecycle"];
+
+  await assert.rejects(execute.listLifecycles(admin()), /staffing list records/);
+});
+
+test("a failed steps read in listLifecycles throws instead of steps: []", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "final_pay" })];
+  db.missingTables = ["staff_lifecycle_steps"];
+
+  await assert.rejects(execute.listLifecycles(admin()), /staffing list steps/);
+});
+
+test("listLifecycles returns records with their steps when both reads succeed", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "final_pay" })];
+
+  const rows = await execute.listLifecycles(admin());
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].steps.length, 1);
+});
+
+test("a failed employee_id write fails the invite step and records nothing further", async () => {
+  db.tables.staff_lifecycle = [lifecycle({ kind: "invite", form: inviteForm() })];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "withers_time_invite", seq: 1, mode: "auto" }),
+    step({ id: 11, key: "fob_assign", seq: 2, mode: "auto" }),
+  ];
+  // The invite itself succeeds; the write saving the new profile id on the
+  // record is refused.
+  db.missingColumns = { staff_lifecycle: ["employee_id"] };
+
+  const rec = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
+
+  assert.equal(rec.steps[0].status, "failed");
+  assert.match(String(rec.steps[0].result), /staffing save employee id/);
+  assert.equal(db.rows("staff_lifecycle")[0].employee_id, null);
+  // The chain stopped at the failure: the next step never ran.
+  assert.equal(db.rows("staff_lifecycle_steps")[1].status, "pending");
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+});
+
+test("a failed card read throws and assigns nothing", async () => {
+  db.tables.staff_lifecycle = [lifecycle({ kind: "invite", employee_id: EMPLOYEE })];
+  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "fob_assign", mode: "manual" })];
+  db.tables.staff_cards = [];
+  db.missingTables = ["staff_cards"];
+
+  await assert.rejects(
+    execute.completeManualStep(1, "fob_assign", { fob_card_id: "CARD-1" }, actor),
+    /staffing read card/,
+  );
+
+  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
+});
+
+test("a failed card write reports the error and leaves the step pending", async () => {
+  db.tables.staff_lifecycle = [lifecycle({ kind: "invite", employee_id: EMPLOYEE })];
+  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "fob_assign", mode: "manual" })];
+  db.tables.staff_cards = [];
+  // The read of the card succeeds; the world moves before the insert reaches
+  // the database, which now refuses the column the insert names.
+  db.beforeWrite = (table) => {
+    if (table === "staff_cards") db.missingColumns = { staff_cards: ["employee_id"] };
+  };
+
+  const { error } = await execute.completeManualStep(
+    1,
+    "fob_assign",
+    { fob_card_id: "CARD-1" },
+    actor,
+  );
+
+  assert.ok(error);
+  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
+  assert.equal(db.rows("staff_cards").length, 0);
+});
