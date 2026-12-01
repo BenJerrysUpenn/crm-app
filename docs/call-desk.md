@@ -122,6 +122,9 @@ row stays on the desk and stays fully workable — notes, Generate deal, the
 expanded details, the recording upload. The only thing the gate ever touches is
 the **Call now** button.
 
+One exception: a snoozed prospect (`snoozed` on the row, README "Snooze") is left off the queue unless a
+search is running; then the row shows greyed.
+
 **And nothing is explained twice.** Her second ruling the same day, after the
 first live session (bj-finance #424): *"reduce row bloat: I need these red
 crossed-out lines gone, and the 'say first' is already in the script. Then we
@@ -298,7 +301,7 @@ do-not-call request outlives every relationship and every mis-tap.
 
 | Method + path | Body | Effect / response |
 | --- | --- | --- |
-| `GET /api/call-desk/queue` | – | `{ rows: CallDeskRow[] }` from the view |
+| `GET /api/call-desk/queue` | – | `{ rows: CallDeskRow[] }` from the view, each marked `snoozed` when every deal the prospect has in progress is snoozed (`lib/callDesk/snoozed.ts`) |
 | `POST /api/call-desk/prospects/[id]/calls` | `{}` | **409 `{ error, block_reason }`** when `callBlockReason` (re-computed server-side from `call_desk_queue`, never from the client) is non-null — see the gate above; otherwise insert 'called' event (`by`, `via`, `started_at`); `{ event_id }` |
 | `POST /api/call-desk/prospects/[id]/reopen` | – | RPC `call_desk_reopen`; 409 if the prospect is not `called_lost`; `{ ok, prospect_id }` |
 | `POST /api/call-desk/dnc/import` | `{ csv, source: 'national'\|'pa_list', mark_clear? }` | parses every 10-digit number out of `csv`, RPC `call_desk_dnc_import`; `{ ok, numbers, matched, cleared }` |
