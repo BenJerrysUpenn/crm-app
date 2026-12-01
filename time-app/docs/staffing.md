@@ -79,7 +79,10 @@ to press Re-invite.
 
 ## Re-invite
 
-Per row. Re-sends the Withers-time sign-in link (and reactivates the profile),
+Per row. Re-sends the Withers-time sign-in link (and reactivates the profile, and
+lifts the login ban an offboarding set: `updateUserById(id, { ban_duration: "none" })`,
+done last and only when `banned_until` is still in the future; if the lift
+fails the step fails and Re-invite can be pressed again),
 plus whichever other systems are ticked (none by default). Same steps as above
 for the ticked systems. This is how the per-person Square login rollout runs:
 tick Square on each row.
