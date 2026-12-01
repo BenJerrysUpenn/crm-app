@@ -152,6 +152,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["app/email-campaigns/**", "app/api/email-campaigns/**", "lib/emailCampaignsPrototype/**", "components/emailCampaignsPrototype/**", "supabase/crm/013*.sql", "supabase/crm/014*.sql"]
     docs: [README.md]
+  - paths: ["time-app/lib/inactiveShifts.ts", "time-app/lib/teamArchive.ts", "time-app/app/api/profiles/[id]/route.ts"]
+    docs: [README.md, time-app/docs/staffing.md]
 
 deploy_notes: >-
   This repository deploys through Vercel previews: every branch gets a preview URL, the
