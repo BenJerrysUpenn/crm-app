@@ -23,6 +23,8 @@ import {
   stagesToLoad,
   stillOpen,
 } from "@/lib/boardDeals";
+import { isSnoozed, openColumnDeals, wakeCountdown } from "@/lib/snooze";
+import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
 import DealDetailDrawer from "./DealDetailDrawer";
@@ -72,6 +74,9 @@ export default function KanbanBoard({
     ...DEFAULT_VISIBLE,
   ]);
   const [searchQuery, setSearchQuery] = useState("");
+  // The Open column's "Snoozed (N)" toggle: on, the snoozed deals show there
+  // greyed out with a countdown (lib/snooze.ts); Wake is in the drawer.
+  const [showSnoozed, setShowSnoozed] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -141,13 +146,20 @@ export default function KanbanBoard({
     [deals, searchQuery],
   );
 
-  const byStage = useMemo(() => {
+  // Eastern today, for which Open deals are asleep. Re-read every render, so
+  // a deal whose wake date arrives shows again on the next render after it.
+  const today = easternTodayYmd();
+  const searching = searchQuery.trim() !== "";
+
+  const { byStage, open } = useMemo(() => {
     const map = new Map<Stage, Deal[]>();
     for (const stage of STAGES) map.set(stage, []);
     for (const deal of filteredDeals) {
       const bucket = map.get(deal.stage as Stage);
       if (bucket) bucket.push(deal);
     }
+    const open = openColumnDeals(map.get("Open")!, today, showSnoozed, searching);
+    map.set("Open", open.shown);
     for (const stage of STAGES) {
       map.get(stage)!.sort((a, b) => {
         const ad = a.event_date ?? "9999-12-31";
@@ -155,8 +167,17 @@ export default function KanbanBoard({
         return ad.localeCompare(bd);
       });
     }
-    return map;
-  }, [filteredDeals]);
+    return { byStage: map, open };
+  }, [filteredDeals, today, showSnoozed, searching]);
+
+  // A snoozed card shows only its countdown; Wake is in the deal drawer.
+  const countdownFor = useCallback(
+    (deal: Deal) =>
+      isSnoozed(deal, today)
+        ? wakeCountdown(deal.snoozed_until!, today)
+        : undefined,
+    [today],
+  );
 
   // Inline payment-status toggle (click the Deposit/Paid pill on a
   // card). Optimistic update with rollback on error.
@@ -209,6 +230,11 @@ export default function KanbanBoard({
                 stage: patch.stage,
                 is_active: patch.is_active,
                 updated_at: patch.updated_at,
+                // Leaving Open ends a snooze (Catering-Manager migration 032
+                // clears it in the database on the same write).
+                ...(patch.stage !== "Open"
+                  ? { snoozed_until: null, snoozed_at: null }
+                  : {}),
               }
             : d,
         ),
@@ -228,6 +254,8 @@ export default function KanbanBoard({
                   ...d,
                   stage: previousStage,
                   is_active: previousActive,
+                  snoozed_until: deal.snoozed_until ?? null,
+                  snoozed_at: deal.snoozed_at ?? null,
                 }
               : d,
           ),
@@ -275,8 +303,9 @@ export default function KanbanBoard({
     [deals, moveDealToStage],
   );
 
+  // A snoozed deal is in the "hidden" figure whether or not it is on screen.
   const totalShown = visibleStages.reduce(
-    (sum, s) => sum + (byStage.get(s)?.length ?? 0),
+    (sum, s) => sum + (s === "Open" ? open.awakeCount : (byStage.get(s)?.length ?? 0)),
     0,
   );
 
@@ -331,6 +360,17 @@ export default function KanbanBoard({
                     deals={byStage.get(stage) ?? []}
                     onCardClick={(deal) => setSelectedDealId(deal.id)}
                     onTogglePayment={togglePaymentStatus}
+                    {...(stage === "Open"
+                      ? {
+                          snoozed: {
+                            count: open.snoozedCount,
+                            awakeCount: open.awakeCount,
+                            showing: showSnoozed,
+                            onToggle: () => setShowSnoozed((v) => !v),
+                          },
+                          countdownFor,
+                        }
+                      : {})}
                   />
                 ))
               )}

@@ -152,6 +152,10 @@ documentation_map:
     docs: [README.md]
   - paths: ["app/email-campaigns/**", "app/api/email-campaigns/**", "lib/emailCampaignsPrototype/**", "components/emailCampaignsPrototype/**", "supabase/crm/013*.sql", "supabase/crm/014*.sql"]
     docs: [README.md]
+  - paths: ["lib/snooze.ts", "lib/snoozeWrite.ts", "components/SnoozeControl.tsx", "components/DealCard.tsx", "components/KanbanColumn.tsx"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
+    docs: [README.md, docs/call-desk.md]
 
 deploy_notes: >-
   This repository deploys through Vercel previews: every branch gets a preview URL, the

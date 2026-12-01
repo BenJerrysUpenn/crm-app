@@ -569,7 +569,8 @@ export function ProspectCard({
     <li
       className={`rounded-lg border bg-slate-900 px-3 py-3 ${
         pendingEventId ? "border-rose-800" : "border-slate-800"
-      }`}
+      }${row.snoozed ? " opacity-50" : ""}`}
+      title={row.snoozed ? "Every deal in progress for this prospect is snoozed" : undefined}
     >
       <div
         role="button"
@@ -707,7 +708,8 @@ export function ProspectTableRow({
         onClick={onToggle}
         className={`cursor-pointer align-top border-t border-slate-800 hover:bg-slate-900/60 ${
           pendingEventId ? "bg-rose-950/20" : ""
-        }`}
+        }${row.snoozed ? " opacity-50" : ""}`}
+        title={row.snoozed ? "Every deal in progress for this prospect is snoozed" : undefined}
       >
         <td className="px-3 py-3">
           <div className="text-slate-100 font-medium">

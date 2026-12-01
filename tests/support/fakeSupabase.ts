@@ -1,6 +1,6 @@
 // A small in-memory stand-in for the supabase-js query builder: enough of
-// select / insert / update / delete with eq, is, not-is-null, in, like, an or of
-// likes, lt and gt filters, order, and maybeSingle for the event-change store to
+// select / insert / update / delete with eq, is, not-is-null, not-in, in, like,
+// an or of likes or ilikes, lt and gt filters, order, and maybeSingle for the event-change store to
 // run against real rows. A filter that is not implemented throws, so a store that
 // starts using one fails loudly instead of matching everything.
 
@@ -33,6 +33,26 @@ function likeFilter(col: string, pattern: string): Filter {
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*");
   const re = new RegExp(`^${escaped}$`);
   return (r) => typeof r[col] === "string" && re.test(r[col] as string);
+}
+
+// ILIKE: % and _ are wildcards, case is ignored, and nothing is trimmed.
+function ilikeFilter(col: string, pattern: string): Filter {
+  const escaped = pattern
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/%/g, ".*")
+    .replace(/_/g, ".");
+  const re = new RegExp(`^${escaped}$`, "i");
+  return (r) => typeof r[col] === "string" && re.test(r[col] as string);
+}
+
+// A PostgREST list or or= operand: a bare value, or one in double quotes with
+// no double quote inside it. Anything else is a request PostgREST would refuse,
+// so it throws.
+function unquote(value: string): string {
+  const quoted = /^"([^"]*)"$/.exec(value);
+  if (quoted) return quoted[1];
+  if (value.includes('"')) throw new Error(`fake supabase: malformed value ${value}`);
+  return value;
 }
 
 function builder(db: FakeDb, table: string) {
@@ -130,7 +150,12 @@ function builder(db: FakeDb, table: string) {
       return b;
     },
     not(col: string, operator: string, v: unknown) {
-      if (operator !== "is" || v !== null) throw new Error("fake supabase: not() only supports is null");
+      if (operator === "in" && typeof v === "string" && /^\(.*\)$/.test(v)) {
+        const excluded = v.slice(1, -1).split(",").map(unquote);
+        filters.push((r) => r[col] != null && !excluded.includes(String(r[col])));
+        return b;
+      }
+      if (operator !== "is" || v !== null) throw new Error("fake supabase: not() only supports is null and in");
       filters.push((r) => r[col] != null);
       return b;
     },
@@ -140,9 +165,10 @@ function builder(db: FakeDb, table: string) {
     },
     or(expression: string) {
       const alternatives = expression.split(",").map((part) => {
-        const like = /^(\w+)\.like\.(.+)$/.exec(part);
-        if (!like) throw new Error(`fake supabase: or() only supports like, got ${part}`);
-        return likeFilter(like[1], like[2]);
+        const like = /^(\w+)\.(i?like)\.(.+)$/.exec(part);
+        if (!like) throw new Error(`fake supabase: or() only supports like and ilike, got ${part}`);
+        const value = unquote(like[3]);
+        return like[2] === "ilike" ? ilikeFilter(like[1], value) : likeFilter(like[1], value);
       });
       filters.push((r) => alternatives.some((matches) => matches(r)));
       return b;

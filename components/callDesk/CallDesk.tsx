@@ -7,6 +7,7 @@ import DispositionSheet from "./DispositionSheet";
 import FilterSheet from "./FilterSheet";
 import NoteSheet from "./NoteSheet";
 import { ProspectCard, ProspectTableRow, type RowHandlers } from "./QueueRow";
+import { queueRowShows } from "@/lib/callDesk/snoozed";
 import type { CallDeskRow } from "@/lib/callDesk/types";
 import { digitsOnly, fmtClock } from "@/lib/callDesk/format";
 import {
@@ -454,6 +455,8 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
       return true;
     });
     const list = applyFacets(byChip, selection).filter((r) => {
+      // Snoozed (#777): off the queue unless a search is running.
+      if (!queueRowShows(r, search)) return false;
       if (!q) return true;
       const haystack = [r.name, r.company].filter(Boolean).join(" ").toLowerCase();
       if (haystack.includes(q)) return true;
