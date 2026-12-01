@@ -98,7 +98,7 @@ export function inactiveOwnersOfShifts(
 /**
  * Of the given people, the ids whose profile says active = false. Null when the
  * read failed, so a caller decides what a bad read means for it (the coverage
- * check reports unavailable; a reminder keeps its old behaviour).
+ * check reports unavailable; a reminder sends as though nobody were inactive).
  */
 export async function inactiveIdsAmong(
   supabase: SupabaseClient,
