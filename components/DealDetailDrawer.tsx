@@ -49,6 +49,7 @@ import {
 } from "@/lib/namedDiscounts";
 import MessageTimeline from "./MessageTimeline";
 import CoiPanel from "./CoiPanel";
+import SnoozeControl from "./SnoozeControl";
 import ReferralPanel from "./ReferralPanel";
 import EventChangeDialog, { type EventChangeMode } from "./EventChangeDialog";
 import { canChangeEvent, eventChangedMessage, type EventChangeOutcome } from "@/lib/eventChange";
@@ -650,6 +651,7 @@ export default function DealDetailDrawer({
             )}
             {current.stage === "Open" && (
               <>
+                <SnoozeControl deal={deal} onDealUpdate={onDealUpdate} />
                 <button
                   type="button"
                   onClick={() => requestJob("decline_below_min")}

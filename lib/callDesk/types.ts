@@ -36,6 +36,10 @@ export type CallDeskRow = {
   last_deal_stage: string | null;
   last_event_type: string | null;
   last_deal_event_date: string | null;
+  /** Every deal this prospect has in progress is snoozed (withers-ventures-home
+   *  #777): off the queue unless a search finds them. Set by the queue route
+   *  (lib/callDesk/snoozed.ts), not by the view. */
+  snoozed?: boolean;
   /** package_name of the last booked deal — "party type" in the old CRM. */
   party_type_booked: string | null;
   booked_event_type: string | null;

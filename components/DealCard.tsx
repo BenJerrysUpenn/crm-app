@@ -29,14 +29,19 @@ function fullName(deal: Deal): string {
     .trim();
 }
 
+/** A snoozed card's countdown and its Wake button (lib/snooze.ts). */
+export type CardSnooze = { countdown: string; onWake: () => void };
+
 function CardBody({
   deal,
   floating,
   onTogglePayment,
+  snooze,
 }: {
   deal: Deal;
   floating?: boolean;
   onTogglePayment?: (next: "Deposit Paid" | "Paid in Full") => void;
+  snooze?: CardSnooze;
 }) {
   const paid = deal.payment_status === "Paid in Full";
   const depositPaid = deal.payment_status === "Deposit Paid";
@@ -76,6 +81,8 @@ function CardBody({
   return (
     <div
       className={`bg-slate-800 border border-slate-700 rounded-md p-2.5 shadow-sm select-none ${
+        snooze ? "opacity-50 " : ""
+      }${
         floating
           ? "shadow-2xl rotate-1 cursor-grabbing ring-1 ring-slate-500"
           : "hover:border-slate-600 cursor-grab"
@@ -196,6 +203,23 @@ function CardBody({
           )}
         </div>
       </div>
+      {snooze && (
+        <div className="mt-2 flex items-center justify-between text-xs">
+          <span className="text-slate-300">{snooze.countdown}</span>
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              snooze.onWake();
+            }}
+            title="End the snooze now: the deal goes back in the Open column"
+            className="text-[10px] uppercase tracking-wide bg-sky-500/20 text-sky-200 border border-sky-500/40 rounded px-1.5 py-0.5 hover:bg-sky-500/30 cursor-pointer"
+          >
+            Wake
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -205,14 +229,16 @@ export default function DealCard({
   onClick,
   onTogglePayment,
   dragging,
+  snooze,
 }: {
   deal: Deal;
   onClick?: () => void;
   onTogglePayment?: (next: "Deposit Paid" | "Paid in Full") => void;
   dragging?: boolean;
+  snooze?: CardSnooze;
 }) {
   if (dragging) {
-    return <CardBody deal={deal} floating />;
+    return <CardBody deal={deal} floating snooze={snooze} />;
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -232,7 +258,7 @@ export default function DealCard({
       {...attributes}
       onClick={() => onClick?.()}
     >
-      <CardBody deal={deal} onTogglePayment={onTogglePayment} />
+      <CardBody deal={deal} onTogglePayment={onTogglePayment} snooze={snooze} />
     </div>
   );
 }

@@ -154,6 +154,27 @@ open (`stillOpen`): one closed mid-read is read fresh when reopened.
 Every read is Supabase egress, which is capped (withers-ventures-home `docs/system-bom.md`,
 "Plan limits"): a new board read takes a stage list.
 
+## Snooze (Open deals)
+A deal at the Open stage can be snoozed from the drawer until a wake date picked on a calendar
+(earliest tomorrow). Words are in `GLOSSARY.md`; the ruling is withers-ventures-home #777.
+The rules live in the database, in Catering-Manager migration `032_deal_snooze.sql`: the drawer
+and the card call its `snooze_deal` and `wake_deal` functions as RPCs (`lib/snoozeWrite.ts`), and
+its triggers end a snooze when a message is filed under the deal (sent or received) or the deal
+leaves Open. Each change is a `deal_events` row with source `snooze`. Apply 032 before this app
+deploys: until then the Snooze button fails with the database's error and nothing else changes.
+
+The board decides what shows (`lib/snooze.ts`): a deal is asleep while it is Open and
+`snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read with the column
+like any other and left out of it; the column header's "Snoozed (N)" toggle shows them greyed,
+each with a rough countdown ("Wakes 3 days") and a Wake button, and a search finds them with the
+toggle off. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
+counts in the "hidden" figure, never in "shown".
+
+The call desk (`lib/callDesk/snoozed.ts`): the queue route marks a prospect `snoozed` when every
+deal they have in progress (not archived, not in a terminal stage) is asleep, matched by email
+as the view's own deal join is, and the desk leaves those rows off unless a search finds them.
+`call_desk_queue` itself is not redefined. If either read fails, nobody is marked.
+
 ## Timestamps
 Deal timestamps are text. `deals.last_outbound_at`, `created_at`, `updated_at` and
 `thread_messages.sent_at` hold UTC, mostly with no Z or offset (`2026-10-22T19:17:14`).

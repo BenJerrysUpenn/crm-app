@@ -23,6 +23,9 @@ import {
   stagesToLoad,
   stillOpen,
 } from "@/lib/boardDeals";
+import { isSnoozed, openColumnDeals, wakeCountdown } from "@/lib/snooze";
+import { wakeDeal } from "@/lib/snoozeWrite";
+import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
 import DealDetailDrawer from "./DealDetailDrawer";
@@ -72,6 +75,9 @@ export default function KanbanBoard({
     ...DEFAULT_VISIBLE,
   ]);
   const [searchQuery, setSearchQuery] = useState("");
+  // The Open column's "Snoozed (N)" toggle: on, the snoozed deals show there
+  // greyed out with a countdown and a Wake button (lib/snooze.ts).
+  const [showSnoozed, setShowSnoozed] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -141,13 +147,20 @@ export default function KanbanBoard({
     [deals, searchQuery],
   );
 
-  const byStage = useMemo(() => {
+  // Eastern today, for which Open deals are asleep. Re-read every render, so
+  // a deal whose wake date arrives shows again on the next render after it.
+  const today = easternTodayYmd();
+  const searching = searchQuery.trim() !== "";
+
+  const { byStage, snoozedCount } = useMemo(() => {
     const map = new Map<Stage, Deal[]>();
     for (const stage of STAGES) map.set(stage, []);
     for (const deal of filteredDeals) {
       const bucket = map.get(deal.stage as Stage);
       if (bucket) bucket.push(deal);
     }
+    const open = openColumnDeals(map.get("Open")!, today, showSnoozed, searching);
+    map.set("Open", open.shown);
     for (const stage of STAGES) {
       map.get(stage)!.sort((a, b) => {
         const ad = a.event_date ?? "9999-12-31";
@@ -155,8 +168,39 @@ export default function KanbanBoard({
         return ad.localeCompare(bd);
       });
     }
-    return map;
-  }, [filteredDeals]);
+    return { byStage: map, snoozedCount: open.snoozedCount };
+  }, [filteredDeals, today, showSnoozed, searching]);
+
+  // Wake from the card's button: optimistic, rolled back if the write fails.
+  const wake = useCallback(
+    async (deal: Deal) => {
+      const previous = {
+        snoozed_until: deal.snoozed_until ?? null,
+        snoozed_at: deal.snoozed_at ?? null,
+      };
+      setDeals((prev) =>
+        prev.map((d) =>
+          d.id === deal.id ? { ...d, snoozed_until: null, snoozed_at: null } : d,
+        ),
+      );
+      const { error } = await wakeDeal(supabase, deal.id);
+      if (error) {
+        setDeals((prev) =>
+          prev.map((d) => (d.id === deal.id ? { ...d, ...previous } : d)),
+        );
+        setToast({ message: `Could not wake deal: ${error}`, kind: "error" });
+      }
+    },
+    [supabase],
+  );
+
+  const snoozeFor = useCallback(
+    (deal: Deal) =>
+      isSnoozed(deal, today)
+        ? { countdown: wakeCountdown(deal.snoozed_until!, today), onWake: () => wake(deal) }
+        : undefined,
+    [today, wake],
+  );
 
   // Inline payment-status toggle (click the Deposit/Paid pill on a
   // card). Optimistic update with rollback on error.
@@ -209,6 +253,11 @@ export default function KanbanBoard({
                 stage: patch.stage,
                 is_active: patch.is_active,
                 updated_at: patch.updated_at,
+                // Leaving Open ends a snooze (Catering-Manager migration 032
+                // clears it in the database on the same write).
+                ...(patch.stage !== "Open"
+                  ? { snoozed_until: null, snoozed_at: null }
+                  : {}),
               }
             : d,
         ),
@@ -228,6 +277,8 @@ export default function KanbanBoard({
                   ...d,
                   stage: previousStage,
                   is_active: previousActive,
+                  snoozed_until: deal.snoozed_until ?? null,
+                  snoozed_at: deal.snoozed_at ?? null,
                 }
               : d,
           ),
@@ -275,8 +326,13 @@ export default function KanbanBoard({
     [deals, moveDealToStage],
   );
 
+  // Snoozed cards shown by the toggle (or a search) are not counted as shown:
+  // a snoozed deal is in the "hidden" figure whether or not it is on screen.
   const totalShown = visibleStages.reduce(
-    (sum, s) => sum + (byStage.get(s)?.length ?? 0),
+    (sum, s) =>
+      sum +
+      (byStage.get(s) ?? []).filter((d) => s !== "Open" || !isSnoozed(d, today))
+        .length,
     0,
   );
 
@@ -331,6 +387,16 @@ export default function KanbanBoard({
                     deals={byStage.get(stage) ?? []}
                     onCardClick={(deal) => setSelectedDealId(deal.id)}
                     onTogglePayment={togglePaymentStatus}
+                    {...(stage === "Open"
+                      ? {
+                          snoozed: {
+                            count: snoozedCount,
+                            showing: showSnoozed,
+                            onToggle: () => setShowSnoozed((v) => !v),
+                          },
+                          snoozeFor,
+                        }
+                      : {})}
                   />
                 ))
               )}
