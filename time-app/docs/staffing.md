@@ -13,7 +13,11 @@ checklist, shown under the team table. Steps come in three kinds:
 A worker step carries the by-hand instructions too, so if the worker is down
 or hits a login wall (Cloudflare on Square, 2FA on Google) the step comes back
 `failed` with the wall named and a manager can do it and press "Done by hand".
-A record closes itself when every step is done or skipped.
+A record closes itself once it has at least one step and every step is done or
+skipped. A record with no steps — the empty record a failed steps insert leaves
+behind — never closes, and a Supabase read or write error on the chain fails the
+request rather than being swallowed (so a steps read that errors can never read
+as "every step done" and close an open record).
 
 The by-hand wording is ported from bj-finance `modules/onboarding/adapters.py`
 (PR #509, issue #510). Why each system needs a browser worker rather than an

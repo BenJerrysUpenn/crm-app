@@ -1,0 +1,138 @@
+// The offboarding/close chain must never act on a Supabase error (#330).
+//
+// The dangerous case is a swallowed READ error: `loadLifecycle` used to return
+// `steps: []` whenever the steps query errored, and `closeIfComplete` then saw
+// `[].every(stepFinished) === true` and closed an open record as done. A
+// swallowed WRITE error is the quieter twin: the step-status update failing
+// while the app reports the step finished. And a record with genuinely zero
+// steps — the empty open record a failed steps insert leaves behind — must not
+// close itself either, for the same `[].every(...)` reason.
+//
+// These drive the real execute.ts against the stand-in Supabase (see
+// testing/fakeSupabase.ts). `missingTables` makes every request to a table
+// fail as hosted PostgREST does (a read that errors); `missingColumns` makes a
+// write naming the column fail (a write that errors). Each failure must throw —
+// the staffing routes wrap none of this in a try/catch, so the throw is the 500
+// the ticket asks for — and must leave the record exactly as it was.
+//
+//   npm test        (node --test; Node runs TypeScript directly)
+
+import { beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+
+import { loadAppModule, startFakeSupabase, DB_NOW, type FakeSupabase } from "../testing/fakeSupabase.ts";
+import type { LifecycleStep, LifecycleWithSteps, Profile } from "../types.ts";
+
+const execute = await loadAppModule<typeof import("./execute.ts")>("lib/staffing/execute.ts");
+
+const MANAGER = "00000000-0000-0000-0000-00000000000a";
+const actor = { me: { id: MANAGER, role: "owner" } as Profile, origin: "https://finance.withers-ventures.com" };
+
+let db: FakeSupabase;
+
+// A staffing record with no person on it: targetRefusal short-circuits, so no
+// profile is needed and the owner guard never runs. The chain under test is
+// the same with or without a person.
+function lifecycle(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    kind: "offboarding",
+    employee_id: null,
+    status: "open",
+    form: {},
+    created_by: MANAGER,
+    created_at: DB_NOW,
+    updated_at: DB_NOW,
+    completed_at: null,
+    ...overrides,
+  };
+}
+
+function step(overrides: Partial<LifecycleStep> & { id: number; key: string }): Record<string, unknown> {
+  return {
+    lifecycle_id: 1,
+    seq: 1,
+    mode: "manual",
+    status: "pending",
+    label: "A step",
+    detail: {},
+    system: null,
+    action: null,
+    payload: {},
+    claimed_at: null,
+    attempts: 0,
+    worker_log: null,
+    result: null,
+    completed_by: null,
+    completed_at: null,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  db = startFakeSupabase({});
+});
+
+test("a failed steps read throws instead of closing the open record", async () => {
+  // An open record with two pending steps: plainly not complete.
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "pending" }),
+    step({ id: 11, key: "mark_inactive", seq: 2, mode: "auto", status: "pending" }),
+  ];
+  // The steps table now errors on every request. loadLifecycle reads the
+  // record (fine) then the steps (errors): the old code returned [] here.
+  db.missingTables = ["staff_lifecycle_steps"];
+
+  await assert.rejects(execute.runAutoSteps(1, actor), /staffing load steps/);
+
+  // The record was not closed — the whole point of #330.
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+  assert.equal(db.rows("staff_lifecycle")[0].completed_at, null);
+});
+
+test("a failed step write throws and closes nothing", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "final_pay", seq: 1, mode: "manual", status: "pending" }),
+  ];
+  // The write marking the step done fails (a column the write names is
+  // refused); the read of the record, which names no columns, still succeeds.
+  db.missingColumns = { staff_lifecycle_steps: ["completed_at"] };
+
+  await assert.rejects(
+    execute.completeManualStep(1, "final_pay", { note: "paid out" }, actor),
+    /staffing update step/,
+  );
+
+  // Neither the step nor the record moved.
+  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+});
+
+test("a record with zero steps never auto-closes", async () => {
+  // The empty open record a failed steps insert leaves behind.
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [];
+
+  const rec = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
+
+  assert.equal(rec.status, "open");
+  assert.equal(rec.steps.length, 0);
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+  assert.equal(db.rows("staff_lifecycle")[0].completed_at, null);
+});
+
+test("a record whose every step is finished still closes (happy path intact)", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "done" }),
+    step({ id: 11, key: "final_pay", seq: 2, mode: "manual", status: "skipped" }),
+  ];
+
+  const rec = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
+
+  assert.equal(rec.status, "done");
+  assert.equal(db.rows("staff_lifecycle")[0].status, "done");
+  assert.notEqual(db.rows("staff_lifecycle")[0].completed_at, null);
+});
