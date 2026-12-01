@@ -9,7 +9,11 @@ import { addDays } from "../time-app/lib/coverage";
 // deal or the deal leaves Open); this file is only what the board shows.
 //
 // A deal is asleep while it is Open and its wake date (deals.snoozed_until,
-// an Eastern calendar date) is after today in Eastern. Nothing runs at
+// an Eastern calendar date) is after today in Eastern: the same sentence as
+// migration 032's snooze_asleep(stage, snoozed_until), which every database
+// function asks. The board keeps this copy because it decides from rows it
+// has already read, on every render, with no round trip; if the rule changes
+// (a wake time of day, say), change both. Nothing runs at
 // midnight: from its wake date on the deal simply reads as awake, and the
 // stale date stays on the row until the next snooze overwrites it.
 
