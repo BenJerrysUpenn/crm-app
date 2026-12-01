@@ -82,14 +82,15 @@ describe("the Open column with the toggle on", () => {
         onCardClick: () => {},
         snoozed: { count: 1, awakeCount: 1, showing: true, onToggle: () => {} },
         snoozeFor: (d: Deal) =>
-          d.id === 2 ? { countdown: "Wakes 3 days", onWake: () => {} } : undefined,
+          d.id === 2 ? { countdown: "Wakes 3 days" } : undefined,
       }),
     ),
   );
 
-  it("shows the snoozed deal greyed, with its countdown and Wake", () => {
+  it("shows the snoozed deal greyed, with its countdown and no Wake button", () => {
     expect(html).toContain("Synthetic 2");
-    expect(html).toMatch(/opacity-50[^"]*"[\s\S]*Synthetic 2[\s\S]*Wakes 3 days[\s\S]*Wake</);
+    expect(html).toMatch(/opacity-50[^"]*"[\s\S]*Synthetic 2[\s\S]*Wakes 3 days/);
+    expect(html).not.toMatch(/>Wake</);
   });
 
   it("shows the awake figure in the header", () => {
@@ -118,7 +119,7 @@ describe("a dragged snoozed card", () => {
         createElement(DealCard, {
           deal: deal(2, { snoozed_until: FAR }),
           dragging: true,
-          snooze: { countdown: "Wakes 1 year", onWake: () => {} },
+          snooze: { countdown: "Wakes 1 year" },
         }),
       ),
     );

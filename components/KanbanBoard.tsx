@@ -24,7 +24,6 @@ import {
   stillOpen,
 } from "@/lib/boardDeals";
 import { isSnoozed, openColumnDeals, wakeCountdown } from "@/lib/snooze";
-import { wakeDeal } from "@/lib/snoozeWrite";
 import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
@@ -76,7 +75,7 @@ export default function KanbanBoard({
   ]);
   const [searchQuery, setSearchQuery] = useState("");
   // The Open column's "Snoozed (N)" toggle: on, the snoozed deals show there
-  // greyed out with a countdown and a Wake button (lib/snooze.ts).
+  // greyed out with a countdown (lib/snooze.ts); Wake is in the drawer.
   const [showSnoozed, setShowSnoozed] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState<{
@@ -171,35 +170,14 @@ export default function KanbanBoard({
     return { byStage: map, open };
   }, [filteredDeals, today, showSnoozed, searching]);
 
-  // Wake from the card's button: optimistic, rolled back if the write fails.
-  const wake = useCallback(
-    async (deal: Deal) => {
-      const previous = {
-        snoozed_until: deal.snoozed_until ?? null,
-        snoozed_at: deal.snoozed_at ?? null,
-      };
-      setDeals((prev) =>
-        prev.map((d) =>
-          d.id === deal.id ? { ...d, snoozed_until: null, snoozed_at: null } : d,
-        ),
-      );
-      const { error } = await wakeDeal(supabase, deal.id);
-      if (error) {
-        setDeals((prev) =>
-          prev.map((d) => (d.id === deal.id ? { ...d, ...previous } : d)),
-        );
-        setToast({ message: `Could not wake deal: ${error}`, kind: "error" });
-      }
-    },
-    [supabase],
-  );
-
+  // A snoozed card shows only its countdown; Wake is in the deal drawer
+  // (human, 2026-12-01).
   const snoozeFor = useCallback(
     (deal: Deal) =>
       isSnoozed(deal, today)
-        ? { countdown: wakeCountdown(deal.snoozed_until!, today), onWake: () => wake(deal) }
+        ? { countdown: wakeCountdown(deal.snoozed_until!, today) }
         : undefined,
-    [today, wake],
+    [today],
   );
 
   // Inline payment-status toggle (click the Deposit/Paid pill on a

@@ -29,7 +29,7 @@ export default function KanbanColumn({
     next: "Deposit Paid" | "Paid in Full",
   ) => void;
   snoozed?: ColumnSnoozed;
-  /** The countdown and Wake button for a snoozed deal; undefined when awake. */
+  /** The countdown for a snoozed deal; undefined when awake. */
   snoozeFor?: (deal: Deal) => CardSnooze | undefined;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });

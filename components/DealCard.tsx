@@ -29,8 +29,8 @@ function fullName(deal: Deal): string {
     .trim();
 }
 
-/** A snoozed card's countdown and its Wake button (lib/snooze.ts). */
-export type CardSnooze = { countdown: string; onWake: () => void };
+/** A snoozed card's countdown (lib/snooze.ts). Wake is in the deal drawer only. */
+export type CardSnooze = { countdown: string };
 
 function CardBody({
   deal,
@@ -204,21 +204,7 @@ function CardBody({
         </div>
       </div>
       {snooze && (
-        <div className="mt-2 flex items-center justify-between text-xs">
-          <span className="text-slate-300">{snooze.countdown}</span>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              snooze.onWake();
-            }}
-            title="End the snooze now: the deal goes back in the Open column"
-            className="text-[10px] uppercase tracking-wide bg-sky-500/20 text-sky-200 border border-sky-500/40 rounded px-1.5 py-0.5 hover:bg-sky-500/30 cursor-pointer"
-          >
-            Wake
-          </button>
-        </div>
+        <div className="mt-2 text-xs text-slate-300">{snooze.countdown}</div>
       )}
     </div>
   );

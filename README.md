@@ -166,8 +166,8 @@ deploys: until then the Snooze button fails with the database's error and nothin
 The board decides what shows (`lib/snooze.ts`): a deal is asleep while it is Open and
 `snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read with the column
 like any other and left out of it; the column header's "Snoozed (N)" toggle shows them greyed,
-each with a rough countdown ("Wakes 3 days") and a Wake button, and a search finds them with the
-toggle off. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
+each with a rough countdown ("Wakes 3 days"), and a search finds them with the toggle off. Wake
+is only in the deal drawer, not on the card. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
 counts in the "hidden" figure, never in "shown".
 
 The call desk (`lib/callDesk/snoozed.ts`): the queue route marks a prospect `snoozed` when every
