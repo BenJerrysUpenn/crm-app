@@ -442,7 +442,8 @@ async function closeIfComplete(admin: SupabaseClient, id: number) {
   if (!rec || rec.status !== "open") return;
   // A record with no steps is never complete. `[].every(...)` is vacuously
   // true, so without this an empty open record — the one a failed steps insert
-  // leaves behind — would close itself as done (#330). Only a record that has steps, every one finished, closes.
+  // leaves behind — would close itself as done (#330). Only a record that has
+  // steps, every one finished, closes.
   if (rec.steps.length === 0) return;
   const allDone = rec.steps.every(stepFinished);
   if (!allDone) return;
