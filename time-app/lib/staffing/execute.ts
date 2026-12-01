@@ -92,7 +92,7 @@ export async function listLifecycles(
       .limit(opts.limit ?? 50),
     "list records",
   );
-  const rows = (recs as Lifecycle[]) ?? [];
+  const rows = recs as Lifecycle[];
   if (!rows.length) return [];
   const steps = orThrow(
     await client
@@ -106,7 +106,7 @@ export async function listLifecycles(
     "list steps",
   );
   const byId = new Map<number, LifecycleStep[]>();
-  for (const s of (steps as LifecycleStep[]) ?? []) {
+  for (const s of steps as LifecycleStep[]) {
     const arr = byId.get(s.lifecycle_id) ?? [];
     arr.push(s);
     byId.set(s.lifecycle_id, arr);
