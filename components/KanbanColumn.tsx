@@ -3,7 +3,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import { STAGE_COLOURS, isTerminal, type Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
-import DealCard, { type CardSnooze } from "./DealCard";
+import DealCard from "./DealCard";
 
 /** The Open column's "Snoozed (N)" toggle and its awake figure (lib/snooze.ts). */
 export type ColumnSnoozed = {
@@ -19,7 +19,7 @@ export default function KanbanColumn({
   onCardClick,
   onTogglePayment,
   snoozed,
-  snoozeFor,
+  countdownFor,
 }: {
   stage: Stage;
   deals: Deal[];
@@ -30,7 +30,7 @@ export default function KanbanColumn({
   ) => void;
   snoozed?: ColumnSnoozed;
   /** The countdown for a snoozed deal; undefined when awake. */
-  snoozeFor?: (deal: Deal) => CardSnooze | undefined;
+  countdownFor?: (deal: Deal) => string | undefined;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   const colour = STAGE_COLOURS[stage];
@@ -84,7 +84,7 @@ export default function KanbanColumn({
                   ? (next) => onTogglePayment(deal, next)
                   : undefined
               }
-              snooze={snoozeFor?.(deal)}
+              snoozeCountdown={countdownFor?.(deal)}
             />
           ))
         )}

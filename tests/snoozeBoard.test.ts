@@ -81,8 +81,7 @@ describe("the Open column with the toggle on", () => {
         deals: [deal(1), asleep],
         onCardClick: () => {},
         snoozed: { count: 1, awakeCount: 1, showing: true, onToggle: () => {} },
-        snoozeFor: (d: Deal) =>
-          d.id === 2 ? { countdown: "Wakes 3 days" } : undefined,
+        countdownFor: (d: Deal) => (d.id === 2 ? "Wakes 3 days" : undefined),
       }),
     ),
   );
@@ -105,7 +104,7 @@ describe("the Open column with the toggle on", () => {
         deals: [deal(1)],
         onCardClick: () => {},
         snoozed: { count: 0, awakeCount: 1, showing: false, onToggle: () => {} },
-        snoozeFor: () => undefined,
+        countdownFor: () => undefined,
       }),
     );
     expect(quiet).not.toContain("Snoozed (");
@@ -119,7 +118,7 @@ describe("a dragged snoozed card", () => {
         createElement(DealCard, {
           deal: deal(2, { snoozed_until: FAR }),
           dragging: true,
-          snooze: { countdown: "Wakes 1 year" },
+          snoozeCountdown: "Wakes 1 year",
         }),
       ),
     );

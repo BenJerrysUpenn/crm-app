@@ -172,10 +172,10 @@ export default function KanbanBoard({
 
   // A snoozed card shows only its countdown; Wake is in the deal drawer
   // (human, 2026-12-01).
-  const snoozeFor = useCallback(
+  const countdownFor = useCallback(
     (deal: Deal) =>
       isSnoozed(deal, today)
-        ? { countdown: wakeCountdown(deal.snoozed_until!, today) }
+        ? wakeCountdown(deal.snoozed_until!, today)
         : undefined,
     [today],
   );
@@ -369,7 +369,7 @@ export default function KanbanBoard({
                             showing: showSnoozed,
                             onToggle: () => setShowSnoozed((v) => !v),
                           },
-                          snoozeFor,
+                          countdownFor,
                         }
                       : {})}
                   />

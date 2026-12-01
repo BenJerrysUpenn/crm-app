@@ -29,19 +29,17 @@ function fullName(deal: Deal): string {
     .trim();
 }
 
-/** A snoozed card's countdown (lib/snooze.ts). Wake is in the deal drawer only. */
-export type CardSnooze = { countdown: string };
-
 function CardBody({
   deal,
   floating,
   onTogglePayment,
-  snooze,
+  snoozeCountdown,
 }: {
   deal: Deal;
   floating?: boolean;
   onTogglePayment?: (next: "Deposit Paid" | "Paid in Full") => void;
-  snooze?: CardSnooze;
+  /** A snoozed card's countdown (lib/snooze.ts); undefined when awake. Wake is in the deal drawer only. */
+  snoozeCountdown?: string;
 }) {
   const paid = deal.payment_status === "Paid in Full";
   const depositPaid = deal.payment_status === "Deposit Paid";
@@ -81,7 +79,7 @@ function CardBody({
   return (
     <div
       className={`bg-slate-800 border border-slate-700 rounded-md p-2.5 shadow-sm select-none ${
-        snooze ? "opacity-50 " : ""
+        snoozeCountdown !== undefined ? "opacity-50 " : ""
       }${
         floating
           ? "shadow-2xl rotate-1 cursor-grabbing ring-1 ring-slate-500"
@@ -203,8 +201,8 @@ function CardBody({
           )}
         </div>
       </div>
-      {snooze && (
-        <div className="mt-2 text-xs text-slate-300">{snooze.countdown}</div>
+      {snoozeCountdown !== undefined && (
+        <div className="mt-2 text-xs text-slate-300">{snoozeCountdown}</div>
       )}
     </div>
   );
@@ -215,16 +213,16 @@ export default function DealCard({
   onClick,
   onTogglePayment,
   dragging,
-  snooze,
+  snoozeCountdown,
 }: {
   deal: Deal;
   onClick?: () => void;
   onTogglePayment?: (next: "Deposit Paid" | "Paid in Full") => void;
   dragging?: boolean;
-  snooze?: CardSnooze;
+  snoozeCountdown?: string;
 }) {
   if (dragging) {
-    return <CardBody deal={deal} floating snooze={snooze} />;
+    return <CardBody deal={deal} floating snoozeCountdown={snoozeCountdown} />;
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -244,7 +242,7 @@ export default function DealCard({
       {...attributes}
       onClick={() => onClick?.()}
     >
-      <CardBody deal={deal} onTogglePayment={onTogglePayment} snooze={snooze} />
+      <CardBody deal={deal} onTogglePayment={onTogglePayment} snoozeCountdown={snoozeCountdown} />
     </div>
   );
 }
