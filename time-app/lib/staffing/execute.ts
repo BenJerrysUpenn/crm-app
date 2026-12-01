@@ -50,7 +50,8 @@ type Outcome = { ok: true; result: string } | { ok: false; result: string };
 // "every step is done" and closes an open record (#330). A swallowed write
 // error reports a change that never happened. Turn either into a thrown error.
 // The staffing routes wrap none of this in a try/catch, so the throw becomes a
-// 500 and the request stops without writing anything further.
+// 500 and the request stops without writing anything further; inside an
+// automatic step, runAutoSteps catches it and fails that step instead.
 function orThrow<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`staffing ${what}: ${res.error.message}`);
   return res.data;
