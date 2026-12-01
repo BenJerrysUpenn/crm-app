@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TERMINAL_STAGES } from "@/lib/stages";
+import { isSnoozed } from "@/lib/snooze";
 import type { CallDeskRow } from "@/lib/callDesk/types";
 
 // The call desk and snoozed deals (withers-ventures-home #777, human ruling
@@ -30,9 +31,7 @@ export function snoozedEmails(deals: InProgressDeal[], todayYmd: string): Set<st
   for (const deal of deals) {
     const email = norm(deal.contact_email);
     if (!email) continue;
-    const asleep =
-      deal.stage === "Open" && deal.snoozed_until != null && deal.snoozed_until > todayYmd;
-    allAsleep.set(email, (allAsleep.get(email) ?? true) && asleep);
+    allAsleep.set(email, (allAsleep.get(email) ?? true) && isSnoozed(deal, todayYmd));
   }
   return new Set([...allAsleep].filter(([, asleep]) => asleep).map(([email]) => email));
 }
