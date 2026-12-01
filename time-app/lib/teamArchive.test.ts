@@ -95,7 +95,7 @@ test("archiveName: no name and no email", () => {
 test("archiveConfirmMessage: the wording Alina asked for", () => {
   assert.equal(
     archiveConfirmMessage("Joey"),
-    "Archive Joey? They'll be hidden from the team, schedule and availability. You can unarchive any time.",
+    "Archive Joey? They'll be hidden from the team, schedule and availability, and their upcoming shifts become open shifts. You can unarchive any time.",
   );
 });
 

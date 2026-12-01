@@ -539,6 +539,11 @@ Offboard forms, five `profiles` columns, and `revoke_user_sessions`. Until it is
 actions fail. Never delete a Withers-time user: `time_entries` cascades from `profiles`. Steps,
 API and worker contract: `time-app/docs/staffing.md`.
 
+Deactivating someone (Team page On schedule box, Archive, or the offboarding step `mark_inactive`)
+turns their upcoming shifts into open shifts and tells the manager which days (`time-app/lib/inactiveShifts.ts`,
+withers-ventures-home #331). Past shifts stay with who worked them. A shift still assigned to an inactive
+person shows on the schedule grid in a flagged row for them, and the coverage check and shift reminders treat it as open.
+
 ## Control board: the Targets tab (Withers Time, bj-finance #693)
 `/payroll/targets` on the finance host is the control board: the targets the business runs to
 (COGS, total payroll and prime cost as shares of sales), the 12-month sales estimate they are
