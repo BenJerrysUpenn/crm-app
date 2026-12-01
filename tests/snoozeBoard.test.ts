@@ -80,7 +80,7 @@ describe("the Open column with the toggle on", () => {
         stage: "Open",
         deals: [deal(1), asleep],
         onCardClick: () => {},
-        snoozed: { count: 1, showing: true, onToggle: () => {} },
+        snoozed: { count: 1, awakeCount: 1, showing: true, onToggle: () => {} },
         snoozeFor: (d: Deal) =>
           d.id === 2 ? { countdown: "Wakes 3 days", onWake: () => {} } : undefined,
       }),
@@ -92,7 +92,7 @@ describe("the Open column with the toggle on", () => {
     expect(html).toMatch(/opacity-50[^"]*"[\s\S]*Synthetic 2[\s\S]*Wakes 3 days[\s\S]*Wake</);
   });
 
-  it("counts only the awake deal in the header", () => {
+  it("shows the awake figure in the header", () => {
     expect(html).toContain("/ 1");
     expect(html).toMatch(/aria-pressed="true"[^>]*>Snoozed \(1\)</);
   });
@@ -103,7 +103,7 @@ describe("the Open column with the toggle on", () => {
         stage: "Open",
         deals: [deal(1)],
         onCardClick: () => {},
-        snoozed: { count: 0, showing: false, onToggle: () => {} },
+        snoozed: { count: 0, awakeCount: 1, showing: false, onToggle: () => {} },
         snoozeFor: () => undefined,
       }),
     );

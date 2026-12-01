@@ -152,7 +152,7 @@ export default function KanbanBoard({
   const today = easternTodayYmd();
   const searching = searchQuery.trim() !== "";
 
-  const { byStage, snoozedCount } = useMemo(() => {
+  const { byStage, open } = useMemo(() => {
     const map = new Map<Stage, Deal[]>();
     for (const stage of STAGES) map.set(stage, []);
     for (const deal of filteredDeals) {
@@ -168,7 +168,7 @@ export default function KanbanBoard({
         return ad.localeCompare(bd);
       });
     }
-    return { byStage: map, snoozedCount: open.snoozedCount };
+    return { byStage: map, open };
   }, [filteredDeals, today, showSnoozed, searching]);
 
   // Wake from the card's button: optimistic, rolled back if the write fails.
@@ -326,13 +326,9 @@ export default function KanbanBoard({
     [deals, moveDealToStage],
   );
 
-  // Snoozed cards shown by the toggle (or a search) are not counted as shown:
-  // a snoozed deal is in the "hidden" figure whether or not it is on screen.
+  // A snoozed deal is in the "hidden" figure whether or not it is on screen.
   const totalShown = visibleStages.reduce(
-    (sum, s) =>
-      sum +
-      (byStage.get(s) ?? []).filter((d) => s !== "Open" || !isSnoozed(d, today))
-        .length,
+    (sum, s) => sum + (s === "Open" ? open.awakeCount : (byStage.get(s)?.length ?? 0)),
     0,
   );
 
@@ -390,7 +386,8 @@ export default function KanbanBoard({
                     {...(stage === "Open"
                       ? {
                           snoozed: {
-                            count: snoozedCount,
+                            count: open.snoozedCount,
+                            awakeCount: open.awakeCount,
                             showing: showSnoozed,
                             onToggle: () => setShowSnoozed((v) => !v),
                           },

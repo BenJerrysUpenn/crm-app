@@ -5,9 +5,10 @@ import { STAGE_COLOURS, isTerminal, type Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 import DealCard, { type CardSnooze } from "./DealCard";
 
-/** The Open column's "Snoozed (N)" toggle (lib/snooze.ts). */
+/** The Open column's "Snoozed (N)" toggle and its awake figure (lib/snooze.ts). */
 export type ColumnSnoozed = {
   count: number;
+  awakeCount: number;
   showing: boolean;
   onToggle: () => void;
 };
@@ -34,9 +35,6 @@ export default function KanbanColumn({
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   const colour = STAGE_COLOURS[stage];
   const terminal = isTerminal(stage);
-  const awakeCount = snoozeFor
-    ? deals.filter((d) => !snoozeFor(d)).length
-    : deals.length;
 
   return (
     <div
@@ -49,7 +47,7 @@ export default function KanbanColumn({
         className={`${colour.header} px-3 py-2 text-white font-semibold text-sm flex items-center gap-1`}
       >
         <span>{stage}</span>
-        <span className="text-white/70 font-normal">/ {awakeCount}</span>
+        <span className="text-white/70 font-normal">/ {snoozed ? snoozed.awakeCount : deals.length}</span>
         {snoozed && (snoozed.count > 0 || snoozed.showing) && (
           <button
             type="button"

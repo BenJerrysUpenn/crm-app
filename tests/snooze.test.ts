@@ -77,20 +77,23 @@ describe("openColumnDeals", () => {
     expect(openColumnDeals([awake, asleep, woke], TODAY, false, false)).toEqual({
       shown: [awake, woke],
       snoozedCount: 1,
+      awakeCount: 2,
     });
   });
 
-  it("shows snoozed deals when the toggle is on", () => {
+  it("shows snoozed deals when the toggle is on, counting only the awake one", () => {
     expect(openColumnDeals([awake, asleep], TODAY, true, false)).toEqual({
       shown: [awake, asleep],
       snoozedCount: 1,
+      awakeCount: 1,
     });
   });
 
-  it("shows snoozed deals that match a search, toggle off", () => {
+  it("shows snoozed deals that match a search, toggle off, counting only the awake one", () => {
     expect(openColumnDeals([awake, asleep], TODAY, false, true)).toEqual({
       shown: [awake, asleep],
       snoozedCount: 1,
+      awakeCount: 1,
     });
   });
 });

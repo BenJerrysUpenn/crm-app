@@ -49,16 +49,18 @@ export function earliestWakeDate(todayYmd: string): string {
 /**
  * What the Open column shows: snoozed deals are left out unless the
  * "Snoozed" toggle is on or a search is running (search still finds them),
- * and they are counted either way for the toggle's figure.
+ * and they are counted either way for the toggle's figure. `awakeCount` is
+ * the column's figure in the header and in the board's "shown" total: a
+ * snoozed deal is never counted as shown, even while it is on screen.
  */
 export function openColumnDeals<D extends Snoozable>(
   deals: D[],
   todayYmd: string,
   showSnoozed: boolean,
   searching: boolean,
-): { shown: D[]; snoozedCount: number } {
-  const snoozedCount = deals.filter((d) => isSnoozed(d, todayYmd)).length;
-  const shown =
-    showSnoozed || searching ? deals : deals.filter((d) => !isSnoozed(d, todayYmd));
-  return { shown, snoozedCount };
+): { shown: D[]; snoozedCount: number; awakeCount: number } {
+  const awake = deals.filter((d) => !isSnoozed(d, todayYmd));
+  const snoozedCount = deals.length - awake.length;
+  const shown = showSnoozed || searching ? deals : awake;
+  return { shown, snoozedCount, awakeCount: awake.length };
 }
