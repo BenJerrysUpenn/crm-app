@@ -46,7 +46,8 @@ const MANAGER = "00000000-0000-0000-0000-00000000000a";
 const SAM = "00000000-0000-0000-0000-00000000000b"; // the person who gets deactivated
 const JO = "00000000-0000-0000-0000-00000000000c";
 
-function edt(date: string, hhmm: string) {
+// A New York wall-clock time in December (Eastern Standard Time, UTC-5).
+function nyTime(date: string, hhmm: string) {
   return new Date(`${date}T${hhmm}:00-05:00`).toISOString();
 }
 function patch(id: string, body: unknown): Promise<Response> {
@@ -62,8 +63,8 @@ function shift(employee_id: string | null, date: string, from: string, to: strin
     id: nextId++,
     employee_id,
     location_id: 1,
-    starts_at: edt(date, from),
-    ends_at: edt(date, to),
+    starts_at: nyTime(date, from),
+    ends_at: nyTime(date, to),
     position: "PENN Opener",
     notes: null,
     published: true,
@@ -77,7 +78,7 @@ let db: FakeSupabase;
 const owner = (shiftId: number) => db.rows("shifts").find((s) => s.id === shiftId)!.employee_id;
 
 // "Now" is Tuesday 2026-12-01, 10:00 New York.
-const NOW = Date.parse(edt("2026-12-01", "10:00"));
+const NOW = Date.parse(nyTime("2026-12-01", "10:00"));
 
 beforeEach(() => {
   nextId = 1;
@@ -194,10 +195,20 @@ test("if the shifts cannot be read the save still stands and the manager is told
 test("the notice wording", () => {
   assert.equal(releasedNotice([]), null);
   assert.equal(
-    releasedNotice([{ id: 1, starts_at: edt("2026-12-08", "12:00"), ends_at: edt("2026-12-08", "17:00"), position: null }]),
+    releasedNotice([{ id: 1, starts_at: nyTime("2026-12-08", "12:00"), ends_at: nyTime("2026-12-08", "17:00"), position: null }]),
     "1 upcoming shift is now open on the schedule (Tue, Dec 8). Assign them from the Schedule page.",
   );
   assert.match(releaseFailedNotice("boom"), /\(boom\)\. They still show on the Schedule, flagged inactive/);
+});
+
+test("two opened shifts on one day name that day once", () => {
+  assert.equal(
+    releasedNotice([
+      { id: 1, starts_at: nyTime("2026-12-08", "12:00"), ends_at: nyTime("2026-12-08", "17:00"), position: null },
+      { id: 2, starts_at: nyTime("2026-12-08", "17:00"), ends_at: nyTime("2026-12-08", "22:00"), position: null },
+    ]),
+    "2 upcoming shifts are now open on the schedule (Tue, Dec 8). Assign them from the Schedule page.",
+  );
 });
 
 // ---- 1b. the offboarding step ----------------------------------------------
@@ -237,6 +248,13 @@ test("the offboarding step fails, and can be re-run, when the shifts cannot be o
 
   assert.equal(rec.steps[0].status, "failed");
   assert.match(String(rec.steps[0].result), /their shifts could not be opened/);
+  assert.equal(owner(1), SAM);
+
+  db.missingColumns = {};
+  const rerun = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
+  assert.equal(rerun.steps[0].status, "done");
+  assert.equal(rerun.steps[0].result, "Inactive; last day 2026-12-04; 1 upcoming shift opened");
+  assert.equal(owner(1), null);
 });
 
 // ---- 2. the grid never hides a shift ----------------------------------------
@@ -260,6 +278,21 @@ function html(board: ReactElement) {
   return renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router }, board));
 }
 
+/** The markup of one manager-matrix row, found by its label. */
+function matrixRow(markup: string, label: string): string {
+  const at = markup.indexOf(`>${label}</div>`);
+  assert.ok(at >= 0, `a row labelled ${label}`);
+  const start = markup.lastIndexOf('<div class="grid border-b', at);
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let m = tags.exec(markup); m; m = tags.exec(markup)) {
+    depth += m[0] === "</div>" ? -1 : 1;
+    if (depth === 0) return markup.slice(start, tags.lastIndex);
+  }
+  throw new Error(`unterminated row ${label}`);
+}
+
 async function page(week = "2026-12-06") {
   const board = findBoard(await SchedulePage({ searchParams: { week } }));
   assert.ok(board, "the page renders the board");
@@ -274,11 +307,30 @@ test("a shift on an inactive person still shows: a flagged row for them that wee
   const board = await page();
   const stray = board.props.inactiveEmployees as Profile[];
   assert.deepEqual(stray.map((p) => p.id), [SAM]);
-  const markup = html(board);
-  assert.match(markup, /Sam Lee \(inactive\)/);
-  assert.match(markup, /not on the schedule, reassign/);
-  // Her shift's chip is on the grid (12:00 to 5:00 PM, Tuesday), not just a row header.
-  assert.equal(((markup.match(/PENN Opener/g) ?? []).length >= 2), true);
+  const row = matrixRow(html(board), "Sam Lee (inactive)");
+  assert.match(row, /5\.0h · not on the schedule, reassign/);
+  // Her shift's chip (12:00 to 5:00 PM, Tuesday) sits in her row, not just a row header.
+  assert.match(row, /12:00 PM–5:00 PM/);
+});
+
+test("the inactive row offers no + Add and no availability: nothing new is scheduled on them", async () => {
+  seed([FUTURE_A(), JOS()]);
+  db.rows("profiles").find((p) => p.id === SAM)!.active = false;
+  const markup = html(await page());
+  // An active row with no availability on file shows both.
+  assert.match(matrixRow(markup, "Jo Park"), /\+ Add/);
+  assert.match(matrixRow(markup, "Jo Park"), /no avail\./);
+  const row = matrixRow(markup, "Sam Lee (inactive)");
+  assert.doesNotMatch(row, /\+ Add/);
+  assert.doesNotMatch(row, /no avail\./);
+});
+
+test("an inactive person's shift still counts in Hours by person, under their name", async () => {
+  seed([FUTURE_A(), JOS()]);
+  db.rows("profiles").find((p) => p.id === SAM)!.active = false;
+  const markup = html(await page());
+  const hours = markup.slice(markup.indexOf("Hours by person"));
+  assert.match(hours, /Sam Lee<\/span> <span[^>]*>5\.0h/);
 });
 
 test("no inactive row when nobody inactive holds a shift that week, and none for other weeks' shifts", async () => {
