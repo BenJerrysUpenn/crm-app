@@ -44,6 +44,18 @@ export type Actor = { me: Profile; origin: string };
 
 type Outcome = { ok: true; result: string } | { ok: false; result: string };
 
+// Supabase hands back { data, error }; the error is advisory, and every read
+// and write on the lifecycle/offboarding chain must act on it. A swallowed
+// read error is the dangerous one: the steps read returning no rows reads as
+// "every step is done" and closes an open record (#330). A swallowed write
+// error reports a change that never happened. Turn either into a thrown error.
+// The staffing routes wrap none of this in a try/catch, so the throw becomes a
+// 500 and the request stops without writing anything further.
+function orThrow<T>(res: { data: T; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`staffing ${what}: ${res.error.message}`);
+  return res.data;
+}
+
 // ---------------------------------------------------------------------------
 // Load / create
 // ---------------------------------------------------------------------------
@@ -52,18 +64,20 @@ export async function loadLifecycle(
   admin: SupabaseClient,
   id: number,
 ): Promise<LifecycleWithSteps | null> {
-  const { data: rec } = await admin
-    .from("staff_lifecycle")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const rec = orThrow(
+    await admin.from("staff_lifecycle").select("*").eq("id", id).maybeSingle(),
+    "load record",
+  );
   if (!rec) return null;
-  const { data: steps } = await admin
-    .from("staff_lifecycle_steps")
-    .select("*")
-    .eq("lifecycle_id", id)
-    .order("seq", { ascending: true });
-  return { ...(rec as Lifecycle), steps: (steps as LifecycleStep[]) ?? [] };
+  const steps = orThrow(
+    await admin
+      .from("staff_lifecycle_steps")
+      .select("*")
+      .eq("lifecycle_id", id)
+      .order("seq", { ascending: true }),
+    "load steps",
+  );
+  return { ...(rec as Lifecycle), steps: steps as LifecycleStep[] };
 }
 
 export async function listLifecycles(
@@ -272,7 +286,7 @@ async function setStep(
   step: LifecycleStep,
   patch: Partial<LifecycleStep>,
 ) {
-  await admin.from("staff_lifecycle_steps").update(patch).eq("id", step.id);
+  orThrow(await admin.from("staff_lifecycle_steps").update(patch).eq("id", step.id), "update step");
 }
 
 // Runs every pending automatic step in order and stops at the first failure,
@@ -400,11 +414,14 @@ export async function reopenStep(
     completed_at: null,
     claimed_at: null,
   });
-  await admin
-    .from("staff_lifecycle")
-    .update({ status: "open", completed_at: null })
-    .eq("id", id)
-    .eq("status", "done");
+  orThrow(
+    await admin
+      .from("staff_lifecycle")
+      .update({ status: "open", completed_at: null })
+      .eq("id", id)
+      .eq("status", "done"),
+    "reopen record",
+  );
   return { rec: await loadLifecycle(admin, id) };
 }
 
@@ -413,20 +430,28 @@ export async function setLifecycleStatus(
   status: "open" | "cancelled",
 ): Promise<LifecycleWithSteps | null> {
   const admin = createAdminClient();
-  await admin
-    .from("staff_lifecycle")
-    .update({ status, completed_at: null })
-    .eq("id", id);
+  orThrow(
+    await admin.from("staff_lifecycle").update({ status, completed_at: null }).eq("id", id),
+    "set record status",
+  );
   return loadLifecycle(admin, id);
 }
 
 async function closeIfComplete(admin: SupabaseClient, id: number) {
   const rec = await loadLifecycle(admin, id);
   if (!rec || rec.status !== "open") return;
+  // A record with no steps is never complete. `[].every(...)` is vacuously
+  // true, so without this an empty open record — the one a failed steps insert
+  // leaves behind — would close itself as done (#330). Only a record that has
+  // steps, every one finished, closes.
+  if (rec.steps.length === 0) return;
   const allDone = rec.steps.every(stepFinished);
   if (!allDone) return;
-  await admin
-    .from("staff_lifecycle")
-    .update({ status: "done", completed_at: new Date().toISOString() })
-    .eq("id", id);
+  orThrow(
+    await admin
+      .from("staff_lifecycle")
+      .update({ status: "done", completed_at: new Date().toISOString() })
+      .eq("id", id),
+    "close record",
+  );
 }
