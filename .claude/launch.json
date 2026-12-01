@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "snooze-prototype",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "prototype:snooze"],
+      "port": 3077
+    }
+  ]
+}

@@ -12,7 +12,8 @@
     "reconcile-shifts": "tsx scripts/reconcile-catering-shifts.ts",
     "coverage-reminder": "tsx scripts/coverage-reminder.ts",
     "cash-count-reminders": "tsx scripts/cash-count-reminders.ts",
-    "cake-order-reminders": "tsx scripts/cake-order-reminders.ts"
+    "cake-order-reminders": "tsx scripts/cake-order-reminders.ts",
+    "prototype:snooze": "NEXT_PUBLIC_SUPABASE_URL=https://synthetic.supabase.test NEXT_PUBLIC_SUPABASE_ANON_KEY=prototype next dev -p 3077"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

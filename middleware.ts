@@ -57,6 +57,11 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // The Email campaigns console renders a synthetic fixture with no login in
   // local dev only (consoleSynthetic). Production and previews keep the
   // normal gate.
+  // PROTOTYPE ONLY (branch prototype/777-snooze, never merged): the snooze
+  // prototype runs on made-up deals with no login, in local dev only.
+  if (process.env.NODE_ENV === "development" && pathname === "/prototype/snooze") {
+    return NextResponse.next();
+  }
   if (consoleSynthetic() && pathname === "/email-campaigns") {
     return NextResponse.next();
   }

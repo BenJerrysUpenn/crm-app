@@ -18,9 +18,18 @@ const BUTTON =
 export default function SnoozeControl({
   deal,
   onDealUpdate,
+  writes,
+  today: todayOverride,
 }: {
   deal: Deal;
   onDealUpdate?: (deal: Deal) => void;
+  /** PROTOTYPE ONLY (branch prototype/777-snooze): in-memory writes. */
+  writes?: {
+    snooze: (id: number, wake: string) => ReturnType<typeof wakeDeal>;
+    wake: (id: number) => ReturnType<typeof wakeDeal>;
+  };
+  /** PROTOTYPE ONLY: a pretend today. */
+  today?: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [picking, setPicking] = useState(false);
@@ -29,7 +38,7 @@ export default function SnoozeControl({
   const [error, setError] = useState<string | null>(null);
 
   if (deal.stage !== "Open") return null;
-  const today = easternTodayYmd();
+  const today = todayOverride ?? easternTodayYmd();
   const min = earliestWakeDate(today);
 
   async function save(write: () => ReturnType<typeof wakeDeal>) {
@@ -62,7 +71,7 @@ export default function SnoozeControl({
         <button
           type="button"
           disabled={busy}
-          onClick={() => save(() => wakeDeal(supabase, deal.id))}
+          onClick={() => save(() => (writes ? writes.wake(deal.id) : wakeDeal(supabase, deal.id)))}
           className={`${BUTTON} bg-sky-500/20 text-sky-200 border-sky-500/40 hover:bg-sky-500/30`}
           title="End the snooze now: the deal goes back in the Open column"
         >
@@ -99,7 +108,9 @@ export default function SnoozeControl({
       <button
         type="button"
         disabled={busy || date < min}
-        onClick={() => save(() => snoozeDeal(supabase, deal.id, date))}
+        onClick={() =>
+          save(() => (writes ? writes.snooze(deal.id, date) : snoozeDeal(supabase, deal.id, date)))
+        }
         className={`${BUTTON} bg-sky-500/20 text-sky-200 border-sky-500/40 hover:bg-sky-500/30`}
       >
         {busy ? "Snoozing…" : "Snooze"}
