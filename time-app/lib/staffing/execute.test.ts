@@ -110,6 +110,38 @@ test("a failed step write throws and closes nothing", async () => {
   assert.equal(db.rows("staff_lifecycle")[0].status, "open");
 });
 
+test("a failed record read throws before any step runs", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "mark_inactive", seq: 1, mode: "auto", status: "pending" }),
+  ];
+  // The record table errors on every request: the first read of the chain.
+  // Swallowed, it would read as "no such record" (a 404) instead of a 500.
+  db.missingTables = ["staff_lifecycle"];
+
+  await assert.rejects(execute.runAutoSteps(1, actor), /staffing load record/);
+
+  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
+});
+
+test("a failed close write throws instead of reporting the record closed", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "done" }),
+    step({ id: 11, key: "final_pay", seq: 2, mode: "manual", status: "pending" }),
+  ];
+  // Ticking the last step succeeds; the write closing the record is refused.
+  db.missingColumns = { staff_lifecycle: ["completed_at"] };
+
+  await assert.rejects(
+    execute.completeManualStep(1, "final_pay", { note: "paid out" }, actor),
+    /staffing close record/,
+  );
+
+  assert.equal(db.rows("staff_lifecycle_steps")[1].status, "done");
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+});
+
 test("a record with zero steps never auto-closes", async () => {
   // The empty open record a failed steps insert leaves behind.
   db.tables.staff_lifecycle = [lifecycle()];
