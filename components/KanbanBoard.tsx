@@ -170,8 +170,7 @@ export default function KanbanBoard({
     return { byStage: map, open };
   }, [filteredDeals, today, showSnoozed, searching]);
 
-  // A snoozed card shows only its countdown; Wake is in the deal drawer
-  // (human, 2026-12-01).
+  // A snoozed card shows only its countdown; Wake is in the deal drawer.
   const countdownFor = useCallback(
     (deal: Deal) =>
       isSnoozed(deal, today)

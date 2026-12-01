@@ -158,7 +158,7 @@ Every read is Supabase egress, which is capped (withers-ventures-home `docs/syst
 A deal at the Open stage can be snoozed from the drawer until a wake date picked on a calendar
 (earliest tomorrow). Words are in `GLOSSARY.md`; the ruling is withers-ventures-home #777.
 The rules live in the database, in Catering-Manager migration `032_deal_snooze.sql`: the drawer
-and the card call its `snooze_deal` and `wake_deal` functions as RPCs (`lib/snoozeWrite.ts`), and
+calls its `snooze_deal` and `wake_deal` functions as RPCs (`lib/snoozeWrite.ts`), and
 its triggers end a snooze when a message is filed under the deal (sent or received) or the deal
 leaves Open. Each change is a `deal_events` row with source `snooze`. Apply 032 before this app
 deploys: until then the Snooze button fails with the database's error and nothing else changes.
