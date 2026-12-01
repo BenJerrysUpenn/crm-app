@@ -160,19 +160,22 @@ describe("loadSnoozedEmails", () => {
     expect(await load(db)).toEqual(new Set());
   });
 
-  it("names only the snoozed customer, not another email the wider match also finds", async () => {
+  it("does not keep a customer on the desk for another email the wider match finds", async () => {
     const db = dealsDb([
-      dealRow("a@x.org", "Open", "2026-12-10"),
-      dealRow("ba@x.org", "Open", "2026-12-20", 0),
-    ]);
-    // ba@x.org is asleep too, so it is named for its own row; a@x.org's
-    // match must not decide anything for an email it was not asked about.
-    expect(await load(db)).toEqual(new Set(["a@x.org", "ba@x.org"]));
-    const awakeOther = dealsDb([
       dealRow("a@x.org", "Open", "2026-12-10"),
       dealRow("ba@x.org", "Sent Quote"),
     ]);
-    expect(await load(awakeOther)).toEqual(new Set(["a@x.org"]));
+    expect(await load(db)).toEqual(new Set(["a@x.org"]));
+  });
+
+  it("leaves a quoted email the wider match finds awake, naming only the emails asked about", async () => {
+    // x"a@x.org cannot be asked about (see the double-quote case below), but
+    // the %a@x.org% match still brings back its asleep deal.
+    const db = dealsDb([
+      dealRow("a@x.org", "Open", "2026-12-10"),
+      dealRow('x"a@x.org', "Open", "2026-12-10"),
+    ]);
+    expect(await load(db)).toEqual(new Set(["a@x.org"]));
   });
 
   it("names nobody when nothing is asleep today", async () => {
