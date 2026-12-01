@@ -12,6 +12,7 @@ import {
   type InProgressDeal,
 } from "@/lib/callDesk/snoozed";
 import type { CallDeskRow } from "@/lib/callDesk/types";
+import { fakeClient, makeFakeDb, type FakeDb } from "./support/fakeSupabase";
 
 const TODAY = "2026-12-01";
 
@@ -84,77 +85,87 @@ describe("queueRowShows", () => {
   });
 });
 
-// A stand-in for the two deal reads: records each filter call and answers
-// from a canned result per read, in order.
-function stub(results: { data: unknown; error: { message: string } | null }[]) {
-  const calls: string[][] = [];
-  let n = 0;
-  const client = {
-    from(table: string) {
-      const log = [`from ${table}`];
-      calls.push(log);
-      const result = results[n++];
-      const chain: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "gt", "not", "or"]) {
-        chain[m] = (...args: unknown[]) => {
-          log.push(`${m} ${args.map((a) => JSON.stringify(a)).join(" ")}`);
-          return chain;
-        };
-      }
-      chain.then = (resolve: (v: unknown) => void) => resolve(result);
-      return chain;
-    },
-  } as unknown as SupabaseClient;
-  return { client, calls };
+// The deals table the two reads run against: the in-memory supabase fake,
+// which applies each filter to the rows the way PostgREST would.
+type DealRow = InProgressDeal & { id: number; archived: number };
+
+let nextId = 0;
+const dealRow = (
+  contact_email: string | null,
+  stage: string,
+  snoozed_until: string | null = null,
+  archived = 0,
+): DealRow => ({ id: ++nextId, contact_email, stage, snoozed_until, archived });
+
+function dealsDb(rows: DealRow[]): FakeDb {
+  const db = makeFakeDb();
+  db.tables.deals = rows;
+  return db;
 }
 
+const load = (db: FakeDb) =>
+  loadSnoozedEmails(fakeClient(db, () => null) as unknown as SupabaseClient, TODAY);
+
 describe("loadSnoozedEmails", () => {
-  it("reads the snoozed Open deals, then every deal in progress for those emails", async () => {
-    const { client, calls } = stub([
-      { data: [{ contact_email: "a@x.org" }, { contact_email: "b@x.org" }], error: null },
-      {
-        data: [d("a@x.org", "Open", "2026-12-10"), d("b@x.org", "Open", "2026-12-10"), d("b@x.org", "Sent Quote")],
-        error: null,
-      },
+  it("names a customer whose only deal in progress is snoozed, not one with another in progress", async () => {
+    const db = dealsDb([
+      dealRow("a@x.org", "Open", "2026-12-10"),
+      dealRow("b@x.org", "Open", "2026-12-10"),
+      dealRow("b@x.org", "Sent Quote"),
+      dealRow("c@x.org", "Open"),
     ]);
-    expect(await loadSnoozedEmails(client, TODAY)).toEqual(new Set(["a@x.org"]));
-    expect(calls[0]).toEqual([
-      "from deals",
-      'select "contact_email"',
-      'eq "archived" 0',
-      'eq "stage" "Open"',
-      'gt "snoozed_until" "2026-12-01"',
-    ]);
-    expect(calls[1]).toEqual([
-      "from deals",
-      'select "contact_email, stage, snoozed_until"',
-      'eq "archived" 0',
-      'not "stage" "in" "(\\"Event Complete\\",\\"Closed Lost\\",\\"Closed Below Min\\",\\"Closed Marketing Event\\")"',
-      'or "contact_email.ilike.\\"a@x.org\\",contact_email.ilike.\\"b@x.org\\""',
-    ]);
+    expect(await load(db)).toEqual(new Set(["a@x.org"]));
   });
 
-  it("reads once when nothing is snoozed", async () => {
-    const { client, calls } = stub([{ data: [], error: null }]);
-    expect(await loadSnoozedEmails(client, TODAY)).toEqual(new Set());
-    expect(calls).toHaveLength(1);
+  it("does not count archived or closed deals as in progress", async () => {
+    const db = dealsDb([
+      dealRow("a@x.org", "Open", "2026-12-10"),
+      dealRow("a@x.org", "Sent Quote", null, 1),
+      dealRow("a@x.org", "Closed Lost"),
+      dealRow("a@x.org", "Event Complete"),
+    ]);
+    expect(await load(db)).toEqual(new Set(["a@x.org"]));
   });
 
-  it("names nobody when either read fails, so no one vanishes from the desk", async () => {
-    const first = stub([{ data: null, error: { message: "boom" } }]);
-    expect(await loadSnoozedEmails(first.client, TODAY)).toEqual(new Set());
-    const second = stub([
-      { data: [{ contact_email: "a@x.org" }], error: null },
-      { data: null, error: { message: "boom" } },
-    ]);
-    expect(await loadSnoozedEmails(second.client, TODAY)).toEqual(new Set());
+  it("does not take a customer off the desk for an archived snoozed deal", async () => {
+    const db = dealsDb([dealRow("a@x.org", "Open", "2026-12-10", 1)]);
+    expect(await load(db)).toEqual(new Set());
   });
 
-  it("skips blank emails and an email with a double quote in it", async () => {
-    const { client, calls } = stub([
-      { data: [{ contact_email: " " }, { contact_email: 'odd"@x.org' }, { contact_email: null }], error: null },
+  it("finds the customer's other deals whatever the case of their email", async () => {
+    const db = dealsDb([
+      dealRow("a@x.org", "Open", "2026-12-10"),
+      dealRow("A@X.ORG", "Sent Quote"),
     ]);
-    expect(await loadSnoozedEmails(client, TODAY)).toEqual(new Set());
-    expect(calls).toHaveLength(1);
+    expect(await load(db)).toEqual(new Set());
+  });
+
+  it("names nobody when nothing is asleep today", async () => {
+    const db = dealsDb([dealRow("a@x.org", "Open", TODAY), dealRow("b@x.org", "Open", "2026-11-01")]);
+    expect(await load(db)).toEqual(new Set());
+  });
+
+  it("names nobody when the first read fails, so no one vanishes from the desk", async () => {
+    const db = dealsDb([dealRow("a@x.org", "Open", "2026-12-10")]);
+    db.failReads.deals = "boom";
+    expect(await load(db)).toEqual(new Set());
+  });
+
+  it("names nobody when the second read fails", async () => {
+    const db = dealsDb([dealRow("a@x.org", "Open", "2026-12-10")]);
+    db.failReads.deals = "boom";
+    db.failReadsAfter.deals = 1;
+    expect(await load(db)).toEqual(new Set());
+  });
+
+  it("leaves a blank email or one holding a double quote awake, and still names the rest", async () => {
+    const db = dealsDb([
+      dealRow(" ", "Open", "2026-12-10"),
+      dealRow(null, "Open", "2026-12-10"),
+      dealRow('odd"@x.org', "Open", "2026-12-10"),
+      dealRow("a@x.org", "Open", "2026-12-10"),
+    ]);
+    expect(await load(db)).toEqual(new Set(["a@x.org"]));
   });
 });
+

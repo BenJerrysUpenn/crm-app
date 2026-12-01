@@ -1,55 +1,54 @@
 // GET /api/call-desk/queue marks the prospects whose every deal in progress
-// is snoozed (withers-ventures-home #777). The signed-in client is a stand-in:
-// the view read returns two prospects, the two deal reads say one is asleep.
+// is snoozed (withers-ventures-home #777). The signed-in client is the
+// in-memory supabase fake (tests/support/fakeSupabase.ts): the view holds two
+// prospects, the deals table says one of them is asleep.
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeClient, makeFakeDb, type FakeDb } from "./support/fakeSupabase";
 
-const reads: string[] = [];
-const results: Record<string, { data: unknown; error: null }[]> = {
-  call_desk_queue: [
-    {
-      data: [
-        { prospect_id: 1, email: "asleep@x.org" },
-        { prospect_id: 2, email: "awake@x.org" },
-      ],
-      error: null,
-    },
-  ],
-  deals: [
-    { data: [{ contact_email: "asleep@x.org" }], error: null },
-    {
-      data: [{ contact_email: "asleep@x.org", stage: "Open", snoozed_until: "2099-01-01" }],
-      error: null,
-    },
-  ],
-};
-
-function chain(table: string) {
-  reads.push(table);
-  const result = results[table].shift();
-  const c: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "gt", "not", "or"]) c[m] = () => c;
-  c.then = (resolve: (v: unknown) => void) => resolve(result);
-  return c;
-}
+let db: FakeDb;
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => ({
-    auth: { getUser: async () => ({ data: { user: { email: "alina@example.org" } } }) },
-    from: chain,
-  }),
+  createClient: () => fakeClient(db, () => ({ id: "u1", email: "caller@example.org" })),
 }));
 
 const { GET } = await import("@/app/api/call-desk/queue/route");
 
+// A wake date far enough out to be asleep whatever day the suite runs.
+const FAR = "2099-01-01";
+
+beforeEach(() => {
+  db = makeFakeDb();
+  db.tables.call_desk_queue = [
+    { prospect_id: 1, email: "asleep@x.org" },
+    { prospect_id: 2, email: "awake@x.org" },
+  ];
+  db.tables.deals = [
+    { id: 10, contact_email: "asleep@x.org", stage: "Open", snoozed_until: FAR, archived: 0 },
+    { id: 11, contact_email: "awake@x.org", stage: "Open", snoozed_until: FAR, archived: 0 },
+    { id: 12, contact_email: "awake@x.org", stage: "Sent Quote", snoozed_until: null, archived: 0 },
+  ];
+});
+
+async function rows() {
+  const res = await GET();
+  const body = (await res.json()) as { rows: { prospect_id: number; snoozed: boolean }[] };
+  return body.rows.map((r) => [r.prospect_id, r.snoozed]);
+}
+
 describe("GET /api/call-desk/queue", () => {
-  it("marks the snoozed prospect and leaves the other awake", async () => {
-    const res = await GET();
-    const body = (await res.json()) as { rows: { prospect_id: number; snoozed: boolean }[] };
-    expect(body.rows.map((r) => [r.prospect_id, r.snoozed])).toEqual([
+  it("marks the prospect whose every deal in progress is snoozed, not one with another deal in progress", async () => {
+    expect(await rows()).toEqual([
       [1, true],
       [2, false],
     ]);
-    expect(reads).toEqual(["call_desk_queue", "deals", "deals"]);
+  });
+
+  it("still answers the queue, nobody marked, when the deals read fails", async () => {
+    db.failReads.deals = "boom";
+    expect(await rows()).toEqual([
+      [1, false],
+      [2, false],
+    ]);
   });
 });
