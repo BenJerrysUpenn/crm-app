@@ -3,6 +3,8 @@
 // snoozed. A search still finds them, greyed.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   loadSnoozedEmails,
@@ -12,6 +14,7 @@ import {
   type InProgressDeal,
 } from "@/lib/callDesk/snoozed";
 import type { CallDeskRow } from "@/lib/callDesk/types";
+import { ProspectCard, ProspectTableRow, type RowHandlers } from "@/components/callDesk/QueueRow";
 import { fakeClient, makeFakeDb, type FakeDb } from "./support/fakeSupabase";
 
 const TODAY = "2026-12-01";
@@ -33,6 +36,15 @@ describe("snoozedEmails", () => {
     expect(
       snoozedEmails(
         [d("spin@x.org", "Open", "2027-03-01"), d("spin@x.org", "Sent Quote")],
+        TODAY,
+      ),
+    ).toEqual(new Set());
+  });
+
+  it("keeps them awake whichever order their deals come in", () => {
+    expect(
+      snoozedEmails(
+        [d("spin@x.org", "Sent Quote"), d("spin@x.org", "Open", "2027-03-01")],
         TODAY,
       ),
     ).toEqual(new Set());
@@ -169,3 +181,39 @@ describe("loadSnoozedEmails", () => {
   });
 });
 
+// How a snoozed prospect looks when a search brings them back on the desk:
+// greyed, with a title saying why. Rendered to static markup.
+describe("a snoozed prospect's row on the desk", () => {
+  const handlers: RowHandlers = {
+    callerEmail: "caller@example.org",
+    onCall: () => {},
+    onLogOutcome: () => {},
+    onNote: () => {},
+    onRefresh: () => {},
+    onFacetTap: () => {},
+    onRecordingUploaded: () => {},
+    onReopen: () => {},
+  };
+  const props = (snoozed: boolean) => ({
+    row: { ...row(1, "a@x.org"), snoozed },
+    pendingEventId: null,
+    blockReason: null,
+    risk: null,
+    recordingEventId: null,
+    expanded: false,
+    onToggle: () => {},
+    handlers,
+  });
+  const WHY = 'title="Every deal in progress for this prospect is snoozed"';
+
+  it.each([
+    ["card", ProspectCard],
+    ["table row", ProspectTableRow],
+  ] as const)("the %s is greyed and says why", (_name, Row) => {
+    const asleep = renderToStaticMarkup(createElement(Row, props(true)));
+    expect(asleep).toMatch(new RegExp(`^<[a-z]+ class="[^"]*opacity-50"[^>]*${WHY}`));
+    const awake = renderToStaticMarkup(createElement(Row, props(false)));
+    expect(awake).not.toContain("opacity-50");
+    expect(awake).not.toContain(WHY);
+  });
+});
