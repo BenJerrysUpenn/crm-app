@@ -168,3 +168,28 @@ test("a record whose every step is finished still closes (happy path intact)", a
   assert.equal(db.rows("staff_lifecycle")[0].status, "done");
   assert.notEqual(db.rows("staff_lifecycle")[0].completed_at, null);
 });
+
+test("a failed cancel write throws and leaves the record open", async () => {
+  db.tables.staff_lifecycle = [lifecycle()];
+  // The write setting the record's status is refused.
+  db.missingColumns = { staff_lifecycle: ["completed_at"] };
+
+  await assert.rejects(execute.setLifecycleStatus(1, "cancelled"), /staffing set record status/);
+
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+});
+
+test("a failed reopen write throws instead of silently leaving the record closed", async () => {
+  // A finished (done) record with one reopenable manual step.
+  db.tables.staff_lifecycle = [lifecycle({ status: "done", completed_at: DB_NOW })];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "final_pay", seq: 1, mode: "manual", status: "done" }),
+  ];
+  // The step reopen (setStep) names no refused column and succeeds; the write
+  // that reopens the record is refused.
+  db.missingColumns = { staff_lifecycle: ["completed_at"] };
+
+  await assert.rejects(execute.reopenStep(1, "final_pay"), /staffing reopen record/);
+
+  assert.equal(db.rows("staff_lifecycle")[0].status, "done");
+});

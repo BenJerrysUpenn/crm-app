@@ -414,11 +414,14 @@ export async function reopenStep(
     completed_at: null,
     claimed_at: null,
   });
-  await admin
-    .from("staff_lifecycle")
-    .update({ status: "open", completed_at: null })
-    .eq("id", id)
-    .eq("status", "done");
+  orThrow(
+    await admin
+      .from("staff_lifecycle")
+      .update({ status: "open", completed_at: null })
+      .eq("id", id)
+      .eq("status", "done"),
+    "reopen record",
+  );
   return { rec: await loadLifecycle(admin, id) };
 }
 
@@ -427,10 +430,10 @@ export async function setLifecycleStatus(
   status: "open" | "cancelled",
 ): Promise<LifecycleWithSteps | null> {
   const admin = createAdminClient();
-  await admin
-    .from("staff_lifecycle")
-    .update({ status, completed_at: null })
-    .eq("id", id);
+  orThrow(
+    await admin.from("staff_lifecycle").update({ status, completed_at: null }).eq("id", id),
+    "set record status",
+  );
   return loadLifecycle(admin, id);
 }
 
