@@ -1,8 +1,8 @@
 // The offboarding/close chain must never act on a Supabase error (#330).
 //
-// The dangerous case is a swallowed READ error: `loadLifecycle` used to return
-// `steps: []` whenever the steps query errored, and `closeIfComplete` then saw
-// `[].every(stepFinished) === true` and closed an open record as done. A
+// The dangerous case is a swallowed READ error: a steps query that errored and
+// came back as `steps: []` would make `closeIfComplete` see
+// `[].every(stepFinished) === true` and close an open record as done. A
 // swallowed WRITE error is the quieter twin: the step-status update failing
 // while the app reports the step finished. And a record with genuinely zero
 // steps — the empty open record a failed steps insert leaves behind — must not
@@ -81,7 +81,7 @@ test("a failed steps read throws instead of closing the open record", async () =
     step({ id: 11, key: "mark_inactive", seq: 2, mode: "auto", status: "pending" }),
   ];
   // The steps table now errors on every request. loadLifecycle reads the
-  // record (fine) then the steps (errors): the old code returned [] here.
+  // record (fine) then the steps (errors): it must throw, not return [].
   db.missingTables = ["staff_lifecycle_steps"];
 
   await assert.rejects(execute.runAutoSteps(1, actor), /staffing load steps/);
