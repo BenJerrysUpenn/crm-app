@@ -1,5 +1,6 @@
 import { calendarDaysBetween } from "@/lib/dateFormat";
 import type { Deal } from "@/lib/types";
+import { addDays } from "../time-app/lib/coverage";
 
 // Snoozing an Open deal (withers-ventures-home #777): a period of no
 // communication on one deal until its wake date. The database keeps the rule
@@ -42,8 +43,7 @@ export function wakeCountdown(wakeYmd: string, todayYmd: string): string {
 
 /** The earliest wake date a snooze may take: tomorrow, in Eastern. */
 export function earliestWakeDate(todayYmd: string): string {
-  const next = new Date(Date.parse(todayYmd + "T00:00:00Z") + 24 * 60 * 60 * 1000);
-  return next.toISOString().slice(0, 10);
+  return addDays(todayYmd, 1);
 }
 
 /**
