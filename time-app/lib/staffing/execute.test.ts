@@ -169,6 +169,21 @@ test("a record whose every step is finished still closes (happy path intact)", a
   assert.notEqual(db.rows("staff_lifecycle")[0].completed_at, null);
 });
 
+test("a record with a step still pending stays open after another step is ticked", async () => {
+  // The other half of the close rule: steps exist, but not every one is finished.
+  db.tables.staff_lifecycle = [lifecycle()];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "final_pay", seq: 1, mode: "manual", status: "pending" }),
+    step({ id: 11, key: "return_keys", seq: 2, mode: "manual", status: "pending" }),
+  ];
+
+  const { rec } = await execute.completeManualStep(1, "final_pay", { note: "paid out" }, actor);
+
+  assert.equal(rec?.status, "open");
+  assert.equal(rec?.completed_at, null);
+  assert.equal(db.rows("staff_lifecycle")[0].status, "open");
+});
+
 test("a failed cancel write throws and leaves the record open", async () => {
   db.tables.staff_lifecycle = [lifecycle()];
   // The write setting the record's status is refused.
