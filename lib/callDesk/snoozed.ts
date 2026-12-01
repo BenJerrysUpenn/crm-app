@@ -68,9 +68,18 @@ export async function loadSnoozedEmails(
     .select("contact_email, stage, snoozed_until")
     .eq("archived", 0)
     .not("stage", "in", `(${terminal})`)
-    .or(emails.map((e) => `contact_email.ilike."${e}"`).join(","));
+    // %…% so a padded copy of the email (" a@x.org ") is found too, as the
+    // queue's own lower(btrim(email)) join would. The wider match can bring
+    // in other emails ("ba@x.org"); snoozedEmails groups by the normalised
+    // email, and only the emails asked about are named.
+    .or(emails.map((e) => `contact_email.ilike."%${e}%"`).join(","));
   if (all.error) return new Set();
-  return snoozedEmails((all.data ?? []) as InProgressDeal[], todayYmd);
+  const asked = new Set(emails);
+  return new Set(
+    [...snoozedEmails((all.data ?? []) as InProgressDeal[], todayYmd)].filter((e) =>
+      asked.has(e),
+    ),
+  );
 }
 
 /** The queue rows, each marked `snoozed` when its email is in `emails`. */
