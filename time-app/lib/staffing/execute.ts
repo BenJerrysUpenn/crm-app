@@ -77,7 +77,7 @@ export async function loadLifecycle(
       .order("seq", { ascending: true }),
     "load steps",
   );
-  return { ...(rec as Lifecycle), steps: (steps as LifecycleStep[]) ?? [] };
+  return { ...(rec as Lifecycle), steps: steps as LifecycleStep[] };
 }
 
 export async function listLifecycles(
