@@ -242,14 +242,17 @@ test("a failed steps read in listLifecycles throws instead of steps: []", async 
   await assert.rejects(execute.listLifecycles(admin()), /staffing list steps/);
 });
 
-test("listLifecycles returns records with their steps when both reads succeed", async () => {
-  db.tables.staff_lifecycle = [lifecycle()];
-  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "final_pay" })];
+test("listLifecycles returns each record with its own steps when both reads succeed", async () => {
+  db.tables.staff_lifecycle = [lifecycle(), lifecycle({ id: 2, kind: "invite" })];
+  db.tables.staff_lifecycle_steps = [
+    step({ id: 10, key: "final_pay" }),
+    step({ id: 20, key: "fob_assign", lifecycle_id: 2 }),
+  ];
 
   const rows = await execute.listLifecycles(admin());
 
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].steps.length, 1);
+  const board = Object.fromEntries(rows.map((r) => [r.id, r.steps.map((s) => s.key)]));
+  assert.deepEqual(board, { 1: ["final_pay"], 2: ["fob_assign"] });
 });
 
 test("a failed employee_id write fails the invite step and records nothing further", async () => {
@@ -303,7 +306,7 @@ test("a failed card write reports the error and leaves the step pending", async 
     actor,
   );
 
-  assert.ok(error);
+  assert.match(String(error), /employee_id/);
   assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
   assert.equal(db.rows("staff_cards").length, 0);
 });
