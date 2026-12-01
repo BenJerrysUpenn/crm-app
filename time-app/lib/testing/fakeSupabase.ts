@@ -79,7 +79,7 @@ export type FakeSupabase = {
   // Auth users (auth.users), for the admin API. Each has at least id and email.
   authUsers: Row[];
   // When set, every admin update of an auth user (a ban or its lift) answers
-  // 500 with this message.
+  // 422 with this message.
   authUpdateError: string | null;
   // Postgres functions callable through rpc(), by name. A test injects one here
   // to stand in for a migration's function; one absent here and from RPC below

@@ -444,25 +444,31 @@ test("re-inviting an offboarded person lifts their login ban and reactivates the
   assert.equal(status, 200);
   assert.equal(step(json.record!, "withers_time_invite").status, "done");
   assert.equal(profile(SAM).active, true);
-  assert.equal(authUser(SAM).ban_duration, "none");
   assert.equal(authUser(SAM).banned_until, null);
 });
 
-test("re-inviting someone who is not banned does not touch their login", async () => {
+// An account with no ban in force needs no auth update, so an auth admin outage
+// cannot fail its re-invite.
+test("re-inviting someone who is not banned succeeds even when the auth admin cannot update logins", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   profile(KIT).active = false;
-  await reinviteKit();
-  assert.equal(authUser(KIT).ban_duration, undefined);
+  db.authUpdateError = "auth admin down";
+  const { json } = await reinviteKit();
+  assert.equal(step(json.record!, "withers_time_invite").status, "done");
+  assert.equal(profile(KIT).active, true);
 });
 
-test("re-inviting someone whose ban has already run out does not touch their login", async () => {
+test("re-inviting someone whose ban has already run out succeeds even when the auth admin cannot update logins", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
+  profile(KIT).active = false;
   authUser(KIT).banned_until = "2000-01-01T00:00:00.000Z";
-  await reinviteKit();
-  assert.equal(authUser(KIT).ban_duration, undefined);
+  db.authUpdateError = "auth admin down";
+  const { json } = await reinviteKit();
+  assert.equal(step(json.record!, "withers_time_invite").status, "done");
+  assert.equal(profile(KIT).active, true);
 });
 
-test("a re-invite whose ban lift fails reports it and leaves the step failed", async () => {
+test("a re-invite whose ban lift fails reports it, leaves the step failed and the login still banned", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   authUser(KIT).banned_until = "2999-01-01T00:00:00.000Z";
   db.authUpdateError = "auth admin down";
@@ -470,6 +476,18 @@ test("a re-invite whose ban lift fails reports it and leaves the step failed", a
   const inv = step(json.record!, "withers_time_invite");
   assert.equal(inv.status, "failed");
   assert.match(inv.result ?? "", /login ban could not be lifted: .*auth admin down/);
+  assert.equal(authUser(KIT).banned_until, "2999-01-01T00:00:00.000Z");
+});
+
+test("a re-invite that fails before reactivating the profile leaves the login ban in force", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  db.resendStatus = 422;
+  profile(KIT).active = false;
+  authUser(KIT).banned_until = "2999-01-01T00:00:00.000Z";
+  const { json } = await reinviteKit();
+  assert.equal(step(json.record!, "withers_time_invite").status, "failed");
+  assert.equal(profile(KIT).active, false);
+  assert.equal(authUser(KIT).banned_until, "2999-01-01T00:00:00.000Z");
 });
 
 // ---- steps done by hand -------------------------------------------------------------
