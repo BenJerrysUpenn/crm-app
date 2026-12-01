@@ -57,6 +57,12 @@ export function normaliseRole(raw: unknown): Role {
   return isRole(raw) ? raw : "employee";
 }
 
+// True when the auth user's login ban (banned_until) is still in the future.
+function isBanned(user: { banned_until?: string | null } | undefined): boolean {
+  const until = user?.banned_until;
+  return !!until && new Date(until).getTime() > Date.now();
+}
+
 export async function inviteTeamMember(input: InviteInput): Promise<InviteResult> {
   const email = validEmail(input.email);
   if (!email)
@@ -143,6 +149,23 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
     profErr = e;
   }
   if (profErr) return { ok: false, error: profErr.message, status: 400 };
+
+  // Offboarding bans the login (staffing auth_ban) and the profile upsert
+  // above has just reactivated the person, so lift a ban still in force or
+  // they would show as active yet be unable to sign in (#329). Done last, so
+  // a failure earlier in the invite never reopens a login whose profile was
+  // not reactivated. The lift is an admin update, not a schema change.
+  if (isBanned(existing)) {
+    const { error: unbanErr } = await admin.auth.admin.updateUserById(userId, {
+      ban_duration: "none",
+    });
+    if (unbanErr)
+      return {
+        ok: false,
+        error: `Profile reactivated, but the login ban could not be lifted: ${unbanErr.message}. Press Re-invite again.`,
+        status: 500,
+      };
+  }
 
   return { ok: true, user_id: userId, email, delivery: invite.delivery };
 }
