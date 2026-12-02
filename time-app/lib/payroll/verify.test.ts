@@ -2163,9 +2163,10 @@ test("fix: the result lists active staff for the add-a-punch picker", () => {
 
 // --- the 2026-11-02 rulings, for periods starting 2026-10-19 on -------------
 //
-// (a) Olo tips go to the staff member who now does the cakes, whether or not a
-//     bake shift was worked. bj-finance decides who. §3.7 stays a fix with no
-//     default and no picker, now about whether baking happened.
+// (a) Olo tips go to the staff who make the cakes, whether or not a bake
+//     shift was worked. bj-finance decides who and how they split. §3.7
+//     stays a fix with no default and no picker, now about whether baking
+//     happened.
 // (b) Marketing events have marketing hours and no tips, so a marketing deal is
 //     exempt from the §3.5 crew card. The linked shifts decide, not event_type
 //     alone. Periods before keep their rules exactly.
@@ -2230,11 +2231,11 @@ test("3.7 from 2026-10-19: the card is about the bake shift, and says the Olo ti
   assert.equal(f.title, "No bake shift worked");
   assert.equal(
     f.summary,
-    "No bake shift was worked in this period (the norm is at least 4 Pastry Opener shifts a period). The Olo tips go to the staff member who does the cakes either way.",
+    "No bake shift was worked in this period (the norm is at least 4 Pastry Opener shifts a period). The Olo tips go to the staff who make the cakes either way.",
   );
   assert.match(f.resolution!, /put the bake shift that was worked on the schedule for the person who worked it/);
   assert.match(f.rule, /put the bake shift that was worked on the schedule, with the person's punch/);
-  assert.match(f.rule, /the Olo tips go to the staff member who does the cakes either way/);
+  assert.match(f.rule, /the Olo tips go to the staff who make the cakes either way/);
   assert.match(f.fixNote!, /Put the bake shift that was worked on the schedule/);
   assert.equal(result.groups.find((g) => g.check === "3.7")?.rule, f.rule);
   for (const words of [f.summary, f.resolution!, f.rule, f.fixNote!]) {

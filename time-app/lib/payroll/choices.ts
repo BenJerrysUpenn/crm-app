@@ -60,7 +60,7 @@ export function retiredChoice(check: string, window: PayWindow): string | null {
   if (check === "3.5")
     return `From ${CREW_PUNCH_REQUIRED_FROM} a catering tip goes to whoever punched for the event: add the missing punch instead of picking a payee.`;
   if (check === "3.7" && oloAndMarketingRules(window))
-    return `From ${OLO_AND_MARKETING_RULES_FROM} Olo tips go to the staff member who does the cakes, whether or not a bake shift was worked: there is nothing to pick. If no bake shift was worked, put the one that was on the schedule with the person's punch.`;
+    return `From ${OLO_AND_MARKETING_RULES_FROM} Olo tips go to the staff who make the cakes, whether or not a bake shift was worked: there is nothing to pick. If no bake shift was worked, put the one that was on the schedule with the person's punch.`;
   if (check === "3.7")
     return `From ${CREW_PUNCH_REQUIRED_FROM} stranded Olo tips have no payee to pick: add the Pastry Opener punch on the Timesheets page, then the tips split by bake shifts.`;
   return null;
