@@ -5,7 +5,7 @@ import { STAGE_COLOURS, isTerminal, type Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 import DealCard from "./DealCard";
 
-/** The Open column's "Snoozed (N)" toggle and its awake figure (lib/snooze.ts). */
+/** A snoozable column's "Snoozed (N)" toggle and its awake figure (lib/snooze.ts). */
 export type ColumnSnoozed = {
   count: number;
   awakeCount: number;

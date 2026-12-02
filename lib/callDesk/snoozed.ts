@@ -24,7 +24,7 @@ const norm = (email: string | null | undefined) => (email ?? "").trim().toLowerC
 
 /**
  * The emails whose every deal in progress (`deals`: not archived, not in a
- * terminal stage) is an Open deal asleep on `todayYmd` (Eastern YYYY-MM-DD).
+ * terminal stage) is a snoozable-stage deal asleep on `todayYmd` (Eastern YYYY-MM-DD).
  */
 export function snoozedEmails(deals: InProgressDeal[], todayYmd: string): Set<string> {
   const allAsleep = new Map<string, boolean>();

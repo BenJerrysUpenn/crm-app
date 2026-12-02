@@ -64,7 +64,7 @@ export default function SnoozeControl({
           disabled={busy}
           onClick={() => save(() => wakeDeal(supabase, deal.id))}
           className={`${BUTTON} bg-sky-500/20 text-sky-200 border-sky-500/40 hover:bg-sky-500/30`}
-          title="End the snooze now: the deal goes back in the Open column"
+          title="End the snooze now: the deal goes back in its column"
         >
           {busy ? "Waking…" : "Wake"}
         </button>
