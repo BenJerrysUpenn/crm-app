@@ -2225,7 +2225,7 @@ test("3.7 from 2026-10-19: no bake shift worked is a fix, with no default and no
   assert.ok(submittalBlocker(result, true, "2026-11-02"));
 });
 
-test("3.7 from 2026-10-19: the card is about the bake shift, and says the Olo tips go to the cake maker either way", () => {
+test("3.7 from 2026-10-19: the card is about the bake shift, and says the Olo tips go to the staff who make the cakes either way", () => {
   const result = runLatest({ ...WED_LATEST });
   const f = only(result.findings, "3.7")[0];
   assert.equal(f.title, "No bake shift worked");
@@ -2243,6 +2243,27 @@ test("3.7 from 2026-10-19: the card is about the bake shift, and says the Olo ti
     assert.doesNotMatch(words, /split/);
     assert.doesNotMatch(words, /strand/);
   }
+});
+
+test("3.7 from 2026-11-30, when bj-finance splits the Olo tips by hours: the card's words are the 2026-10-19 period's, with no new cutover here (ruled 2026-12-02)", () => {
+  const split = payWindowEnding("2026-12-13");
+  if (!split.ok) throw new Error(split.error);
+  assert.equal(split.window.start, "2026-11-30");
+  const wedSplit = {
+    storeHours: openOn(3),
+    storeHoursExceptions: [{ date: "2026-12-09", label: "closed for this fixture", is_closed: true }],
+  };
+  const later = only(run({ window: split.window, today: "2026-12-14", ...wedSplit }).findings, "3.7")[0];
+  const first = only(runLatest({ ...WED_LATEST }).findings, "3.7")[0];
+  assert.equal(later.status, "needs_fix");
+  assert.equal(later.defaultChoice, undefined);
+  assert.equal(
+    later.summary,
+    "No bake shift was worked in this period (the norm is at least 4 Pastry Opener shifts a period). The Olo tips go to the staff who make the cakes either way.",
+  );
+  assert.equal(later.rule, first.rule);
+  assert.equal(later.resolution, first.resolution);
+  assert.equal(later.fixNote, first.fixNote);
 });
 
 test("3.7 from 2026-10-19: a scheduled Pastry Opener shift nobody worked carries its add-punch form, with no talk of splitting", () => {
