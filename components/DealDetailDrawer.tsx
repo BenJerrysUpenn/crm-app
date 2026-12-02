@@ -649,9 +649,10 @@ export default function DealDetailDrawer({
                 </button>
               </>
             )}
+            {/* Open and Sent Quote deals (lib/snooze.ts); null in any other stage. */}
+            <SnoozeControl deal={deal} onDealUpdate={onDealUpdate} />
             {current.stage === "Open" && (
               <>
-                <SnoozeControl deal={deal} onDealUpdate={onDealUpdate} />
                 <button
                   type="button"
                   onClick={() => requestJob("decline_below_min")}

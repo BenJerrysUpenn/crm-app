@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TERMINAL_STAGES } from "@/lib/stages";
-import { isSnoozed } from "@/lib/snooze";
+import { isSnoozed, SNOOZE_STAGES } from "@/lib/snooze";
 import type { CallDeskRow } from "@/lib/callDesk/types";
 
 // The call desk and snoozed deals (withers-ventures-home #777, human ruling
@@ -49,7 +49,7 @@ export async function loadSnoozedEmails(
     .from("deals")
     .select("contact_email")
     .eq("archived", 0)
-    .eq("stage", "Open")
+    .in("stage", [...SNOOZE_STAGES])
     .gt("snoozed_until", todayYmd);
   if (asleep.error) return new Set();
   // PostgREST's or= takes a comma list of quoted values; an email holding a

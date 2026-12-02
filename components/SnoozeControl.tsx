@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { Deal } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
 import { easternTodayYmd, fmtEasternDate } from "@/lib/dateFormat";
-import { earliestWakeDate, isSnoozed, wakeCountdown } from "@/lib/snooze";
+import { earliestWakeDate, isSnoozed, isSnoozeStage, wakeCountdown } from "@/lib/snooze";
 import { snoozeDeal, wakeDeal } from "@/lib/snoozeWrite";
 
 // The deal drawer's Snooze button (withers-ventures-home #777). Only an Open
@@ -28,7 +28,7 @@ export default function SnoozeControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (deal.stage !== "Open") return null;
+  if (!isSnoozeStage(deal.stage)) return null;
   const today = easternTodayYmd();
   const min = earliestWakeDate(today);
 

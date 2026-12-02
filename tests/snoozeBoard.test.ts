@@ -72,6 +72,38 @@ describe("the board with a snoozed Open deal", () => {
   });
 });
 
+describe("the board with a snoozed Sent Quote deal (#783)", () => {
+  const html = strip(
+    renderToStaticMarkup(
+      createElement(KanbanBoard, {
+        initialDeals: [
+          deal(1),
+          deal(2, { snoozed_until: FAR }),
+          deal(5, { stage: "Sent Quote" }),
+          deal(6, { stage: "Sent Quote", snoozed_until: FAR }),
+          deal(7, { stage: "Sent Quote", snoozed_until: FAR }),
+        ],
+        initialStages: DEFAULT_VISIBLE,
+        initialOpenCount: 10,
+      }),
+    ),
+  );
+
+  it("leaves snoozed deals out of both columns", () => {
+    expect(html).toContain("Synthetic 5");
+    expect(html).not.toContain("Synthetic 6");
+    expect(html).not.toContain("Synthetic 7");
+  });
+
+  it("gives each column its own toggle and count", () => {
+    expect(html).toMatch(/Open<\/span>[\s\S]*?Snoozed \(1\)<[\s\S]*Sent Quote<\/span>[\s\S]*?Snoozed \(2\)</);
+  });
+
+  it("counts only awake deals as shown", () => {
+    expect(html).toMatch(/2 deals\s*<span[^>]*>\s*·\s*8 hidden/);
+  });
+});
+
 describe("the Open column with the toggle on", () => {
   const asleep = deal(2, { snoozed_until: FAR });
   const html = strip(
@@ -140,7 +172,11 @@ describe("the drawer's SnoozeControl", () => {
     expect(html).not.toMatch(/>Snooze</);
   });
 
-  it("is absent outside the Open stage", () => {
-    expect(render(deal(3, { stage: "Sent Quote" }))).toBe("");
+  it("offers Snooze on an awake Sent Quote deal (#783)", () => {
+    expect(render(deal(3, { stage: "Sent Quote" }))).toMatch(/>Snooze</);
+  });
+
+  it("is absent outside the snoozable stages", () => {
+    expect(render(deal(4, { stage: "Quote Review" }))).toBe("");
   });
 });

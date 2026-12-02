@@ -23,7 +23,7 @@ import {
   stagesToLoad,
   stillOpen,
 } from "@/lib/boardDeals";
-import { isSnoozed, openColumnDeals, wakeCountdown } from "@/lib/snooze";
+import { isSnoozed, isSnoozeStage, SNOOZE_STAGES, snoozeColumnDeals, wakeCountdown } from "@/lib/snooze";
 import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
@@ -74,9 +74,18 @@ export default function KanbanBoard({
     ...DEFAULT_VISIBLE,
   ]);
   const [searchQuery, setSearchQuery] = useState("");
-  // The Open column's "Snoozed (N)" toggle: on, the snoozed deals show there
-  // greyed out with a countdown (lib/snooze.ts); Wake is in the drawer.
-  const [showSnoozed, setShowSnoozed] = useState(false);
+  // Each snoozable column's own "Snoozed (N)" toggle (Open, Sent Quote): the
+  // stages showing their snoozed deals, greyed with a countdown
+  // (lib/snooze.ts); Wake is in the drawer.
+  const [showSnoozed, setShowSnoozed] = useState<ReadonlySet<Stage>>(new Set());
+  const toggleSnoozed = useCallback((stage: Stage) => {
+    setShowSnoozed((prev) => {
+      const next = new Set(prev);
+      if (next.has(stage)) next.delete(stage);
+      else next.add(stage);
+      return next;
+    });
+  }, []);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -151,15 +160,19 @@ export default function KanbanBoard({
   const today = easternTodayYmd();
   const searching = searchQuery.trim() !== "";
 
-  const { byStage, open } = useMemo(() => {
+  const { byStage, snoozeCols } = useMemo(() => {
     const map = new Map<Stage, Deal[]>();
     for (const stage of STAGES) map.set(stage, []);
     for (const deal of filteredDeals) {
       const bucket = map.get(deal.stage as Stage);
       if (bucket) bucket.push(deal);
     }
-    const open = openColumnDeals(map.get("Open")!, today, showSnoozed, searching);
-    map.set("Open", open.shown);
+    const snoozeCols = new Map<Stage, { snoozedCount: number; awakeCount: number }>();
+    for (const stage of SNOOZE_STAGES) {
+      const col = snoozeColumnDeals(map.get(stage)!, today, showSnoozed.has(stage), searching);
+      map.set(stage, col.shown);
+      snoozeCols.set(stage, { snoozedCount: col.snoozedCount, awakeCount: col.awakeCount });
+    }
     for (const stage of STAGES) {
       map.get(stage)!.sort((a, b) => {
         const ad = a.event_date ?? "9999-12-31";
@@ -167,7 +180,7 @@ export default function KanbanBoard({
         return ad.localeCompare(bd);
       });
     }
-    return { byStage: map, open };
+    return { byStage: map, snoozeCols };
   }, [filteredDeals, today, showSnoozed, searching]);
 
   // A snoozed card shows only its countdown; Wake is in the deal drawer.
@@ -230,11 +243,10 @@ export default function KanbanBoard({
                 stage: patch.stage,
                 is_active: patch.is_active,
                 updated_at: patch.updated_at,
-                // Leaving Open ends a snooze (Catering-Manager migration 032
-                // clears it in the database on the same write).
-                ...(patch.stage !== "Open"
-                  ? { snoozed_until: null, snoozed_at: null }
-                  : {}),
+                // Any stage change ends a snooze (Catering-Manager migration
+                // 033 clears it in the database on the same write).
+                snoozed_until: null,
+                snoozed_at: null,
               }
             : d,
         ),
@@ -305,7 +317,7 @@ export default function KanbanBoard({
 
   // A snoozed deal is in the "hidden" figure whether or not it is on screen.
   const totalShown = visibleStages.reduce(
-    (sum, s) => sum + (s === "Open" ? open.awakeCount : (byStage.get(s)?.length ?? 0)),
+    (sum, s) => sum + (snoozeCols.get(s)?.awakeCount ?? byStage.get(s)?.length ?? 0),
     0,
   );
 
@@ -360,13 +372,13 @@ export default function KanbanBoard({
                     deals={byStage.get(stage) ?? []}
                     onCardClick={(deal) => setSelectedDealId(deal.id)}
                     onTogglePayment={togglePaymentStatus}
-                    {...(stage === "Open"
+                    {...(isSnoozeStage(stage)
                       ? {
                           snoozed: {
-                            count: open.snoozedCount,
-                            awakeCount: open.awakeCount,
-                            showing: showSnoozed,
-                            onToggle: () => setShowSnoozed((v) => !v),
+                            count: snoozeCols.get(stage)!.snoozedCount,
+                            awakeCount: snoozeCols.get(stage)!.awakeCount,
+                            showing: showSnoozed.has(stage),
+                            onToggle: () => toggleSnoozed(stage),
                           },
                           countdownFor,
                         }
