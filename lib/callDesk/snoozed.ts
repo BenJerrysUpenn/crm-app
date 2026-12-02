@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TERMINAL_STAGES } from "@/lib/stages";
-import { isSnoozed } from "@/lib/snooze";
+import { isSnoozed, SNOOZE_STAGES } from "@/lib/snooze";
 import type { CallDeskRow } from "@/lib/callDesk/types";
 
 // The call desk and snoozed deals (withers-ventures-home #777, human ruling
@@ -24,7 +24,7 @@ const norm = (email: string | null | undefined) => (email ?? "").trim().toLowerC
 
 /**
  * The emails whose every deal in progress (`deals`: not archived, not in a
- * terminal stage) is an Open deal asleep on `todayYmd` (Eastern YYYY-MM-DD).
+ * terminal stage) is a snoozable-stage deal asleep on `todayYmd` (Eastern YYYY-MM-DD).
  */
 export function snoozedEmails(deals: InProgressDeal[], todayYmd: string): Set<string> {
   const allAsleep = new Map<string, boolean>();
@@ -37,7 +37,7 @@ export function snoozedEmails(deals: InProgressDeal[], todayYmd: string): Set<st
 }
 
 /**
- * Read the snoozed prospects' emails: first the Open deals asleep today, then
+ * Read the snoozed prospects' emails: first the deals asleep today, then
  * every deal in progress for those emails. Any failed read names nobody, so a
  * lookup error never takes a prospect off the desk.
  */
@@ -49,7 +49,7 @@ export async function loadSnoozedEmails(
     .from("deals")
     .select("contact_email")
     .eq("archived", 0)
-    .eq("stage", "Open")
+    .in("stage", [...SNOOZE_STAGES])
     .gt("snoozed_until", todayYmd);
   if (asleep.error) return new Set();
   // PostgREST's or= takes a comma list of quoted values; an email holding a

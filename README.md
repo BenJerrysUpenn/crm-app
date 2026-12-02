@@ -154,18 +154,20 @@ open (`stillOpen`): one closed mid-read is read fresh when reopened.
 Every read is Supabase egress, which is capped (withers-ventures-home `docs/system-bom.md`,
 "Plan limits"): a new board read takes a stage list.
 
-## Snooze (Open deals)
-A deal at the Open stage can be snoozed from the drawer until a wake date picked on a calendar
-(earliest tomorrow). Words are in `GLOSSARY.md`; the ruling is withers-ventures-home #777.
-The rules live in the database, in Catering-Manager migration `032_deal_snooze.sql`: the drawer
-calls its `snooze_deal` and `wake_deal` functions as RPCs (`lib/snoozeWrite.ts`), and
-its triggers end a snooze when a message is filed under the deal (sent or received) or the deal
-leaves Open. Each change is a `deal_events` row with source `snooze`. Apply 032 before this app
-deploys: until then the Snooze button fails with the database's error and nothing else changes.
+## Snooze (Open and Sent Quote deals)
+A deal at the Open or Sent Quote stage can be snoozed from the drawer until a wake date picked on
+a calendar (earliest tomorrow). Words are in `GLOSSARY.md`; the rulings are withers-ventures-home
+#777 (Open) and #783 (Sent Quote, each column independent). The rules live in the database, in
+Catering-Manager migrations `032_deal_snooze.sql` and `033_deal_snooze_sent_quote.sql`: the drawer
+calls `snooze_deal` and `wake_deal` as RPCs (`lib/snoozeWrite.ts`), and triggers end a snooze when
+a message is filed under the deal (sent or received) or its stage changes at all, so a snoozed Open
+deal moved to Sent Quote arrives awake. Each change is a `deal_events` row with source `snooze`.
+Apply 033 before this app deploys: until then a Sent Quote Snooze fails with the database's error.
 
-The board decides what shows (`lib/snooze.ts`): a deal is asleep while it is Open and
-`snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read with the column
-like any other and left out of it; the column header's "Snoozed (N)" toggle shows them greyed,
+The board decides what shows (`lib/snooze.ts`, `SNOOZE_STAGES`): a deal is asleep while it is in a
+snoozable stage and `snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read
+with their column like any other and left out of it; each snoozable column's header has its own
+"Snoozed (N)" toggle, which shows that column's snoozed deals greyed,
 each with a rough countdown ("Wakes 3 days"), and a search finds them with the toggle off. Wake
 is only in the deal drawer, not on the card. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
 counts in the "hidden" figure, never in "shown".

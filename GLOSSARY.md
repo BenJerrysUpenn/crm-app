@@ -129,7 +129,7 @@ _Avoid_: Cone day promo
 ## Deal pipeline
 
 **Snooze**:
-A period of no communication on one Open deal, until its wake date.
+A period of no communication on one Open or Sent Quote deal, until its wake date.
 _Avoid_: Hide, archive, park
 
 **Wake date**:

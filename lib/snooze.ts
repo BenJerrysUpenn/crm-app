@@ -1,17 +1,19 @@
 import { calendarDaysBetween } from "@/lib/dateFormat";
+import type { Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 import { addDays } from "../time-app/lib/coverage";
 
-// Snoozing an Open deal (withers-ventures-home #777): a period of no
-// communication on one deal until its wake date. The database keeps the rule
-// (Catering-Manager migration 032: its snooze_deal and wake_deal functions
-// write it, and its triggers end a snooze when a message is filed under the
-// deal or the deal leaves Open); this file is only what the board shows.
+// Snoozing an Open or Sent Quote deal (withers-ventures-home #777, #783): a
+// period of no communication on one deal until its wake date. The database
+// keeps the rule (Catering-Manager migrations 032 and 033: snooze_deal and
+// wake_deal write it, and triggers end a snooze when a message is filed under
+// the deal or its stage changes); this file is only what the board shows.
 //
-// A deal is asleep while it is Open and its wake date (deals.snoozed_until,
-// an Eastern calendar date) is after today in Eastern: the same sentence as
-// migration 032's snooze_asleep(stage, snoozed_until), which every database
-// function asks. The board keeps this copy because it decides from rows it
+// A deal is asleep while it is in a snoozable stage and its wake date
+// (deals.snoozed_until, an Eastern calendar date) is after today in Eastern:
+// the same sentence as snooze_asleep(stage, snoozed_until) in the database,
+// which every database function asks, and SNOOZE_STAGES is the board's copy
+// of snoozable_stages(). The board keeps this copy because it decides from rows it
 // has already read, on every render, with no round trip; if the rule changes
 // (a wake time of day, say), change both. Nothing runs at
 // midnight: from its wake date on the deal simply reads as awake, and the
@@ -19,10 +21,18 @@ import { addDays } from "../time-app/lib/coverage";
 
 type Snoozable = Pick<Deal, "stage" | "snoozed_until">;
 
+/** The stages a deal can be snoozed in, each column with its own toggle. */
+export const SNOOZE_STAGES: readonly Stage[] = ["Open", "Sent Quote"];
+
+/** Can a deal in `stage` be snoozed? */
+export function isSnoozeStage(stage: string): boolean {
+  return (SNOOZE_STAGES as readonly string[]).includes(stage);
+}
+
 /** Is the deal snoozed on `todayYmd` (Eastern YYYY-MM-DD)? */
 export function isSnoozed(deal: Snoozable, todayYmd: string): boolean {
   return (
-    deal.stage === "Open" &&
+    isSnoozeStage(deal.stage) &&
     deal.snoozed_until != null &&
     deal.snoozed_until > todayYmd
   );
@@ -51,13 +61,13 @@ export function earliestWakeDate(todayYmd: string): string {
 }
 
 /**
- * What the Open column shows: snoozed deals are left out unless the
+ * What a snoozable column (Open, Sent Quote) shows: snoozed deals are left out unless the
  * "Snoozed" toggle is on or a search is running (search still finds them),
  * and they are counted either way for the toggle's figure. `awakeCount` is
  * the column's figure in the header and in the board's "shown" total: a
  * snoozed deal is never counted as shown, even while it is on screen.
  */
-export function openColumnDeals<D extends Snoozable>(
+export function snoozeColumnDeals<D extends Snoozable>(
   deals: D[],
   todayYmd: string,
   showSnoozed: boolean,

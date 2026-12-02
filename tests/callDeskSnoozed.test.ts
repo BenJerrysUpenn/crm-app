@@ -129,6 +129,17 @@ describe("loadSnoozedEmails", () => {
     expect(await load(db)).toEqual(new Set(["a@x.org"]));
   });
 
+  it("counts a snoozed Sent Quote deal as snoozed (#783)", async () => {
+    const db = dealsDb([
+      dealRow("a@x.org", "Sent Quote", "2026-12-10"),
+      dealRow("b@x.org", "Sent Quote", "2026-12-10"),
+      dealRow("b@x.org", "Open", "2026-12-20"),
+      dealRow("c@x.org", "Sent Quote", "2026-12-10"),
+      dealRow("c@x.org", "Open"),
+    ]);
+    expect(await load(db)).toEqual(new Set(["a@x.org", "b@x.org"]));
+  });
+
   it("does not count archived or closed deals as in progress", async () => {
     const db = dealsDb([
       dealRow("a@x.org", "Open", "2026-12-10"),

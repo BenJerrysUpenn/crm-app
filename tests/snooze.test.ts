@@ -1,14 +1,16 @@
-// Snoozing an Open deal (withers-ventures-home #777): which deals are asleep,
-// the low-precision "Wakes …" countdown, the earliest wake date, and what the
-// Open column shows.
+// Snoozing an Open or Sent Quote deal (withers-ventures-home #777, #783):
+// which stages can snooze, which deals are asleep, the low-precision "Wakes …"
+// countdown, the earliest wake date, and what a snoozable column shows.
 
 import { describe, expect, it } from "vitest";
 import {
+  isSnoozeStage,
   earliestWakeDate,
   isSnoozed,
-  openColumnDeals,
+  snoozeColumnDeals,
   wakeCountdown,
 } from "@/lib/snooze";
+import { STAGES } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 
 const TODAY = "2026-12-01";
@@ -31,7 +33,13 @@ describe("isSnoozed", () => {
     expect(isSnoozed(deal(1), TODAY)).toBe(false);
   });
 
-  it("is awake outside the Open stage, whatever the column says", () => {
+  it("sleeps in Sent Quote as in Open (#783)", () => {
+    expect(isSnoozed(deal(1, { stage: "Sent Quote", snoozed_until: "2027-01-01" }), TODAY)).toBe(
+      true,
+    );
+  });
+
+  it("is awake outside the snoozable stages, whatever the column says", () => {
     expect(
       isSnoozed(deal(1, { stage: "Quote Review", snoozed_until: "2027-01-01" }), TODAY),
     ).toBe(false);
@@ -68,13 +76,13 @@ describe("earliestWakeDate", () => {
   });
 });
 
-describe("openColumnDeals", () => {
+describe("snoozeColumnDeals", () => {
   const awake = deal(1);
   const asleep = deal(2, { snoozed_until: "2026-12-10" });
   const woke = deal(3, { snoozed_until: "2026-11-30" });
 
   it("leaves snoozed deals out and counts them", () => {
-    expect(openColumnDeals([awake, asleep, woke], TODAY, false, false)).toEqual({
+    expect(snoozeColumnDeals([awake, asleep, woke], TODAY, false, false)).toEqual({
       shown: [awake, woke],
       snoozedCount: 1,
       awakeCount: 2,
@@ -82,7 +90,7 @@ describe("openColumnDeals", () => {
   });
 
   it("shows snoozed deals when the toggle is on, counting only the awake one", () => {
-    expect(openColumnDeals([awake, asleep], TODAY, true, false)).toEqual({
+    expect(snoozeColumnDeals([awake, asleep], TODAY, true, false)).toEqual({
       shown: [awake, asleep],
       snoozedCount: 1,
       awakeCount: 1,
@@ -90,10 +98,16 @@ describe("openColumnDeals", () => {
   });
 
   it("shows snoozed deals that match a search, toggle off, counting only the awake one", () => {
-    expect(openColumnDeals([awake, asleep], TODAY, false, true)).toEqual({
+    expect(snoozeColumnDeals([awake, asleep], TODAY, false, true)).toEqual({
       shown: [awake, asleep],
       snoozedCount: 1,
       awakeCount: 1,
     });
+  });
+});
+
+describe("isSnoozeStage", () => {
+  it("lets a deal be snoozed in Open and Sent Quote and in no other stage (#783)", () => {
+    expect(STAGES.filter((stage) => isSnoozeStage(stage))).toEqual(["Open", "Sent Quote"]);
   });
 });

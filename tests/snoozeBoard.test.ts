@@ -1,5 +1,5 @@
-// What the board and the drawer show for a snoozed Open deal
-// (withers-ventures-home #777). Rendered to static markup: effects do not run
+// What the board and the drawer show for a snoozed Open or Sent Quote deal
+// (withers-ventures-home #777, #783). Rendered to static markup: effects do not run
 // and the synthetic Supabase client is never called, so the toggle and the
 // picker are only seen in their first state.
 
@@ -10,6 +10,7 @@ import KanbanBoard from "@/components/KanbanBoard";
 import KanbanColumn from "@/components/KanbanColumn";
 import DealCard from "@/components/DealCard";
 import SnoozeControl from "@/components/SnoozeControl";
+import DealDetailDrawer from "@/components/DealDetailDrawer";
 import { DEFAULT_VISIBLE } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 
@@ -68,6 +69,40 @@ describe("the board with a snoozed Open deal", () => {
   });
 
   it("counts the snoozed deal as hidden, not shown", () => {
+    expect(html).toMatch(/2 deals\s*<span[^>]*>\s*·\s*8 hidden/);
+  });
+});
+
+describe("the board with a snoozed Sent Quote deal (#783)", () => {
+  const html = strip(
+    renderToStaticMarkup(
+      createElement(KanbanBoard, {
+        initialDeals: [
+          deal(1),
+          deal(2, { snoozed_until: FAR }),
+          deal(5, { stage: "Sent Quote" }),
+          deal(6, { stage: "Sent Quote", snoozed_until: FAR }),
+          deal(7, { stage: "Sent Quote", snoozed_until: FAR }),
+        ],
+        initialStages: DEFAULT_VISIBLE,
+        initialOpenCount: 10,
+      }),
+    ),
+  );
+
+  it("leaves snoozed deals out of both columns", () => {
+    expect(html).toContain("Synthetic 1");
+    expect(html).not.toContain("Synthetic 2");
+    expect(html).toContain("Synthetic 5");
+    expect(html).not.toContain("Synthetic 6");
+    expect(html).not.toContain("Synthetic 7");
+  });
+
+  it("gives each column its own toggle and count", () => {
+    expect(html).toMatch(/Open<\/span>[\s\S]*?Snoozed \(1\)<[\s\S]*Sent Quote<\/span>[\s\S]*?Snoozed \(2\)</);
+  });
+
+  it("counts only awake deals as shown", () => {
     expect(html).toMatch(/2 deals\s*<span[^>]*>\s*·\s*8 hidden/);
   });
 });
@@ -140,7 +175,30 @@ describe("the drawer's SnoozeControl", () => {
     expect(html).not.toMatch(/>Snooze</);
   });
 
-  it("is absent outside the Open stage", () => {
-    expect(render(deal(3, { stage: "Sent Quote" }))).toBe("");
+  it("offers Snooze on an awake Sent Quote deal (#783)", () => {
+    expect(render(deal(3, { stage: "Sent Quote" }))).toMatch(/>Snooze</);
+  });
+
+  it("is absent outside the snoozable stages", () => {
+    expect(render(deal(4, { stage: "Quote Review" }))).toBe("");
+  });
+});
+
+// The drawer itself, not only the control: the Snooze button must reach the
+// drawer's header in each snoozable stage.
+describe("the deal drawer", () => {
+  const drawer = (d: Deal) =>
+    strip(renderToStaticMarkup(createElement(DealDetailDrawer, { deal: d, onClose: () => {} })));
+
+  it("offers Snooze on an awake Sent Quote deal (#783)", () => {
+    expect(drawer(deal(3, { stage: "Sent Quote" }))).toMatch(/>Snooze</);
+  });
+
+  it("offers Snooze on an awake Open deal", () => {
+    expect(drawer(deal(1))).toMatch(/>Snooze</);
+  });
+
+  it("offers no Snooze in Quote Review", () => {
+    expect(drawer(deal(4, { stage: "Quote Review" }))).not.toMatch(/>Snooze</);
   });
 });
