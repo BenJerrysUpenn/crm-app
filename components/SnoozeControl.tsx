@@ -7,10 +7,10 @@ import { easternTodayYmd, fmtEasternDate } from "@/lib/dateFormat";
 import { earliestWakeDate, isSnoozed, isSnoozeStage, wakeCountdown } from "@/lib/snooze";
 import { snoozeDeal, wakeDeal } from "@/lib/snoozeWrite";
 
-// The deal drawer's Snooze button (withers-ventures-home #777). Only an Open
-// deal shows it. Awake: "Snooze" opens a calendar date picker, earliest
-// tomorrow. Asleep: the exact wake date and a Wake button. A different date
-// means Wake, then Snooze again.
+// The deal drawer's Snooze button (withers-ventures-home #777, #783). Only an
+// Open or Sent Quote deal shows it. Awake: "Snooze" opens a calendar date
+// picker, earliest tomorrow. Asleep: the exact wake date and a Wake button. A
+// different date means Wake, then Snooze again.
 
 const BUTTON =
   "text-xs sm:text-sm rounded-md px-2 sm:px-3 py-1 sm:py-1.5 border disabled:opacity-40 disabled:cursor-not-allowed";

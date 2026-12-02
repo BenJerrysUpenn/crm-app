@@ -37,7 +37,7 @@ export function snoozedEmails(deals: InProgressDeal[], todayYmd: string): Set<st
 }
 
 /**
- * Read the snoozed prospects' emails: first the Open deals asleep today, then
+ * Read the snoozed prospects' emails: first the deals asleep today, then
  * every deal in progress for those emails. Any failed read names nobody, so a
  * lookup error never takes a prospect off the desk.
  */

@@ -155,7 +155,7 @@ export default function KanbanBoard({
     [deals, searchQuery],
   );
 
-  // Eastern today, for which Open deals are asleep. Re-read every render, so
+  // Eastern today, for which snoozable deals are asleep. Re-read every render, so
   // a deal whose wake date arrives shows again on the next render after it.
   const today = easternTodayYmd();
   const searching = searchQuery.trim() !== "";
