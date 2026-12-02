@@ -318,13 +318,12 @@ the same date). Periods before it keep their rules and their words exactly
   card's words cover both, so the 2026-11-30 date lives only in bj-finance,
   which decides who and pays it on the sheet (rule recorded in its
   `docs/specs/payroll-pipeline.md`). The pay table's Olo line shows the sheet's
-  own reason (`evidence.olo_evidence`) in place of a bake-shift count. The owner
-  kept the check: a period with no bake shift worked is still a **fix with no
-  default and no picker, holding Submit** (`bakeShiftFix`), and now it is about
+  own reason (`evidence.olo_evidence`). A period with no bake shift worked is a
+  **fix with no default and no picker, holding Submit** (`bakeShiftFix`), about
   whether baking happened. The card tells the reader to put the bake shift that
-  was worked on the schedule. What counts as worked has not changed: a Pastry
-  Opener shift with the person's punch. Counting a punch with no such shift has
-  not been ruled on. `POST /api/payroll/rulings` still refuses a 3.7 choice.
+  was worked on the schedule. What counts as worked is a Pastry Opener shift
+  with the person's punch. Counting a punch with no such shift has not been
+  ruled on. `POST /api/payroll/rulings` refuses a 3.7 choice.
 - **Marketing events are exempt from the crew card.** Marketing events have
   marketing hours and no tips. `isMarketingEvent` reads the shift link, not
   `event_type` alone, because a marketing deal can be typed as anything: a deal

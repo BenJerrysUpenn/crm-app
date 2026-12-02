@@ -161,8 +161,8 @@ export function crewPunchRequired(window: PayWindow): boolean {
  *   period with no bake shift worked is still a fix with no default and no
  *   picker, holding Submit (bakeShiftFix), but it is about whether baking
  *   happened, not about who gets the tips. What counts
- *   as worked is unchanged: a Pastry Opener shift with the person's punch.
- *   POST /api/payroll/rulings still refuses a 3.7 choice (retiredChoice).
+ *   as worked is a Pastry Opener shift with the person's punch.
+ *   POST /api/payroll/rulings refuses a 3.7 choice (retiredChoice).
  *
  *   A marketing event is exempt from the §3.5 crew card (isMarketingEvent):
  *   it has marketing hours and no tips, so there is no crew to punch.
