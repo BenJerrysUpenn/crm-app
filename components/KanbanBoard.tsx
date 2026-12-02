@@ -23,7 +23,7 @@ import {
   stagesToLoad,
   stillOpen,
 } from "@/lib/boardDeals";
-import { isSnoozed, isSnoozeStage, SNOOZE_STAGES, snoozeColumnDeals, wakeCountdown } from "@/lib/snooze";
+import { isSnoozed, SNOOZE_STAGES, snoozeColumnDeals, wakeCountdown } from "@/lib/snooze";
 import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
@@ -365,26 +365,29 @@ export default function KanbanBoard({
                   No columns selected. Click <span className="font-semibold">Columns</span> top right to pick stages to show.
                 </div>
               ) : (
-                visibleStages.map((stage) => (
-                  <KanbanColumn
-                    key={stage}
-                    stage={stage}
-                    deals={byStage.get(stage) ?? []}
-                    onCardClick={(deal) => setSelectedDealId(deal.id)}
-                    onTogglePayment={togglePaymentStatus}
-                    {...(isSnoozeStage(stage)
-                      ? {
-                          snoozed: {
-                            count: snoozeCols.get(stage)!.snoozedCount,
-                            awakeCount: snoozeCols.get(stage)!.awakeCount,
-                            showing: showSnoozed.has(stage),
-                            onToggle: () => toggleSnoozed(stage),
-                          },
-                          countdownFor,
-                        }
-                      : {})}
-                  />
-                ))
+                visibleStages.map((stage) => {
+                  const snooze = snoozeCols.get(stage);
+                  return (
+                    <KanbanColumn
+                      key={stage}
+                      stage={stage}
+                      deals={byStage.get(stage) ?? []}
+                      onCardClick={(deal) => setSelectedDealId(deal.id)}
+                      onTogglePayment={togglePaymentStatus}
+                      {...(snooze
+                        ? {
+                            snoozed: {
+                              count: snooze.snoozedCount,
+                              awakeCount: snooze.awakeCount,
+                              showing: showSnoozed.has(stage),
+                              onToggle: () => toggleSnoozed(stage),
+                            },
+                            countdownFor,
+                          }
+                        : {})}
+                    />
+                  );
+                })
               )}
             </div>
           </div>
