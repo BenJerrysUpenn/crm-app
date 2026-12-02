@@ -49,8 +49,8 @@ export function validateChoice(check: string, choice: string, payeeId: string | 
  * catering tip (3.5) splits by punches with no payee to pick, and stranded
  * Olo tips (3.7) wait for the bake shift's punch. From the period starting
  * OLO_AND_MARKETING_RULES_FROM (ruled 2026-11-02) nothing is stranded, because
- * Olo tips have one payee, and a period with no bake shift is still a fix, so
- * 3.7 is refused for those reasons. Returns the refusal, or null when the
+ * Olo tips go to the staff who make the cakes, and a period with no bake shift
+ * is still a fix, so 3.7 is refused for those reasons. Returns the refusal, or null when the
  * choice still exists.
  */
 export function retiredChoice(check: string, window: PayWindow): string | null {
