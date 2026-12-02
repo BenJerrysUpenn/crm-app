@@ -1549,8 +1549,9 @@ function eventDealsInWindow(input: VerifyInput): DealRow[] {
  * default (bakeShiftFix): the case is a fix.
  *
  * From the period starting OLO_AND_MARKETING_RULES_FROM it is the same fix, now
- * about whether baking happened: the Olo tips have one payee whether or not a
- * bake shift was worked (ruled 2026-11-02), so nothing is stranded.
+ * about whether baking happened: the Olo tips go to the staff who make the
+ * cakes whether or not a bake shift was worked (ruled 2026-11-02), so nothing
+ * is stranded.
  */
 function checkBakeShifts(views: PunchView[], input: VerifyInput, profiles: Map<string, ProfileRow>): Finding[] {
   const { window } = input;
