@@ -1,5 +1,5 @@
-// What the board and the drawer show for a snoozed Open deal
-// (withers-ventures-home #777). Rendered to static markup: effects do not run
+// What the board and the drawer show for a snoozed Open or Sent Quote deal
+// (withers-ventures-home #777, #783). Rendered to static markup: effects do not run
 // and the synthetic Supabase client is never called, so the toggle and the
 // picker are only seen in their first state.
 
@@ -10,6 +10,7 @@ import KanbanBoard from "@/components/KanbanBoard";
 import KanbanColumn from "@/components/KanbanColumn";
 import DealCard from "@/components/DealCard";
 import SnoozeControl from "@/components/SnoozeControl";
+import DealDetailDrawer from "@/components/DealDetailDrawer";
 import { DEFAULT_VISIBLE } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 
@@ -90,6 +91,8 @@ describe("the board with a snoozed Sent Quote deal (#783)", () => {
   );
 
   it("leaves snoozed deals out of both columns", () => {
+    expect(html).toContain("Synthetic 1");
+    expect(html).not.toContain("Synthetic 2");
     expect(html).toContain("Synthetic 5");
     expect(html).not.toContain("Synthetic 6");
     expect(html).not.toContain("Synthetic 7");
@@ -178,5 +181,24 @@ describe("the drawer's SnoozeControl", () => {
 
   it("is absent outside the snoozable stages", () => {
     expect(render(deal(4, { stage: "Quote Review" }))).toBe("");
+  });
+});
+
+// The drawer itself, not only the control: the Snooze button must reach the
+// drawer's header in each snoozable stage.
+describe("the deal drawer", () => {
+  const drawer = (d: Deal) =>
+    strip(renderToStaticMarkup(createElement(DealDetailDrawer, { deal: d, onClose: () => {} })));
+
+  it("offers Snooze on an awake Sent Quote deal (#783)", () => {
+    expect(drawer(deal(3, { stage: "Sent Quote" }))).toMatch(/>Snooze</);
+  });
+
+  it("offers Snooze on an awake Open deal", () => {
+    expect(drawer(deal(1))).toMatch(/>Snooze</);
+  });
+
+  it("offers no Snooze in Quote Review", () => {
+    expect(drawer(deal(4, { stage: "Quote Review" }))).not.toMatch(/>Snooze</);
   });
 });
