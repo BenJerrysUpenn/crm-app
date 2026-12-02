@@ -14,8 +14,8 @@
 // the Team page's On schedule box and Archive (PATCH /api/profiles/:id), and
 // the offboarding step mark_inactive (lib/staffing/execute.ts).
 //
-// The safety net for shifts that are already on an inactive person (set
-// inactive before this rule existed, or by SQL): the grid always shows a row
+// The safety net for shifts that sit on an inactive person anyway (set
+// inactive by SQL, or a release that failed): the grid always shows a row
 // for them that week (inactiveOwnersOfShifts), and the reminder and coverage
 // readers treat their shifts as open (inactiveIdsAmong).
 //
