@@ -79,6 +79,11 @@ export type Deal = {
   // #900): Holiday Gift and Referral Credit, see lib/namedDiscounts.ts.
   // Optional: absent from rows until 028 is applied.
   named_discounts?: NamedDiscount[] | null;
+  /** Wake date of a snooze, an Eastern YYYY-MM-DD (Catering-Manager migration 032).
+   *  The deal is asleep while Open and this is after today; see lib/snooze.ts. */
+  snoozed_until?: string | null;
+  /** When the current snooze began (timestamptz). */
+  snoozed_at?: string | null;
   created_at: string;
   updated_at: string;
 };
