@@ -1,16 +1,16 @@
-// Snoozing an Open deal (withers-ventures-home #777): which deals are asleep,
-// the low-precision "Wakes …" countdown, the earliest wake date, and what the
-// Open column shows.
+// Snoozing an Open or Sent Quote deal (withers-ventures-home #777, #783):
+// which stages can snooze, which deals are asleep, the low-precision "Wakes …"
+// countdown, the earliest wake date, and what a snoozable column shows.
 
 import { describe, expect, it } from "vitest";
 import {
-  SNOOZE_STAGES,
   isSnoozeStage,
   earliestWakeDate,
   isSnoozed,
   snoozeColumnDeals,
   wakeCountdown,
 } from "@/lib/snooze";
+import { STAGES } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
 
 const TODAY = "2026-12-01";
@@ -106,10 +106,8 @@ describe("snoozeColumnDeals", () => {
   });
 });
 
-describe("SNOOZE_STAGES", () => {
-  it("is Open and Sent Quote, as the database's snoozable_stages()", () => {
-    expect(SNOOZE_STAGES).toEqual(["Open", "Sent Quote"]);
-    expect(isSnoozeStage("Sent Quote")).toBe(true);
-    expect(isSnoozeStage("Quote Review")).toBe(false);
+describe("isSnoozeStage", () => {
+  it("lets a deal be snoozed in Open and Sent Quote and in no other stage (#783)", () => {
+    expect(STAGES.filter((stage) => isSnoozeStage(stage))).toEqual(["Open", "Sent Quote"]);
   });
 });
