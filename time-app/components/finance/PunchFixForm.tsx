@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { nyInputToIso, type Person, type PunchFix } from "@/lib/payroll/verify";
+import { nyInputToIso } from "@/lib/coverage";
+import type { Person, PunchFix } from "@/lib/payroll/verify";
 
 // Fix a punch in place on the payroll page (2026-10-05). The finding says what
 // to fix (lib/payroll/verify.ts, `fix` / `fixes`); this writes it through the

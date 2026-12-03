@@ -15,7 +15,8 @@
 //
 // Everything here is America/New_York wall-clock. Shifts are stored as UTC
 // instants, so the only timezone work is converting an instant to a NY date
-// plus a minute-of-day — after that it is integer arithmetic, which is what
+// plus a minute-of-day (nyWallClock; nyInputToIso converts a NY datetime-local
+// value back to an instant through it) — after that it is integer arithmetic, which is what
 // makes the DST weekends behave. On the fall-back day a 00:00–06:00 shift is
 // seven real hours but still covers wall-clock 00:00–06:00; on the
 // spring-forward day the same shift is five real hours and still covers
@@ -190,6 +191,32 @@ export function nyWallClock(iso: string): { date: string; minutes: number } {
     date: `${get("year")}-${get("month")}-${get("day")}`,
     minutes: hour * 60 + Number(get("minute")),
   };
+}
+
+/**
+ * A New York datetime-local value ("2026-09-15T11:00") as an ISO instant, for
+ * writing a shift or a fixed punch. Whatever time zone the browser is in, the
+ * value means New York wall clock, the clock the store runs on. Null when the
+ * value is not a datetime-local.
+ */
+export function nyInputToIso(local: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const asUtc = Date.parse(`${local}:00Z`);
+  if (Number.isNaN(asUtc)) return null;
+  // New York's offset at an instant, as wall clock minus UTC.
+  const offsetAt = (ms: number) => {
+    const wall = nyWallClock(new Date(ms).toISOString());
+    return Date.parse(`${wall.date}T${formatMinutes(wall.minutes)}:00Z`) - ms;
+  };
+  let ms = asUtc - offsetAt(asUtc);
+  ms = asUtc - offsetAt(ms); // once more, for a value near a DST change
+  return new Date(ms).toISOString();
+}
+
+/** An instant as a New York datetime-local value, whatever time zone the browser is in. */
+export function nyInput(iso: string): string {
+  const wall = nyWallClock(iso);
+  return `${wall.date}T${formatMinutes(wall.minutes)}`;
 }
 
 // ---------------------------------------------------------------------------
