@@ -2,6 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { updateSession } from "@/lib/supabase/middleware";
 import { isPfRoute, isGateExempt } from "@/lib/roles";
 import { handleShortLinkRequest, isShortLinkHost } from "@/lib/shortLinks";
+import { consoleSynthetic } from "@/lib/emailCampaignsPrototype/console/scenarios";
 
 // Personal-finance pages live on their own subdomain (same Vercel project,
 // host-routed) — mirroring how crm./time. split off this repo.
@@ -57,6 +58,12 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // (bj-finance #223): on the personal host these must not bounce to /safe, and
   // on the CRM host they redirect to the personal host like the pages. Which
   // paths count as pf lives in lib/roles.ts (isPfRoute), not inline here.
+  // The Email campaigns console renders a synthetic fixture with no login in
+  // local dev only (consoleSynthetic). Production and previews keep the
+  // normal gate.
+  if (consoleSynthetic() && pathname === "/email-campaigns") {
+    return NextResponse.next();
+  }
   if (host === PF_HOST) {
     // Landing: the phone-frequent widget. Auth still applies below.
     if (pathname === "/") {

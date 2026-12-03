@@ -14,6 +14,8 @@ import {
   describeGap,
   describeHoursNotSet,
   describeStaffingNotSet,
+  nyInput,
+  nyInputToIso,
   nyWallClock,
   CLOSE_DOWN_KEY,
   OPEN_UP_KEY,
@@ -449,6 +451,45 @@ test("a late-night window is covered by one shift spanning midnight", () => {
 
   const short: CoverageShift = { ...overnight, ends_at: edt(SAT, "01:00") };
   assert.deepEqual(check({ storeHours, shifts: [short] }).gaps, [{ date: SAT, from: "01:00", to: "02:00" }]);
+});
+
+// --- datetime-local values ---------------------------------------------------
+
+test("a New York wall-clock value is written as the right instant, in summer and winter", () => {
+  assert.equal(nyInputToIso("2026-09-15T11:00"), "2026-09-15T15:00:00.000Z");
+  assert.equal(nyInputToIso("2026-11-15T11:00"), "2026-11-15T16:00:00.000Z");
+  assert.equal(nyInputToIso("2026-10-07T23:30"), "2026-10-08T03:30:00.000Z");
+  assert.equal(nyInputToIso(""), null);
+  assert.equal(nyInputToIso("2026-10-07"), null);
+  assert.equal(nyInputToIso("2026-13-45T11:00"), null);
+});
+
+test("an instant reads back as the New York wall-clock value it was written from", () => {
+  assert.equal(nyInput("2026-12-06T18:30:00.000Z"), "2026-12-06T13:30");
+  assert.equal(nyInput("2026-09-15T15:00:00.000Z"), "2026-09-15T11:00");
+  assert.equal(nyInput(nyInputToIso("2026-12-06T22:30")!), "2026-12-06T22:30");
+});
+
+test("a browser an hour ahead of New York still writes and reads New York time (2026-11-26)", () => {
+  // A browser on UTC-4 typing 1:30-10:30 must save 1:30-10:30 Eastern; read in the
+  // browser's zone it would save 12:30-9:30.
+  const was = process.env.TZ;
+  process.env.TZ = "America/Halifax";
+  try {
+    assert.equal(new Date("2026-12-06T13:30").toISOString(), "2026-12-06T17:30:00.000Z", "the machine really is on UTC-4");
+    assert.equal(nyInputToIso("2026-12-06T13:30"), "2026-12-06T18:30:00.000Z");
+    assert.equal(nyInput("2026-12-06T18:30:00.000Z"), "2026-12-06T13:30");
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
+
+test("on a DST change day, an early-morning New York value is written in the offset that holds at that hour", () => {
+  // Spring forward 2026-03-08 at 02:00 EST: 03:30 is already EDT (UTC-4).
+  assert.equal(nyInputToIso("2026-03-08T03:30"), "2026-03-08T07:30:00.000Z");
+  // Fall back 2026-11-01 at 02:00 EDT: 03:00 is EST (UTC-5).
+  assert.equal(nyInputToIso("2026-11-01T03:00"), "2026-11-01T08:00:00.000Z");
 });
 
 // --- daylight saving --------------------------------------------------------

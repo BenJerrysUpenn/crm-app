@@ -4,7 +4,11 @@
 //
 //   Leads             deals created that week (New York day of created_at),
 //                     archived rows left out. By source: form, email, phone,
-//                     other (walk-in, other, unknown).
+//                     referral (credited to an advocate partner, i.e.
+//                     deals.lead_source = 'referral', whatever the intake
+//                     source), other (walk-in, other, unknown). A referral is
+//                     counted once, in the referral channel, not also in its
+//                     intake source.
 //   Outreach sent     outreach_events 'sequenced' rows: one per email sent.
 //   Outreach replied  outreach_events 'replied' rows.
 //   Quote to booking  deals created that month that reached a quote (at or
@@ -14,26 +18,32 @@
 //                     future event). Recent months are still open: quotes
 //                     not yet decided count as not booked.
 
-import { mondayOf, monthStart, nyDay } from "./dates.ts";
+import { weekOf, monthStart, nyDay } from "./dates.ts";
 import { CLOSED_STAGES, QUOTED_STAGES, createdDay, isBooked, type DealRow } from "./catering.ts";
 import { round3 } from "./round.ts";
 
-export type LeadSource = "form" | "email" | "phone" | "other";
-export const LEAD_SOURCES: LeadSource[] = ["form", "email", "phone", "other"];
+export type LeadSource = "form" | "email" | "phone" | "referral" | "other";
+export const LEAD_SOURCES: LeadSource[] = ["form", "email", "phone", "referral", "other"];
 
-export function leadSource(d: Pick<DealRow, "source">): LeadSource {
+// A deal credited to an advocate partner carries deals.lead_source = 'referral'
+// (Catering-Manager migration 029; stamped only when lead_source was empty and a
+// referral credit was earned). That attribution wins over the intake source, so
+// the near-zero-cost advocate channel is its own column on the scoreboard instead
+// of hiding inside form/phone/other (withers-ventures-home #245).
+export function leadSource(d: Pick<DealRow, "source" | "lead_source">): LeadSource {
+  if (d.lead_source === "referral") return "referral";
   return d.source === "form" || d.source === "email" || d.source === "phone" ? d.source : "other";
 }
 
 export type LeadWeek = { week: string; total: number } & Record<LeadSource, number>;
 
 export function leadsByWeek(deals: DealRow[], weeks: string[]): LeadWeek[] {
-  const rows = new Map(weeks.map((w) => [w, { week: w, total: 0, form: 0, email: 0, phone: 0, other: 0 } as LeadWeek]));
+  const rows = new Map(weeks.map((w) => [w, { week: w, total: 0, form: 0, email: 0, phone: 0, referral: 0, other: 0 } as LeadWeek]));
   for (const d of deals) {
     if (d.archived) continue;
     const day = createdDay(d);
     if (!day) continue;
-    const row = rows.get(mondayOf(day));
+    const row = rows.get(weekOf(day));
     if (!row) continue;
     row.total++;
     row[leadSource(d)]++;
@@ -47,7 +57,7 @@ export type OutreachWeek = { week: string; sent: number; replied: number };
 export function outreachByWeek(events: OutreachEventRow[], weeks: string[]): OutreachWeek[] {
   const rows = new Map(weeks.map((w) => [w, { week: w, sent: 0, replied: 0 }]));
   for (const e of events) {
-    const row = rows.get(mondayOf(nyDay(e.occurred_at)));
+    const row = rows.get(weekOf(nyDay(e.occurred_at)));
     if (!row) continue;
     if (e.event === "sequenced") row.sent++;
     else if (e.event === "replied") row.replied++;

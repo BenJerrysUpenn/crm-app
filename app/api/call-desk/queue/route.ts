@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { CallDeskRow } from "@/lib/callDesk/types";
+import { loadSnoozedEmails, markSnoozed } from "@/lib/callDesk/snoozed";
+import { easternTodayYmd } from "@/lib/dateFormat";
 
 export const dynamic = "force-dynamic";
 
@@ -44,5 +46,8 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ rows: (data ?? []) as CallDeskRow[] });
+  // A prospect whose every deal in progress is snoozed is marked, and the desk
+  // leaves them off the queue unless a search finds them (#777).
+  const snoozed = await loadSnoozedEmails(supabase, easternTodayYmd());
+  return NextResponse.json({ rows: markSnoozed((data ?? []) as CallDeskRow[], snoozed) });
 }

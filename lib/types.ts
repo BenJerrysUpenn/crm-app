@@ -1,3 +1,5 @@
+import type { NamedDiscount } from "./namedDiscounts";
+
 export type Deal = {
   id: number;
   stage: string;
@@ -69,6 +71,19 @@ export type Deal = {
   // quote of the deal. Optional: absent from rows until 026 is applied.
   custom_menu_line?: string | null;
   price_override?: number | null;
+  // Referral Credit, owned by Catering-Manager migration 029 (bj-finance
+  // #901): the Advocate this deal is credited to. Written only by the
+  // database's referral functions. Optional: absent until 029 is applied.
+  referred_by_advocate_id?: number | null;
+  // Named discount lines, owned by Catering-Manager migration 028 (bj-finance
+  // #900): Holiday Gift and Referral Credit, see lib/namedDiscounts.ts.
+  // Optional: absent from rows until 028 is applied.
+  named_discounts?: NamedDiscount[] | null;
+  /** Wake date of a snooze, an Eastern YYYY-MM-DD (Catering-Manager migration 032).
+   *  The deal is asleep while Open and this is after today; see lib/snooze.ts. */
+  snoozed_until?: string | null;
+  /** When the current snooze began (timestamptz). */
+  snoozed_at?: string | null;
   created_at: string;
   updated_at: string;
 };

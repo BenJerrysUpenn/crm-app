@@ -1,0 +1,164 @@
+# CI green ping: one PR comment when every check on the PR's newest commit has
+# passed and the review pass has posted a current summary, saying review clear
+# or how many questions are open. It wakes the PR's Claude Code session, which
+# takes the door from the summary's door= and merges a two-way door itself.
+#
+# A COPY. Every other repo calls withers-ventures-home's
+# .github/workflows/green-ping.yml through its caller template. crm-app cannot:
+# it is public, and GitHub does not let a public repo call a reusable workflow
+# from a private one. So the job below is that workflow's job copied whole (its
+# header explains each rule). Nothing checks the two match: when green-ping.yml
+# changes, copy its `steps:` here in a crm-app PR (recorded in
+# withers-ventures-home docs/system-bom.md, the CI green ping row). The differences are only the triggers (this repo has no
+# CI workflow; its checks are the review fire and Vercel), review-required true,
+# and GitHub-hosted runners (a public repo must not run on the self-hosted bj-ci
+# hosts). The script reads the PR through the API and never checks out its code.
+#
+# The name must stay "CI green ping": runners/ci-window.sh in withers-ventures-home
+# knows this job as "CI green ping/ping".
+name: CI green ping
+
+on:
+  workflow_run:
+    workflows: ["agent reviews"]
+    types: [completed]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  actions: read
+  checks: read
+  statuses: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  ping:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')
+      || (github.event_name == 'pull_request_review' && startsWith(github.event.review.body, 'factory-review: '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The review fire and the summary can land together on one commit; run
+    # their pings one after the other so a later one sees an earlier one's
+    # marker. The marker check is only correct with this group in place.
+    concurrency:
+      group: ci-green-ping-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+      cancel-in-progress: false
+    steps:
+      - name: comment when every check is green and the review is clear
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+          PR_NUMBERS: >-
+            ${{ github.event_name == 'pull_request_review' && github.event.pull_request.number
+            || join(github.event.workflow_run.pull_requests.*.number, ' ') }}
+          REVIEW_REQUIRED: true
+          # The lenses whose `Agent-Review:` commits keep a summary current:
+          # review_pass.LENSES (test_ci_green_ping.py keeps the two equal).
+          LENSES: tests|architecture|scar-tissue|documentation
+        run: |
+          set -euo pipefail
+          short="${HEAD_SHA:0:7}"
+
+          prs="${PR_NUMBERS}"
+          if [ -z "${prs}" ]; then
+            prs="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/pulls" --jq '.[].number')"
+          fi
+          if [ -z "${prs}" ]; then echo "no PR for ${short}"; exit 0; fi
+
+          # This workflow's own runs on the commit (this one included, on a
+          # review event) are neither "still running" nor checks to count.
+          busy=""; own_suites=" "
+          runs="$(gh api --paginate "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
+            --jq '.workflow_runs[] | "\(.check_suite_id) \(.status) \(.name)"')"
+          while read -r suite status name; do
+            [ -n "${suite}" ] || continue
+            if [ "${name}" = "${GITHUB_WORKFLOW}" ]; then own_suites+="${suite} "
+            elif [ "${status}" != completed ]; then busy+="${busy:+, }${name}"; fi
+          done <<< "${runs}"
+          if [ -n "${busy}" ]; then echo "still running on ${short}: ${busy}"; exit 0; fi
+
+          total=0; red=""
+          checks="$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.check_suite.id)\u001f\(.status)\u001f\(.conclusion // "")\u001f\(.name)"')"
+          # A unit separator, not a tab: tab is IFS whitespace, so `read` would
+          # collapse the empty conclusion of an unfinished check and shift its name.
+          while IFS=$'\x1f' read -r suite status conclusion name; do
+            [ -n "${suite}" ] || continue
+            [[ "${own_suites}" == *" ${suite} "* ]] && continue
+            total=$((total + 1))
+            case "${status}/${conclusion}" in
+              completed/success | completed/neutral | completed/skipped) ;;
+              *) red+="${red:+, }${name}=${conclusion:-${status}}" ;;
+            esac
+          done <<< "${checks}"
+          if [ "${total}" = 0 ]; then echo "no checks on ${short}"; exit 0; fi
+          if [ -n "${red}" ]; then echo "not green on ${short}: ${red}"; exit 0; fi
+
+          bad_status="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/status" \
+            --jq '.statuses[] | select(.state != "success") | "\(.context)=\(.state)"')"
+          if [ -n "${bad_status}" ]; then echo "status not green on ${short}: ${bad_status//$'\n'/, }"; exit 0; fi
+
+          # The newest summary line (review_pass._SUMMARY, cycle capped at 10).
+          summary_re='^factory-review: head=[0-9a-f]{40} door=(one-way|two-way) commits=(0|[1-9][0-9]*) questions=(0|[1-9][0-9]*) cycle=([1-9]|10)/10$'
+          lens_re="^Agent-Review: (${LENSES})[[:blank:]]*\$"
+
+          for n in ${prs}; do
+            info="$(gh api "repos/${REPO}/pulls/${n}" --jq '"\(.state) \(.draft) \(.head.sha)"')"
+            read -r state draft head <<< "${info}"
+            if [ "${state}" != open ] || [ "${draft}" = true ]; then echo "#${n}: ${state}, draft=${draft}"; continue; fi
+            if [ "${head}" != "${HEAD_SHA}" ]; then echo "#${n}: head moved past ${short}"; continue; fi
+
+            review=""; next="Ready to merge if the door is two-way."
+            marker="<!-- ci-green-ping sha=${HEAD_SHA} -->"
+            if [ "${REVIEW_REQUIRED}" = true ]; then
+              summaries="$(gh api --paginate "repos/${REPO}/pulls/${n}/reviews?per_page=100" \
+                --jq '.[] | (.body // "") | (split("\n")[0] // "") | sub("[ \t\r]+$"; "")')"
+              # grep finding no summary is the one expected failure here.
+              summary="$( { grep -E "${summary_re}" <<< "${summaries}" || true; } | tail -n 1)"
+              if [ -z "${summary}" ]; then echo "#${n}: no review summary yet"; continue; fi
+              reviewed="$(sed -E 's/^factory-review: head=([0-9a-f]{40}) .*/\1/' <<< "${summary}")"
+              questions="$(sed -E 's/.* questions=([0-9]+) .*/\1/' <<< "${summary}")"
+              if [ "${reviewed}" != "${HEAD_SHA}" ]; then
+                # Current only if every commit after the reviewed head is a lens
+                # commit. A branch that no longer contains the reviewed head
+                # yields "diverged", which is no lens commit; nothing between
+                # the two leaves `after` empty. Neither is current. A compare
+                # that FAILS (an API error, a reviewed head GitHub no longer
+                # has) fails this run: a red `ping` check wakes the session,
+                # where a swallowed error would read as a stale review.
+                after="$(gh api "repos/${REPO}/compare/${reviewed}...${HEAD_SHA}" \
+                  --jq 'if .behind_by > 0 then "diverged" else (.commits[] | .commit.message | gsub("\n"; "\u0001")) end')"
+                stale=false
+                while IFS= read -r message; do
+                  [ -n "${message}" ] || continue
+                  if ! grep -qE "${lens_re}" <<< "${message//$'\001'/$'\n'}"; then stale=true; fi
+                done <<< "${after}"
+                if [ -z "${after}" ] || [ "${stale}" = true ]; then echo "#${n}: review is for ${reviewed:0:7}, not current"; continue; fi
+              fi
+              if [ "${questions}" != 0 ]; then
+                # Green CI with questions open on a CURRENT summary still wakes
+                # the session to answer them; the next clear summary pings again.
+                # A stale one waits for the next pass, like a clear one.
+                echo "#${n}: review has ${questions} open question(s)"
+                review=", review has ${questions} open question(s)"
+                next="Answer them, then merge if the door is two-way."
+                marker="<!-- ci-green-ping sha=${HEAD_SHA} questions=${questions} -->"
+              else
+                review=", review clear"
+              fi
+            fi
+
+            # Read every comment first: `gh | grep -q` can lose gh to SIGPIPE
+            # under pipefail and read as "no marker", which would ping twice.
+            bodies="$(gh api --paginate "repos/${REPO}/issues/${n}/comments?per_page=100" --jq '.[].body')"
+            if [[ "${bodies}" == *"${marker}"* ]]; then echo "#${n}: already pinged for ${short}"; continue; fi
+            gh api -X POST "repos/${REPO}/issues/${n}/comments" \
+              -f body="CI green on \`${short}\`: all ${total} checks passed${review}. ${next}
+
+          ${marker}" > /dev/null
+            echo "#${n}: pinged for ${short}"
+          done
