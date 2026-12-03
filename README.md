@@ -145,6 +145,38 @@ if the write fails.
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
 stay hidden. Within each column, cards sort by `event_date` ascending.
 
+The board reads only the columns that are open (`lib/boardDeals.ts`): the page reads the
+default columns, a column's deals are read when it is opened and dropped when it is closed,
+and switching back to the window re-reads the open columns only. The "N hidden" figure is a
+count of all open deals (`countOpenDeals`, no rows read), so it is not `deals.length`; when
+the count fails the board shows no hidden figure. A column is held as read only while it is
+open (`stillOpen`): one closed mid-read is read fresh when reopened.
+Every read is Supabase egress, which is capped (withers-ventures-home `docs/system-bom.md`,
+"Plan limits"): a new board read takes a stage list.
+
+## Snooze (Open and Sent Quote deals)
+A deal at the Open or Sent Quote stage can be snoozed from the drawer until a wake date picked on
+a calendar (earliest tomorrow). Words are in `GLOSSARY.md`; the rulings are withers-ventures-home
+#777 (Open) and #783 (Sent Quote, each column independent). The rules live in the database, in
+Catering-Manager migrations `032_deal_snooze.sql` and `033_deal_snooze_sent_quote.sql`: the drawer
+calls `snooze_deal` and `wake_deal` as RPCs (`lib/snoozeWrite.ts`), and triggers end a snooze when
+a message is filed under the deal (sent or received) or its stage changes at all, so a snoozed Open
+deal moved to Sent Quote arrives awake. Each change is a `deal_events` row with source `snooze`.
+Apply 033 before this app deploys: until then a Sent Quote Snooze fails with the database's error.
+
+The board decides what shows (`lib/snooze.ts`, `SNOOZE_STAGES`): a deal is asleep while it is in a
+snoozable stage and `snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read
+with their column like any other and left out of it; each snoozable column's header has its own
+"Snoozed (N)" toggle, which shows that column's snoozed deals greyed,
+each with a rough countdown ("Wakes 3 days"), and a search finds them with the toggle off. Wake
+is only in the deal drawer, not on the card. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
+counts in the "hidden" figure, never in "shown".
+
+The call desk (`lib/callDesk/snoozed.ts`): the queue route marks a prospect `snoozed` when every
+deal they have in progress (not archived, not in a terminal stage) is asleep, matched by email
+as the view's own deal join is, and the desk leaves those rows off unless a search finds them.
+`call_desk_queue` itself is not redefined. If either read fails, nobody is marked.
+
 ## Timestamps
 Deal timestamps are text. `deals.last_outbound_at`, `created_at`, `updated_at` and
 `thread_messages.sent_at` hold UTC, mostly with no Z or offset (`2026-10-22T19:17:14`).
@@ -404,7 +436,9 @@ is in-store except where it overlaps the same person's unpunched catering or mar
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
 house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
-back. Tests: `npm test` in `time-app/` includes
+back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (form, email,
+phone, referral, other); a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
+`deals.source`. Tests: `npm test` in `time-app/` includes
 `lib/metrics/*.test.ts`.
 
 The Bookkeeping passes card (bj-finance #937, `lib/metrics/passHistory.ts`,
@@ -774,6 +808,7 @@ nothing and exits 1.
 | Vault `gmail_sender_address`, `gmail_app_password` | The mailbox the order emails reach and its Gmail app password (already in Vault), read over IMAP. Required |
 | Vault `claude_usage_token` | As for the cash count reminders. Missing means plain messages |
 | `CAKE_ORDERS_CLAUDE_BIN` | The `claude` executable (default: `claude` on `PATH`). Set in the droplet's systemd unit |
+| `CAKE_ORDERS_IMAP_SSH` | Optional: an ssh `Host` in the service user's ssh config; the mailbox connection then runs through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail). Unset connects straight to Gmail. The unit on bj-box sets `dell-imap`, because Gmail refuses its address |
 | `CAKE_ORDERS_SLACK_CHANNEL` | Optional: move the channel |
 
 ```
@@ -781,7 +816,7 @@ npm run cake-order-reminders -- --dry-run   # prints the plan, the unread emails
 npm run cake-order-reminders                # posts what is due
 ```
 Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database, Vault, the
-mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, or no
+mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` that is not an ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 
@@ -835,7 +870,8 @@ run in a read-only transaction. Where it runs: bj-box, from
 ## Event on a shift (time app)
 A shift added on the Schedule page says which event it is for through
 `shifts.deal_id`, the same column the shifts made for a booked deal carry. Managers
-and owners set it in the shift popup. The position says which events the dropdown
+and owners set it in the shift popup, whose start and end are New York wall-clock in any browser
+(`nyInput` and `nyInputToIso`, `time-app/lib/coverage.ts`). The position says which events the dropdown
 lists for the shift's New York date, with `archived = 0`, plus None:
 
 | Position | Field | Deal stages listed |

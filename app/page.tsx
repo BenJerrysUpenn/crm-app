@@ -2,7 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import TopBar from "@/components/TopBar";
 import KanbanBoard from "@/components/KanbanBoard";
-import type { Deal } from "@/lib/types";
+import { countOpenDeals, loadStageDeals } from "@/lib/boardDeals";
+import { DEFAULT_VISIBLE } from "@/lib/stages";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,12 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  const { data: deals, error } = await supabase
-    .from("deals")
-    .select("*")
-    .eq("archived", 0)
-    .order("event_date", { ascending: true });
+  // Only the default columns' deals: the board reads any other column when it
+  // is opened (lib/boardDeals.ts).
+  const [{ deals, error }, openCount] = await Promise.all([
+    loadStageDeals(supabase, DEFAULT_VISIBLE),
+    countOpenDeals(supabase),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -28,11 +30,13 @@ export default async function HomePage() {
       <main className="flex-1 overflow-hidden">
         {error ? (
           <div className="p-8 text-red-600">
-            Could not load deals: {error.message}
+            Could not load deals: {error}
           </div>
         ) : (
           <KanbanBoard
-            initialDeals={(deals ?? []) as Deal[]}
+            initialDeals={deals}
+            initialStages={DEFAULT_VISIBLE}
+            initialOpenCount={openCount}
             userEmail={user.email ?? undefined}
           />
         )}

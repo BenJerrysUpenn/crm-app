@@ -78,6 +78,9 @@ export type FakeSupabase = {
   missingTables: string[];
   // Auth users (auth.users), for the admin API. Each has at least id and email.
   authUsers: Row[];
+  // When set, every admin update of an auth user (a ban or its lift) answers
+  // 422 with this message.
+  authUpdateError: string | null;
   // Postgres functions callable through rpc(), by name. A test injects one here
   // to stand in for a migration's function; one absent here and from RPC below
   // answers PGRST202.
@@ -565,7 +568,17 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     const id = decodeURIComponent(adminUser[1]);
     const user = fake.authUsers.find((u) => u.id === id);
     if (user) {
-      if (method === "PUT") Object.assign(user, JSON.parse(body ?? "{}") as Row);
+      if (method === "PUT") {
+        if (fake.authUpdateError) return json(422, { code: 422, error_code: "unexpected_failure", msg: fake.authUpdateError });
+        const patch = JSON.parse(body ?? "{}") as Row;
+        Object.assign(user, patch);
+        // GoTrue turns a ban_duration into banned_until: "none" lifts the ban,
+        // a Go duration such as "876000h" bans until that long from now.
+        if (typeof patch.ban_duration === "string") {
+          const hours = parseInt(patch.ban_duration, 10);
+          user.banned_until = patch.ban_duration === "none" ? null : new Date(Date.now() + hours * 3600_000).toISOString();
+        }
+      }
       else if (method !== "GET") throw new Error(`fake Supabase: unexpected ${method} ${url.pathname}`);
       return json(200, user);
     }
@@ -788,6 +801,7 @@ export function startFakeSupabase(tables: Record<string, Row[]>): FakeSupabase {
     missingColumns: {},
     missingTables: [],
     authUsers: [],
+    authUpdateError: null,
     rpc: {},
     outbox: [],
     resendStatus: 200,

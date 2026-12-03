@@ -382,8 +382,8 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
 
 // ---- New enquiries --------------------------------------------------------------------------------
 
-const SOURCE_LABEL = { form: "Web form", email: "Email", phone: "Phone", other: "Other" } as const;
-const SOURCE_COLOR = { form: "in_store", email: "orange", phone: "catering", other: "other" } as const;
+const SOURCE_LABEL = { form: "Web form", email: "Email", phone: "Phone", referral: "Referral", other: "Other" } as const;
+const SOURCE_COLOR = { form: "in_store", email: "orange", phone: "catering", referral: "concessions", other: "other" } as const;
 
 export function LeadsWidget({ data, settings }: { data: MetricsData; settings: WidgetSettings }) {
   if (!data.leads) return <CouldNotLoad what="catering deals" />;
@@ -408,7 +408,7 @@ export function LeadsWidget({ data, settings }: { data: MetricsData; settings: W
         tableLabel="Week of"
       />
       <Method>
-        <p>A new enquiry is a deal created in the CRM that week, whatever its stage now. Other covers walk-ins, hand-entered and unknown sources.</p>
+        <p>A new enquiry is a deal created in the CRM that week, whatever its stage now. Referral is a deal credited to an advocate partner, counted in that channel rather than its intake source. Other covers walk-ins, hand-entered and unknown sources.</p>
       </Method>
     </div>
   );

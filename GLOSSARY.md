@@ -125,3 +125,17 @@ _Avoid_: Forecast marketing
 **Free Cone Day**:
 The brand's yearly free-cone day, run as a marketing deal.
 _Avoid_: Cone day promo
+
+## Deal pipeline
+
+**Snooze**:
+A period of no communication on one Open or Sent Quote deal, until its wake date.
+_Avoid_: Hide, archive, park
+
+**Wake date**:
+The day a snooze ends.
+_Avoid_: Snooze-until, follow-up date
+
+**Wake**:
+To end a snooze before its wake date.
+_Avoid_: Unsnooze

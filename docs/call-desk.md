@@ -115,20 +115,20 @@ an opening disclosure. `docs/call-desk-do-not-call-policy.md` is the written
 version; `lib/callDesk/compliance.ts` is the code, pure and React-free so the
 browser and the route handler run exactly the same rules.
 
-**Nothing is hidden.** Alina's ruling, 2026-09-10: *"Don't hide the row itself.
-This isn't only the call desk but the outreach desk, so just gray out the call
-button if they are outside the safe window and not on registries."* So every
-row stays on the desk and stays fully workable — notes, Generate deal, the
-expanded details, the recording upload. The only thing the gate ever touches is
-the **Call now** button.
+**Nothing is hidden.** The row itself is never hidden, because this is the
+outreach desk as well as the call desk: the call button is grayed out when the
+number is outside the safe window and not on registries. So every row stays on
+the desk and stays fully workable — notes, Generate deal, the expanded details,
+the recording upload. The only thing the gate ever touches is the **Call now**
+button.
 
-**And nothing is explained twice.** Her second ruling the same day, after the
-first live session (bj-finance #424): *"reduce row bloat: I need these red
-crossed-out lines gone, and the 'say first' is already in the script. Then we
-still need to be able to make the risky calls, but I'd like them striped green
-and gray rather than full green."* So the hint paragraph under the button grid
-and the collapsed **Say first** line are gone, the button itself carries the
-whole story, and the out-of-window case became a **risk** rather than a block.
+One exception: a snoozed prospect (`snoozed` on the row, README "Snooze") is left off the queue unless a
+search is running; then the row shows greyed.
+
+**And nothing is explained twice.** The button itself carries the whole story:
+there is no hint paragraph under the button grid and no collapsed **Say first**
+line, and the out-of-window case is a **risk** rather than a block, striped
+green and gray rather than full green (bj-finance #424).
 
 ### The window arithmetic
 
@@ -171,8 +171,7 @@ is the paragraph the API returns with a 409.
 
 A **risk** is a call we will place, knowing what it is. `callRisk(row, now)`
 returns `'outside_window'` when `ebr_active` is false **and** no fresh scrub
-stands in its place — the condition that used to be the `expired` block
-(bj-finance #424). Call now stays enabled and the same size, but wears diagonal
+stands in its place. Call now stays enabled and the same size, but wears diagonal
 green-and-grey stripes with the sentence *"Outside the relationship window, not
 yet scrubbed against the registries. Calling is allowed but is a cold call."* in
 its tooltip and, for screen readers, in a visually-hidden span. There is no
@@ -191,8 +190,8 @@ ordinary solid-green call.
 | Blocked | grey, the reason as its label, the number small beside it | no |
 | No number on file | grey, "No phone" | no |
 
-The `expired <date>` line under the phone number in the Phone column is
-untouched; that is where the window information lives now.
+The `expired <date>` line under the phone number in the Phone column is where
+the window information lives.
 
 ### What the event records
 
@@ -230,10 +229,9 @@ and how we know them ("You booked with us on …" / "You enquired with us on …
 chosen by `ebr_basis`, or "You have been in touch with us before" when there is
 no window). 47 C.F.R. §64.1200(d)(4), 16 C.F.R. §310.4(d), 73 P.S. §2245(a)(5).
 
-**It no longer renders on the row** (bj-finance #424) — the collapsed **Say
-first** line was one of the two lines Alina asked to lose, because the script is
+**It does not render on the row** (bj-finance #424), because the script is
 already in `docs/call-desk-do-not-call-policy.md`, which is what the caller is
-trained on. The function stays exported and is still the single source of the
+trained on. The function stays exported and is the single source of the
 wording for anything that wants to print or read it.
 
 ### Registry scrubs
@@ -254,12 +252,11 @@ an out-of-window row shows striped, not solid green.
 
 ### Do not call, now phone-keyed
 
-`outreach_suppression` was `email text primary key`, which could not hold a
-phone number at all — so we had no internal do-not-call list in the sense
-47 C.F.R. §64.1200(d)(3) means. crm/003 gives it `phone`, `channel`
-(`email`|`phone`|`both`) and a surrogate `id` primary key so a phone-only entry
-is storable, with partial unique indexes on each key. The `do_not_call`
-disposition writes both keys through the rewritten `call_desk_do_not_call`, and
+`outreach_suppression` is the internal do-not-call list in the sense
+47 C.F.R. §64.1200(d)(3) means. It holds `phone`, `channel`
+(`email`|`phone`|`both`) and a surrogate `id` primary key (crm/003), so a
+phone-only entry is storable, with partial unique indexes on each key. The
+`do_not_call` disposition writes both keys through `call_desk_do_not_call`, and
 also stamps the prospect `dnc_status = 'internal'`. Entries are permanent;
 nothing expires them.
 
@@ -298,7 +295,7 @@ do-not-call request outlives every relationship and every mis-tap.
 
 | Method + path | Body | Effect / response |
 | --- | --- | --- |
-| `GET /api/call-desk/queue` | – | `{ rows: CallDeskRow[] }` from the view |
+| `GET /api/call-desk/queue` | – | `{ rows: CallDeskRow[] }` from the view, each marked `snoozed` when every deal the prospect has in progress is snoozed (`lib/callDesk/snoozed.ts`) |
 | `POST /api/call-desk/prospects/[id]/calls` | `{}` | **409 `{ error, block_reason }`** when `callBlockReason` (re-computed server-side from `call_desk_queue`, never from the client) is non-null — see the gate above; otherwise insert 'called' event (`by`, `via`, `started_at`); `{ event_id }` |
 | `POST /api/call-desk/prospects/[id]/reopen` | – | RPC `call_desk_reopen`; 409 if the prospect is not `called_lost`; `{ ok, prospect_id }` |
 | `POST /api/call-desk/dnc/import` | `{ csv, source: 'national'\|'pa_list', mark_clear? }` | parses every 10-digit number out of `csv`, RPC `call_desk_dnc_import`; `{ ok, numbers, matched, cleared }` |

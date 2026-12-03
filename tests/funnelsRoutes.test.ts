@@ -56,6 +56,25 @@ const db = vi.hoisted(() => {
         filters.push((r) => String(r[c]) >= v);
         return q;
       },
+      gt(c: string, v: string) {
+        // NULL/undefined is never greater than a value (Postgres semantics),
+        // so a deal with no snoozed_until is awake.
+        filters.push((r) => r[c] != null && String(r[c]) > v);
+        return q;
+      },
+      or(expr: string) {
+        // The `col.ilike."%value%"` comma list loadSnoozedEmails builds
+        // (lib/callDesk/snoozed.ts): a row matches when any clause does.
+        const clauses = expr.split(",").map((clause) => {
+          const m = clause.match(/^(.+?)\.ilike\."%(.*)%"$/);
+          if (!m) throw new Error(`unexpected or clause ${clause}`);
+          const [, col, needle] = m;
+          const want = needle.toLowerCase();
+          return (r: Row) => String(r[col] ?? "").toLowerCase().includes(want);
+        });
+        filters.push((r) => clauses.some((f) => f(r)));
+        return q;
+      },
       not(c: string, op: string, v: unknown) {
         if (op !== "is" || v !== null) throw new Error(`unexpected not ${op}`);
         filters.push((r) => r[c] != null);
@@ -550,7 +569,7 @@ describe("GET /api/call-desk/queue", () => {
     db.state.tables.call_desk_queue = [{ prospect_id: 10, phone: "555-0100" }];
     const res = await callDeskQueue();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ rows: [{ prospect_id: 10, phone: "555-0100" }] });
+    expect(await res.json()).toEqual({ rows: [{ prospect_id: 10, phone: "555-0100", snoozed: false }] });
   });
 
   it("answers 503 with migration_missing while the view is not there yet", async () => {

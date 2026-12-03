@@ -28,6 +28,10 @@ export type DealRow = {
   amount_paid: number | null;
   company: string | null;
   source: string | null;
+  /** Attribution channel; 'referral' when a deal is credited to an advocate partner
+   *  (Catering-Manager migration 029). Read so the leads scoreboard can show that
+   *  channel (withers-ventures-home #245). Optional: older rows and fixtures omit it. */
+  lead_source?: string | null;
   archived: number | null;
   /** Read so the Labour card can tell a marketing deal's shifts (isMarketingDeal). */
   event_type?: string | null;

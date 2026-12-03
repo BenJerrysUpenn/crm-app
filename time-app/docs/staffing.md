@@ -13,7 +13,14 @@ checklist, shown under the team table. Steps come in three kinds:
 A worker step carries the by-hand instructions too, so if the worker is down
 or hits a login wall (Cloudflare on Square, 2FA on Google) the step comes back
 `failed` with the wall named and a manager can do it and press "Done by hand".
-A record closes itself when every step is done or skipped.
+A record closes itself once it has at least one step and every step is done or
+skipped; a record with no steps never closes. A Supabase error while loading or
+listing records and steps, writing a step, or changing a record's status (close,
+cancel or reopen) fails the request (a 500) instead of being swallowed. Inside
+an automatic step (saving the invited person's id on the record, reading a fob
+card) the error fails that step with the message as its result, and the chain
+stops there. Marking a fob step done by hand reads the card outside that
+handling, so its error is a 500.
 
 The by-hand wording is ported from bj-finance `modules/onboarding/adapters.py`
 (PR #509, issue #510). Why each system needs a browser worker rather than an
@@ -72,7 +79,10 @@ to press Re-invite.
 
 ## Re-invite
 
-Per row. Re-sends the Withers-time sign-in link (and reactivates the profile),
+Per row. Re-sends the Withers-time sign-in link (and reactivates the profile, and
+lifts the login ban an offboarding set: `updateUserById(id, { ban_duration: "none" })`,
+done last and only when `banned_until` is still in the future; if the lift
+fails the step fails and Re-invite can be pressed again),
 plus whichever other systems are ticked (none by default). Same steps as above
 for the ticked systems. This is how the per-person Square login rollout runs:
 tick Square on each row.
