@@ -109,11 +109,10 @@ documentation_map:
     docs: [indeed-cv-downloader/README.md]
   - paths: [.github/workflows/agent-reviews.yml, docs/agents/reviewers.yaml]
     docs: [docs/agents/reviewers.yaml]   # its header above; a gate file, so findings are questions
-  # Finer-grained entries for individual time-app and crm areas not covered by
-  # the broad globs above. A changed path takes the docs of EVERY entry it
-  # matches, so each entry below names the one area it documents; areas already
-  # covered by the lib/** or app/** globs, or by the call-desk cluster above, are
-  # not repeated here. (Payroll code and the payroll migrations map to
+  # Finer-grained entries for individual time-app and crm areas. A changed path
+  # takes the docs of EVERY entry it matches, so an entry below that sits inside a
+  # broad glob above (lib/**, time-app/**) adds a more specific doc to that path;
+  # it does not replace the broad one. (Payroll code and the payroll migrations map to
   # docs/payroll-verify.md once, above; a time-app migration outside the payroll
   # series is documented by its own entry below, not by payroll-verify.)
   - paths: [time-app/lib/financeAccess.ts]
