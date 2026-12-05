@@ -6,7 +6,7 @@
 # .github/workflows/agent-reviews.yml fires those routines over their Anthropic
 # API fire endpoints; each routine then reads this file from this repo's
 # origin/main and grades the PR against it. No file, no review. Schema and
-# deployment: Software-Factory docs/routines/reviewers.md.
+# deployment: withers-ventures-home docs/routines/reviewers.md.
 #
 # Maintainer information, not reviewer output. A reviewer never reports what it read,
 # never says a document is thin, and never mentions a gap. It cites rules and
@@ -65,7 +65,7 @@ architecture_ground_truth:
 documentation_reference: README.md
 
 # Which documents describe which code, for the documentation lens of the factory
-# review pass (bj-finance #585; schema: Software-Factory docs/routines/reviewers.md).
+# review pass (bj-finance #585; schema: withers-ventures-home docs/routines/reviewers.md).
 # Globs match like git's `:(glob)` pathspec: `*` stays inside one directory, `**`
 # crosses them. A changed path takes the docs of EVERY entry it matches.
 documentation_map:
@@ -189,7 +189,7 @@ documentation_map:
   - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
     docs: [README.md, docs/call-desk.md]
 
-# Extra one-way globs for merge_danger.py, beyond Software-Factory's built-in
+# Extra one-way globs for hard_floor.py, beyond its built-in
 # list. This repo's migrations do NOT live under a `migrations/` directory: they
 # are supabase/crm/*.sql and time-app/supabase/migration_*.sql, which the
 # built-in list catches only through `**/*.sql`. The two directories are listed
