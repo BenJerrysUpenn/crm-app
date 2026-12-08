@@ -458,12 +458,39 @@ describe("the unsubscribe stop", () => {
     expect(renderToStaticMarkup(createElement(LimitsBody, { ...panel(U), nav: { panel: "limits", sel: "unsub" } }))).toContain("ring-amber-400");
   });
 
+  it("counts each send once, only sends in the last 7 days, earliest unsubscribe first", () => {
+    // NOW is Tue 17 Nov 20:00Z, so the 7 days start Tue 10 Nov 20:00Z.
+    const send = (prospect_id: number, done_at: string, subject: string) => ({ ...rows().sent[0], sequence_id: prospect_id, prospect_id, subject, done_at });
+    const sent = [
+      send(2, "2026-11-16T15:30:00Z", "Two"),
+      send(3, "2026-11-16T14:00:00Z", "Three"),
+      send(4, "2026-11-09T15:00:00Z", "Four"),
+    ];
+    const events: OutcomeEvent[] = [
+      { id: 20, prospect_id: 2, event: "unsubscribed", at: "2026-11-17T10:00:00Z", mailbox: null },
+      { id: 21, prospect_id: 2, event: "unsubscribed", at: "2026-11-17T11:00:00Z", mailbox: null },
+      { id: 30, prospect_id: 3, event: "unsubscribed", at: "2026-11-16T20:00:00Z", mailbox: null },
+      { id: 40, prospect_id: 4, event: "unsubscribed", at: "2026-11-12T12:00:00Z", mailbox: null },
+    ];
+    expect(buildLoopLive(rows({ sent }), { ...ctx, outcomes: events }, NOW).unsub).toEqual({
+      n: 2,
+      sends: 2,
+      who: [
+        { name: "Person 3", subject: "Three", sentAt: "2026-11-16T14:00:00Z", unsubAt: "2026-11-16T20:00:00Z" },
+        { name: "Person 2", subject: "Two", sentAt: "2026-11-16T15:30:00Z", unsubAt: "2026-11-17T10:00:00Z" },
+      ],
+    });
+  });
+
   it("raises nothing under the limit, and says so on the Limits panel", () => {
     const L = buildLoopLive(rows(), ctx, NOW);
     expect(loopItems(L).some((i) => i.id === "loop:unsub")).toBe(false);
     const text = words(createElement(LimitsBody, panel(L)));
     expect(text).toContain("Last 7 days: 0 unsubscribes after 2 loop sends (0.0%)");
     expect(renderToStaticMarkup(createElement(LimitsBody, panel(L)))).not.toContain("ring-amber-400");
+  });
+
+  it("words one unsubscribe and one send in the singular, and gives no share with no sends", () => {
     const none = buildLoopLive(rows({ sent: [] }), ctx, NOW);
     expect(words(createElement(LimitsBody, panel(none)))).toContain("Last 7 days: 0 unsubscribes after 0 loop sends.");
     const one = buildLoopLive(rows({ sent: [rows().sent[0]] }), { ...ctx, outcomes: unsubs }, NOW);
