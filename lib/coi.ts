@@ -266,7 +266,7 @@ export function parseUsAddress(raw: string): CoiAddress {
     const last = parts.length - 1;
     const m = ZIP_RE.exec(parts[last]);
     if (m && (last > 0 || m.index > 0)) {
-      zip = m[2] ? `${m[1]}-${m[2]}` : m[1];
+      zip = normalizeZip(m[0]);
       parts[last] = parts[last].slice(0, m.index).trim();
       if (parts[last] === "") parts.pop();
     }
