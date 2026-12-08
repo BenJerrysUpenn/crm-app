@@ -445,7 +445,9 @@ describe("unsubscribes after loop sends", () => {
   });
 
   it("never raises a stop, and lists who unsubscribed on the Limits panel", () => {
-    expect(loopItems(U).some((i) => i.rule === ("loop_unsub_pause" as string))).toBe(false);
+    // A 50% unsubscribe share raises exactly what the same loop with no unsubscribes raises.
+    expect(loopItems(U)).toEqual(loopItems(buildLoopLive(rows(), ctx, NOW)));
+    expect(loopItems(U).some((i) => /unsubscri/i.test(`${i.title} ${i.detail}`))).toBe(false);
     const text = words(createElement(LimitsBody, panel(U)));
     expect(text).toContain("Unsubscribes: never stop sending: mailbox health depends on spam complaints and bounces");
     expect(text).toContain("Last 7 days: 1 unsubscribe after 2 loop sends (50.0%)");
