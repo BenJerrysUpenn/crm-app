@@ -156,6 +156,8 @@ documentation_map:
     docs: [README.md, GLOSSARY.md]
   - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
     docs: [README.md, docs/call-desk.md]
+  - paths: ["app/enquiries/**", "app/api/enquiries/**", "components/EnquiryQueue.tsx", "lib/nonFormCandidates.ts"]
+    docs: [README.md]
 
 deploy_notes: >-
   This repository deploys through Vercel previews: every branch gets a preview URL, the

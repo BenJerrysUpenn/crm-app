@@ -8,6 +8,7 @@ export default function TopBar({ email }: { email: string }) {
 
   const tabs = [
     { href: "/", label: "Board" },
+    { href: "/enquiries", label: "Enquiries" },
     { href: "/calendar", label: "Calendar" },
     { href: "/historical", label: "Historical" },
     { href: "/price-book", label: "Price book" },

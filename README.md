@@ -95,6 +95,15 @@ with `is_probable_bot` true so counts can leave them out. The code lookup and th
 `SUPABASE_SERVICE_ROLE_KEY` and never delay or block the redirect. Tables:
 `supabase/crm/010_short_link_clicks.sql`.
 
+### Enquiries queue (`/enquiries`, withers-ventures-home #251 CH-22)
+Catering emails in a new thread that the sweep cannot match to a deal sit in
+`non_form_candidates` (Catering-Manager migration 031, no RLS policy) until a human
+decides. `/enquiries` lists the `status = 'new'` rows, oldest first, read server-side
+through the service-role admin client (`lib/nonFormCandidates.ts`), never from a browser
+session. Dismiss (`POST /api/enquiries/:id/dismiss`) sets `dismissed` only where the row is
+still `new`, so it never overwrites a bless and a repeat is a no-op; the card leaves at
+once and returns with a toast if the write fails. There is no Bless action yet.
+
 ## Supabase setup required
 The web app assumes the following are already done in Supabase:
 
