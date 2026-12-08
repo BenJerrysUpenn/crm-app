@@ -620,7 +620,6 @@ export function syntheticLoop(now: Date): LoopFacts {
       maxLive: 3,
       coldEnabled: true,
       apolloCredits: 0,
-      unsubPause: 0.02,
       minGuests: 40,
       holdBackMonths: 6,
       minDaysBeforeEvent: 14,

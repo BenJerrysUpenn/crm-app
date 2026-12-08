@@ -213,7 +213,6 @@ const UNRECORDED: LimitsFact = {
   maxLive: 0,
   coldEnabled: false,
   apolloCredits: 0,
-  unsubPause: 1,
   minGuests: 0,
   holdBackMonths: 0,
   minDaysBeforeEvent: 14,
@@ -244,7 +243,6 @@ export function limitsOf(raw: unknown): LimitsFact | null {
     maxLive: num(s.max_live_approaches, 0),
     coldEnabled: s.cold_enabled === true,
     apolloCredits: num(s.apollo_credits_per_week, 0),
-    unsubPause: num(s.unsubscribe_pause_share, 1),
     minGuests: 0,
     holdBackMonths: num(a.hold_back_months, 0),
     minDaysBeforeEvent: num(a.min_days_before_event, 14),
@@ -286,7 +284,7 @@ const SLOT_TIME: Record<string, string> = Object.fromEntries(SLOTS.map((s) => [s
 
 // ---------------------------------------------------------------------------
 /** The loop sends whose person unsubscribed after them, as the sender counts its
- *  unsubscribe stop (Catering-Manager sender.unsubscribe_pause): one per send, and an
+ *  unsubscribe stop (removed 2026-12-08; information only now): one per send, and an
  *  unsubscribe with no loop send before it is not the loop's. */
 export function unsubscribedAfter(
   sent: SentRow[],
