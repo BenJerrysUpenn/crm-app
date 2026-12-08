@@ -44,11 +44,13 @@ describe("isCoiTableMissing", () => {
 
 describe("loadLatestCoiRequest", () => {
   it("reads the deal's newest request only", async () => {
+    // Another deal's request is the newest in the table, so the read must
+    // filter by deal as well as order by id.
     const db = makeFakeDb();
     db.tables.coi_requests = [
       { id: 1001, deal_id: 5, status: "failed" },
       { id: 1003, deal_id: 5, status: "pending" },
-      { id: 1002, deal_id: 6, status: "pending" },
+      { id: 1004, deal_id: 6, status: "pending" },
     ];
     const out = await loadLatestCoiRequest(client(db), 5);
     expect(out).toEqual({ state: "ready", latest: { id: 1003, deal_id: 5, status: "pending" } });
