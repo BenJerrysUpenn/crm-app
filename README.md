@@ -95,6 +95,15 @@ with `is_probable_bot` true so counts can leave them out. The code lookup and th
 `SUPABASE_SERVICE_ROLE_KEY` and never delay or block the redirect. Tables:
 `supabase/crm/010_short_link_clicks.sql`.
 
+### Enquiries queue (`/enquiries`, withers-ventures-home #251 CH-22)
+Catering emails in a new thread that the sweep cannot match to a deal sit in
+`non_form_candidates` (Catering-Manager migration 031, no RLS policy) until a human
+decides. `/enquiries` lists the `status = 'new'` rows, oldest first, read server-side
+through the service-role admin client (`lib/nonFormCandidates.ts`), never from a browser
+session. Dismiss (`POST /api/enquiries/:id/dismiss`) sets `dismissed` only where the row is
+still `new`, so it never overwrites a bless and a repeat is a no-op; the card leaves at
+once and returns with a toast if the write fails. There is no Bless action yet.
+
 ## Supabase setup required
 The web app assumes the following are already done in Supabase:
 
@@ -145,6 +154,38 @@ if the write fails.
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
 stay hidden. Within each column, cards sort by `event_date` ascending.
 
+The board reads only the columns that are open (`lib/boardDeals.ts`): the page reads the
+default columns, a column's deals are read when it is opened and dropped when it is closed,
+and switching back to the window re-reads the open columns only. The "N hidden" figure is a
+count of all open deals (`countOpenDeals`, no rows read), so it is not `deals.length`; when
+the count fails the board shows no hidden figure. A column is held as read only while it is
+open (`stillOpen`): one closed mid-read is read fresh when reopened.
+Every read is Supabase egress, which is capped (withers-ventures-home `docs/system-bom.md`,
+"Plan limits"): a new board read takes a stage list.
+
+## Snooze (Open and Sent Quote deals)
+A deal at the Open or Sent Quote stage can be snoozed from the drawer until a wake date picked on
+a calendar (earliest tomorrow). Words are in `GLOSSARY.md`; the rulings are withers-ventures-home
+#777 (Open) and #783 (Sent Quote, each column independent). The rules live in the database, in
+Catering-Manager migrations `032_deal_snooze.sql` and `033_deal_snooze_sent_quote.sql`: the drawer
+calls `snooze_deal` and `wake_deal` as RPCs (`lib/snoozeWrite.ts`), and triggers end a snooze when
+a message is filed under the deal (sent or received) or its stage changes at all, so a snoozed Open
+deal moved to Sent Quote arrives awake. Each change is a `deal_events` row with source `snooze`.
+Apply 033 before this app deploys: until then a Sent Quote Snooze fails with the database's error.
+
+The board decides what shows (`lib/snooze.ts`, `SNOOZE_STAGES`): a deal is asleep while it is in a
+snoozable stage and `snoozed_until` (an Eastern `YYYY-MM-DD`) is after today. Asleep deals are read
+with their column like any other and left out of it; each snoozable column's header has its own
+"Snoozed (N)" toggle, which shows that column's snoozed deals greyed,
+each with a rough countdown ("Wakes 3 days"), and a search finds them with the toggle off. Wake
+is only in the deal drawer, not on the card. Nothing runs at midnight: on its wake date the deal reads as awake. A snoozed deal
+counts in the "hidden" figure, never in "shown".
+
+The call desk (`lib/callDesk/snoozed.ts`): the queue route marks a prospect `snoozed` when every
+deal they have in progress (not archived, not in a terminal stage) is asleep, matched by email
+as the view's own deal join is, and the desk leaves those rows off unless a search finds them.
+`call_desk_queue` itself is not redefined. If either read fails, nobody is marked.
+
 ## Timestamps
 Deal timestamps are text. `deals.last_outbound_at`, `created_at`, `updated_at` and
 `thread_messages.sent_at` hold UTC, mostly with no Z or offset (`2026-10-22T19:17:14`).
@@ -159,13 +200,48 @@ edit inputs hold Eastern wall-clock time in any browser; the call routes convert
 with `parseCalledAt`, never with the server's own zone (Vercel runs in UTC). An edit sends
 `called_at` only when the time was changed, so saving untouched leaves it as stored.
 
-## COI panel (deal drawer)
-`components/CoiPanel.tsx` renders on deals with `coi_required = 1` and assembles the
-Hartford certificate request from the deal (`buildCoiRequest` in `lib/coi.ts`). It never
-submits to The Hartford; the human sends. Its only write is `coi_sent_at` plus
-`updated_at` in one `deals` update (it never touches `stage`). A COI is urgent when
-required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the
-same window as Catering-Manager `revive.coi_required_unsent`.
+## Last picklist failure (deal drawer)
+On open the drawer loads the deal's latest `quote_jobs` row of kind `picklist`. If it failed
+(`status = 'error'`), a rose banner reads "Last picklist failed <Eastern time>: <reason>", so the
+reason survives closing the drawer; a picklist asked for from the drawer replaces it, and a
+success clears it. The decision, the time (`processed_at`, else `created_at`) and the removal of
+the worker's `RuntimeError: Picklist refused to render: #<n>: ` prefixes are in
+`lastPicklistFailure` (`lib/picklistJob.ts`). A picklist job's `error_message` is not also shown
+in the generic banner.
+
+## Certificate of Insurance button (deal drawer, withers-ventures-home #795)
+Deals with `coi_required = 1` show one **Certificate of Insurance** button at the top of the
+details column (`components/CoiButton.tsx`): red while a certificate is needed, green once
+`coi_sent_at` is stamped. Its label carries the newest request's stage (Requested, Sending to
+Hartford, Waiting for Hartford, Draft ready in Gmail, Failed: open to retry). A COI is urgent when
+required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the same window as
+Catering-Manager `revive.coi_required_unsent`; the popup then says the event is close.
+
+The button opens a popup (Escape closes it before the drawer) with:
+- **Hartford's own request fields**, pre-filled by `buildCoiAnswers` (`lib/coi.ts`): holder name
+  from `venue_name`, else `company`, wrapped onto up to 3 lines of 39 characters; street, city,
+  state and ZIP parsed from `venue_address` by `parseUsAddress`, else taken from `billing_*` (the
+  two are never mixed, and a part that cannot be found stays empty); written contract Yes, holder
+  Other, wording Additional Insured. `coiAnswerProblems` lists what blocks a request (empty or
+  over-long name line, empty street or city, a state not in the list, a ZIP that is not 5 or 5-4
+  digits, a ticked job description or custom wording with no text). Custom wording sends the
+  request to Hartford's review, hours to days.
+- **Request COI**: inserts a `pending` row in `coi_requests` (`supabase/crm/015_coi_requests.sql`,
+  writes in `lib/coiRequests.ts`) with `answers` as `finalizeCoiAnswers` stores them. Off while the
+  form has a problem or the deal already has an open request (pending, submitting or
+  waiting_certificate; a unique index allows one per deal).
+- **Progress** of the deal's newest request, re-read every 4 seconds while the popup is open
+  (`coiProgressLines`), and **Cancel this request** while it is pending or waiting for the
+  certificate (the only update managers may make).
+- **Mark COI sent** and its Undo, unchanged: one `deals` update of `coi_sent_at` plus `updated_at`
+  (`buildCoiSentPatch`), never `stage`; clearing asks for confirmation.
+
+The Dell `coi-worker` (withers-ventures-home `agent-chrome/`) takes each pending request as the
+database owner, submits Hartford's form with delivery to admin@ only, waits for the certificate
+in the catering mailbox (days, if Hartford reviews custom wording), and IMAP-appends a reply draft
+on the deal's thread with the PDF attached. Nothing is sent to the customer by the app or the
+worker. Until crm/015 is applied the popup says requesting is not switched on yet; the fields and
+Mark COI sent still work.
 
 ## Reschedule event and Cancel event (deal drawer)
 Two buttons on deals at Booked Unpaid, Booked Paid or Closed Marketing Event. The dialog reads
@@ -275,8 +351,51 @@ mirroring Catering-Manager `modules/quote.py` `discount_line_label`), with the o
 kept after the names when the Short-notice surcharge field is also set. Removing the last
 line stores NULL. Apply migration 028 before deploying the drawer.
 
+## Email campaigns console (crm/014)
+`/email-campaigns` is the one-screen console for the weekly email loop (bj-finance #964; spec
+bj-finance #811). It reads the loop's tables in Catering-Manager (`outreach_loop_*`,
+`outreach_event_estimates`, `outreach_research_views`) as the signed-in manager, through the read
+policies in `supabase/crm/014_email_loop_console.sql`, and the newest `sales_lanes` row of
+`metrics_snapshots` (see "Metrics page tables"; unreadable or absent, the screen says so). It writes only through
+`/api/email-campaigns/loop`, which calls one of five SECURITY DEFINER functions from the same
+migration: approve an approach, hold or release one email, pause or resume the loop. Each checks
+`is_manager()` and stamps the signed-in email; none sends anything or changes a limit. A saved write reloads the page
+(`reloadUrl` in `console/loopActions.ts`: same panel and email, dialog and task layer closed) so every panel
+redraws from the database; the saved toast crosses the reload in sessionStorage. crm/014
+needs Catering-Manager `outreach/migrations/022_loop_console.sql` first, and is applied AFTER this
+app's commit shows Vercel success on main (until then the console says the loop is not readable).
+`_verify.sql` checks it; `_down.sql` drops the policies and functions only.
+
+Local dev: `CONSOLE_PROTO_SYNTHETIC=1` renders a synthetic fixture with no login (development
+only), with a scenario bar for the attention rules. `CONSOLE_PROTO_LOOP_ROWS` may name a JSON dump
+of real loop rows kept outside this repo; it runs through the live builder (`loopLive.ts`). `CONSOLE_PROTO_SALES_LANES` may name a JSON `sales_lanes` payload, and `?sales=empty|stale|unrecognised|unreadable` shows each state.
+
+The hand-run tiers, sequences and contacts live at `/email-campaigns/classic`. The console draws only the loop and the
+sales numbers: of the hand-run attention items it drops the mailbox and step rules, but re-homes
+the sales ones (`sales_alert`, `sales_not_current`, `offer_deal_open`) on the sales panel
+(`consoleItems` in `lib/emailCampaignsPrototype/console/attention.ts`). A failed read of the shared
+sequences (crm/013) or of the loop's tables is said in a notice at the top, never drawn as empty.
+Which lane a mailbox belongs to is decided only in `console/mailboxLanes.ts`: `handLane` for the
+mailbox panels, `loopLane` for the loop sender's own mailboxes.
+
+The Limits panel lists who unsubscribed after a loop email in the last 7 days (`unsubscribedAfter` in
+`console/loopLive.ts`): of the loop's sends in those days, those whose person unsubscribed after the send. An
+unsubscribe with no loop send before it (an Apollo sequence, a hand-run lane) is not counted. It is information
+only: an unsubscribe never stops the loop, because mailbox health depends on spam complaints and bounces, which the
+mailbox health governor watches (Catering-Manager #181).
+
+A draft's `assigned_by` is `baseline_quota`, `thompson` or `human` (a human try: a person scheduled it by hand on a
+date she chose, in her approved words); `buildLoopLive` words the "why this email" pick from it, and any other value reads as
+drawn. `EmailBody` shows the draft body with the sender-time token `{sender_first}` replaced by "(the coordinator who
+sends it)", because the sender fills it in when sending.
+
+The console's own levels (panel, email, layer) are history entries whose `history.state.consoleDepth` counts how many
+levels deep the entry is; Esc goes `history.back()` while it is above 0, else replaces the entry with the parent
+(`depthOf`, `nextState`, `popAction` in `lib/emailCampaignsPrototype/console/nav.ts`, applied by `useNav` in
+`ConsoleScreen.tsx`). Anything that must not add a level (the email arrows) navigates with `replace`.
+
 ## Email campaigns sequence editor (crm/013)
-The sequence editor on `/email-campaigns` saves steps, and each lane's signature and footer, to
+The sequence editor on `/email-campaigns/classic` saves steps, and each lane's signature and footer, to
 the shared copy in Supabase: `supabase/crm/013_email_campaign_sequences.sql` (apply by hand in
 the SQL editor BEFORE deploying the app that reads it; `_verify.sql` checks it, `_down.sql`
 reverses it and drops every saved sequence). A sequence or lane with no row shows its seed in
@@ -321,24 +440,58 @@ views in the browser's localStorage. Sales targets come only from `public.sales_
 (migration 39): there is no copy in the page code, and when the read fails the sales widget
 draws no target or pace and says so. Cash, in-store sales, wages and closed months wait on the
 bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/laborTarget.ts`)
-reads `labor_daily_actuals` (migration 46), `sales_daily_in_store` (migration 41) and the control
-board's settings in force on each day, plus the booked catering deals, their Catering shifts and the
-team, read as the Schedule page reads them. Both sides are all-in (taxes and workers' comp): the target is
-the board's `hourlyAllInPct`, and the catering crew clients paid for comes off the actual through the
-Schedule page's own `cateringOffset`. Every board value is the one in force on the day, so a past week
-is judged by the board as it stood then: a pay rule before its first row paid nothing, and fixed payroll
-counts only the people salaried that day. A Sunday-to-Saturday week shows only once it is over with all
-seven days of payroll and sales on file, every booked catering deal priced (a deal billed zero crew hours,
-a pickup, takes nothing off), and hours and hourly labor
-still above zero after the catering crew comes off, otherwise "n/a" with the reason. The card covers a range of weeks
+reads `labor_daily_actuals` (migrations 46, 59 and 60), `sales_daily_in_store` (migration 41) and the control
+board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
+whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salaried labor, the sales are in-store plus
+delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
+`labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
+`marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
+hourly taxes and comp rate in force on the day. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
+budget with no sales of its own): punches on a Marketing shift or on any shift of a marketing deal (event type starting
+"Marketing", or stage Closed Marketing Event), the part of a punch with no shift that overlaps the same person's
+unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;
+a marketing shift's hours are never also catering hours. Each day's `catering_hours` and `catering_wages` (migration 59)
+stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
+are not taken off the actual. Salaried labor is the board's fixed payroll in force that day (the people salaried that
+day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
+`sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
+catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours a quote billed
+(`labor_hours` x `staff_count`) are not read as labor. The Schedule page's labor line is hourly only (see "The Schedule
+page's labor line"). Every board value is the one in force on the day, so a past week is judged by the board as it stood
+then. Variance hours price the variance at the week's own hourly cost per hour, since hourly hours are what the schedule
+can change. A Sunday-to-Saturday week shows only once it is over with all
+seven days of payroll, their catering and marketing split, and in-store and delivery sales on file, and hourly hours
+and hourly labor still above zero after the marketing work comes off, otherwise "n/a" with the reason (for a split
+or delivery missing, how many of the 7 days lack it). A deals read failure blanks the card, since catering sales are
+part of the sales. The card covers a range of weeks
 (`lib/metrics/weekRange.ts`), saved in the widget's settings as `from` and `to`, the Sundays of its first and last
 week, chosen from 2026-05-03 (`FIRST_LABOR_WEEK`) to the week holding today. Unset, it shows the last 8 weeks ending
 with the most recent one that is over. A view saved under the old month picker keeps its `month`, read as the weeks
 that start in it. A button per month on offer sets the range to that month's weeks by the same rule, and shows
 pressed while the range is that month. Every save of a saved view goes through `serialSaves`
 (`lib/metrics/saveQueue.ts`), one at a time per view, in the order made: a save sent around it can land out of
-order and leave the older choice saved. Tests: `npm test` in `time-app/` includes
+order and leave the older choice saved. Every card's week runs Sunday to Saturday, named by its Sunday (`weekOf` in
+`lib/metrics/dates.ts`), as the Schedule runs it. The Labour card (`lib/metrics/labour.ts`) sorts a punch into in-store,
+catering or marketing by its shift (`workKind`, the rule of the Schedule line and `labor_days.py`); a punch with no shift
+is in-store except where it overlaps the same person's unpunched catering or marketing shift. Its sales per
+scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
+(`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
+house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
+back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (form, email,
+phone, referral, other); a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
+`deals.source`. Tests: `npm test` in `time-app/` includes
 `lib/metrics/*.test.ts`.
+
+The Bookkeeping passes card (bj-finance #937, `lib/metrics/passHistory.ts`,
+`components/metrics/PassHistoryWidget.tsx`) reads `public.bookkeeping_pass_runs` (migration 56): one
+row per run of DAILY-02, DAILY-03 and WEEKLY-02, written by bj-finance `modules/pass_history.py` over
+the Mac's database connection at the end of each run. One row per day, pass and sitting (`run_label`): a re-run updates its row. Managers and
+owners read it; nothing in the app writes it. Until migration 56 is applied the card says the history is
+not set up yet. Apply `time-app/supabase/migration_56.sql` by hand in the Supabase SQL editor, after
+migration 54 and after this app deploys, then run bj-finance's `modules.pass_history backfill` once to
+import the old run logs. Verify with `migration_56_verify.sql`; roll back with `migration_56_down.sql`
+(it drops every run row; the backfill can import the old logs again, rows the passes wrote since cannot
+be recovered).
 
 ## Travel Reimbursements (Withers Time)
 Staff log mileage, tolls and parking in `time-app/` at `/reimbursements`; Approvers decide
@@ -354,9 +507,25 @@ Google's default route favors time and on short city trips takes the expressway,
 shorter; on some legs (b) is, so no leg pays more than (b). If (b)
 fails every leg pays (a); if a leg's (a) fails that leg pays (b); if both fail for a leg, staff type the
 miles. Each leg is rounded to 0.1 mi after the choice and the legs are summed. Typed miles stay and are
-preferred when staff have them. Every request stays on the Compute Routes Essentials SKU: at most 10
+preferred when staff have them. Both are for Groceries / errands only: a Catering Event pays the deal's miles (below). Every request stays on the Compute Routes Essentials SKU: at most 10
 intermediates, no traffic-aware routing, no departure time. Rules, sources and the billing triggers:
 the header of `time-app/lib/reimbursements/routeMiles.ts`.
+
+**A Catering Event trip in the staff member's own car is paid on the deal's stored round-trip miles; staff do not
+type them (owner's ruling 2026-11-16).** The form shows the miles and what they pay, read only ("Mileage for this event: 6.4 miles round
+trip, $4.64"); tolls, parking and Receipts are as before. The server ignores any mileage the browser sends for a
+Catering Event and stores `mileage_mode` `'deal'` with the deal's `round_trip_miles` to 0.1 mi
+(`lib/reimbursements/submission.ts`, `server.ts`); migration 58's trigger does the same in the database for every
+write, so a staff member's own Catering Event trip is `'deal'` even if sent straight to the API. Until the trip is
+Approved its miles follow the deal (priced from the deal on every read, `milesNow`), so miles that land later reach
+it; the Approve writes the deal's miles to the row and an Approved trip keeps them. A deal with no round-trip miles
+yet: the trip is accepted with nothing else to pay, a miles-only recalculation is queued and Approve is refused until
+the miles land (below), unless the quote charged $0 mileage, which pays 0c whatever the miles. Trips submitted before
+migration 58 with typed or destination miles: an Approved one keeps them; a Submitted or Rejected one moves to the
+deal's miles when migration 58 runs, and an Approver's Mileage Adjustment on it
+stays. Groceries / errands keep typed and destination miles. Apply `migration_58.sql` right after the app deploys:
+until it runs the database refuses `'deal'`, so staff cannot submit a Catering Event trip. Verify with
+`migration_58_verify.sql`; roll back with `migration_58_down.sql` (a `'deal'` trip becomes typed, keeping its miles).
 
 Mileage is paid at the IRS rate for the trip date (`mileage_rates`), and for a Catering Event at no more
 a mile than its quote charged the customer (owner's ruling 2026-10-29): `deal_mileage_cap()` in
@@ -377,7 +546,7 @@ Recalculate fills the miles too: none while one is pending or running, and at mo
 hour. When a miles job has finished and the deal still has none, staff and the Approver are told a manager should check the venue
 address. Meanwhile the decide route refuses Approve and Paid outside payroll
 on that trip (`decideRefusal` in `lib/reimbursements/money.ts`; the queue disables the same buttons), unless the
-trip has no miles or carries a Mileage Adjustment; Send back, Reject and Adjust are never refused. Staff and the Approver see why a trip's miles pay $0, and tolls
+trip carries a Mileage Adjustment or is a typed-miles trip with no miles; Send back, Reject and Adjust are never refused. Staff and the Approver see why a trip's miles pay $0, and tolls
 and parking are paid either way. Deploy the app, then apply migration 49, then 50, then 52 (each has `_verify.sql` and
 `_down.sql` beside it). The `miles` kind needs Catering-Manager's quote worker with `_process_miles_job`
 pulled first and its migration 027 applied, before this app deploys: an older worker would treat `miles` as a quote
@@ -402,6 +571,15 @@ after migration 38. Each has `_verify.sql` and `_down.sql` beside it. Sales targ
 change them with an UPDATE in the SQL editor. Snapshots are published by bj-finance, never
 written through the API, and never updated or deleted.
 
+`migration_57.sql` lets `metrics_snapshots` take a third kind, `sales_lanes`: bj-finance's
+daily sales lane numbers (emails sent against each lane's daily target, opens, replies, deals,
+bookings, spend, mailbox health, offers, alerts), payload schema 1 like the other kinds. Apply it
+by hand in the Supabase SQL editor after migration 40, once the code that ships it shows Vercel
+success on main; until then the publisher's insert is refused by the kind check. Verify with
+`migration_57_verify.sql`; roll back with `migration_57_down.sql` (it deletes every `sales_lanes`
+snapshot, switching the keep-as-published trigger off for that delete only; turn the publisher
+off first).
+
 ## Sales history tables (Withers Time, bj-finance #694)
 Apply `time-app/supabase/migration_41.sql` by hand in the Supabase SQL editor, after migration 40.
 It adds `sales_daily_in_store` (one row per day) and `sales_monthly` (one row per month and
@@ -411,6 +589,12 @@ one-time seed of the previous owner's books), never through the API, and manager
 In-store excludes delivery and catering and includes online pickup orders, as the finance feed
 does. A missing day or month is unknown, not zero; weeks are grouped by the reader. Verify with
 `migration_41_verify.sql`; roll back with `migration_41_down.sql`.
+
+Migration 61 adds `sales_daily_in_store.delivery` (nullable, never negative): the day's delivery-platform net sales
+(DoorDash, Uber Eats, Grubhub) by payout date, never in `in_store`; null is not on file, not zero. Delivery counts in
+the labor sales (Alina, 2026-11-18). It only adds a column, so apply it first, after migration 60: until it is applied
+the Labor vs target read fails, and until bj-finance has written a day's delivery its week reads n/a. Verify with
+`migration_61_verify.sql`; roll back with `migration_61_down.sql`.
 
 ## Staffing forms (Withers Time, Team page)
 Apply `time-app/supabase/migration_44.sql` by hand in the Supabase SQL editor, after migration 42.
@@ -471,24 +655,36 @@ block, label | hours | $ with the numbers right-aligned: `Target Hourly Labor`, 
 Labor`, and `Remaining Hourly Labor` (target minus scheduled, with a real minus sign and in red
 when either value is negative; `missing` when the target is). A week with higher-paid people shows
 a higher $ against the same target; the day headers show only the day and date. Hourly labor $ is hourly staff (`pay_type =
-'hourly'`, read strictly) at their rate, plus the catering premium on Catering shifts and the
-solo-close bonus per qualifying night as the board had them on that date, plus open shifts at the
-average rate of active hourly staff; salaried and overhead staff are left out. A day's projected
-sales are IN-STORE ONLY: last year's in-store sales on the same weekday 52 weeks earlier
-(`sales_daily_in_store`) times the trend factor; catering bookings never feed them. The in-store
-target $ is that times the hourly goal in force that day; its hours divide it by the average
-active hourly rate. Catering crew labor is cancelled out by what the client paid for (Alina,
-2026-10-16): for each booked deal that day the target adds the crew hours billed on it in the CRM
-(`deals.labor_hours`, which is per crew member, times `deals.staff_count`), priced at crew cost
-plus the board's catering premium in force (zero before the rule's first row; capped at its `cap_rate` per person, as on the
-scheduled side). Crew cost is the rate of whoever is on that deal's Catering shifts (`shifts.deal_id`,
-hours-weighted, open shifts at the average rate), else the average active hourly rate. The
-Catering shifts stay on the scheduled side, so an event staffed as billed nets to zero and
-over-staffing shows as over target. The math is `lib/controlBoard/schedule.ts` (it calls `boardOn`
-in `board.ts`, which runs `computeBoard`), the reads `scheduleLoad.ts`. Anything missing (nothing
-on the board yet, no last-year day on file, a partial trend month, a person with no rate, a booked
-deal with no billed crew hours on file, named by deal number; zero billed hours is a pickup and offsets nothing) shows as missing with its reason, never
-zero, and the empty board points to the Targets tab.
+'hourly'`, read strictly) at their rate on in-store shifts, plus the solo-close bonus per qualifying
+night as the board had it on that date, plus open in-store shifts at the average rate of active
+hourly staff; salaried and overhead staff are left out. **Catering work and marketing work never count
+in the labor line** (Alina, 2026-11-16: "since we're taking it out of the analytics, we should also be
+taking it out of the labor percent on the scheduler in the same way"), taken out as the Labor vs target
+card takes them out: a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
+starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
+Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
+They stay in total hours and on the grid. The line shows scheduled hours on past days too, not punches.
+A day's projected
+sales are last year's in-store plus delivery sales on the same weekday 52 weeks earlier
+(`sales_daily_in_store`) times the trend factor; catering bookings never feed them. Last year's delivery is that day's
+own figure when on file (migration 61), else its in-store sales times the delivery share of the last 28 days before the
+week (or before today, for a week still ahead), which needs delivery on file for 14 of them (`deliveryShare`); without
+it the day is missing ("no delivery share"). A closed day
+(`resolveOpenWindow` in `lib/coverage.ts`: a Targets-tab closed day, a "Business closed" note, or a
+weekday the season closes, as the Labor Hours Planning card reads them) projects zero sales
+and so has no target, whatever last year did. If the closed-day reads fail, the page says so and
+projects every day as open. The target $ is that times the hourly goal in force that day; its hours
+divide it by the average active hourly rate. Nothing is added for booked
+catering, and no deal's quote (`labor_hours`, `staff_count`) is read, so a deal with no shifts, a pickup
+or a deal missing its quote fields cannot move the line or make it missing. The only deal read is
+which deals on the week's shifts are marketing deals; if it fails the page says so and those shifts
+count by their position. The line is hourly labor against the hourly goal and leaves catering crews out, while Labor vs target
+counts catering crews and salaried labor against the payroll target, so the two percentages differ by design; the line also differs where
+the week was not worked as scheduled, where pay differed from the Team page rate, and because its target uses projected
+(last year x trend), not actual, sales. The math is `lib/controlBoard/schedule.ts` (it calls `boardOn` in `board.ts`, which
+runs `computeBoard`), the reads `scheduleLoad.ts`. Anything missing (nothing on the board yet, no
+last-year day on file, a partial trend month, a person with no rate) shows as missing with its reason,
+never zero, and the empty board points to the Targets tab.
 Verify with `migration_43_verify.sql`; roll back with `migration_43_down.sql` (it drops every
 entered value; run it before `migration_42_down.sql`).
 
@@ -496,8 +692,7 @@ entered value; run it before `migration_42_down.sql`).
 `profiles.is_overhead` (migration 45, default false) marks a person whose pay is overhead, not
 part of the payroll target. An overhead person is left out of fixed payroll on the board (and so
 out of the hourly goal), out of the Schedule page's hourly labor hours and $, and out of the
-average active hourly rate behind open shifts and target hours, and out of a catering deal's crew
-cost. They stay on the schedule grid
+average active hourly rate behind open shifts and target hours. They stay on the schedule grid
 and in total hours. A manager sets it (an owner's row only an owner); the guard on profiles stops
 anyone else, the person included. The Team page has no control for it yet: set it in the SQL
 editor. Apply `time-app/supabase/migration_45.sql` BEFORE deploying the time app: the board's
@@ -519,6 +714,19 @@ Hourly, non-overhead labor only; a period that does not tie has no days (unknown
 Sunday to Saturday weeks are the reader's grouping. Only the Labor vs target card (bj-finance #696) reads them; apply this
 migration before deploying that card, or it says it could not load. Verify with `migration_46_verify.sql`; roll back with
 `migration_46_down.sql`.
+
+Migration 59 adds each day's catering split to `labor_daily_actuals`: `catering_hours` (of the day's hours, those worked
+on catering) and `catering_wages` (what they cost, each person at their own paid rate), both null on a day not split yet.
+Apply it after the app that reads them deploys green; until bj-finance has split a day, its week reads n/a ("catering work
+not yet split out of the payroll"). bj-finance writes the split with each new pay period and sets it on the days already
+published with `python -m modules.labor_actuals rebuild --wiw <the When I Work exports>`, which writes a period only when it
+places every day exactly as published. Verify with `migration_59_verify.sql`; roll back with `migration_59_down.sql`.
+
+Migration 60 adds each day's marketing split beside it: `marketing_hours` and `marketing_wages`, null on a day not split
+yet, never the same hours as catering (the two together are never more than the day's hours). It only adds columns, so
+apply it BEFORE the app that reads them deploys (the card asks for both columns and says it could not load without
+them); until bj-finance has split a day, its week reads n/a. The same `rebuild` sets it on the days already published.
+Verify with `migration_60_verify.sql`; roll back with `migration_60_down.sql`.
 
 ### Labor Hours Planning (bj-finance #742)
 Apply `time-app/supabase/migration_47.sql` by hand in the Supabase SQL editor, after migration 46, BEFORE
@@ -573,7 +781,7 @@ availability answers 503 with a message.
   uses `weeklyRowApplies`. Null means open-ended: every row saved before migration 48.
 
 ## Cash count reminders in Slack (droplet command, crm-app #129)
-Every 5 minutes on bj-box (`bj-cash-count-reminders.timer`, Software-Factory `droplet/`), reminds
+Every 5 minutes on bj-box (`bj-cash-count-reminders.timer`, withers-ventures-home `droplet/`), reminds
 staff in Slack #cash-count to post the cash counts: the opener once they clock in, one closer just
 after closing (of several on the clock, the one on the closing shift, else the latest clock-in;
 nobody on the clock, the scheduled closer), and that same person once more in the reminder's thread
@@ -607,21 +815,28 @@ migration 51 missing, or a failed step; each printed), 2 = bad argument or no `D
 Neither token is ever printed or put on a command line.
 
 ## Cake order packing reminders in Slack (droplet command, crm-app #142)
-Every 5 minutes on bj-box (`bj-cake-order-reminders.timer`, Software-Factory `droplet/`), reads
-Olo's per-order email and, for each cake order, @mentions everyone on a store punch in Slack
-#cake-orders-and-ideas with the customer, pickup time and cake, asking them to pack it and react or
-reply when done. Nobody clocked in when the email arrives: the post waits until 30 minutes after the
+Every 5 minutes on bj-box (`bj-cake-order-reminders.timer`, withers-ventures-home `droplet/`), reads
+Olo's per-order email and, for each custom cake order, @mentions everyone on a store punch in Slack
+#cake-orders-and-ideas, asking them to pack it and react or reply when done; under that line the
+post shows only the customer's name (the owner, 2026-11-04: the cake is on the tablet and the wall). Nobody clocked in when the email arrives: the post waits until 30 minutes after the
 first store clock-in. Not marked packed (a packed reaction such as 📦 ✅ 👍, a reply in the thread,
 or the next channel message from someone mentioned) 60 minutes later: one reply in the post's
 thread, with no second mention. Claude Code writes the words as for the cash count reminders; the
-order details are copied from the email by code. Who and when: `time-app/lib/cakeOrders/plan.ts`;
+customer's name is copied from the email by code. Who and when: `time-app/lib/cakeOrders/plan.ts`;
 one pass: `run.ts`; the email: `mail.ts` (IMAP, read only) and `oloEmail.ts` (the parser); the
 words: `message.ts`; Slack: `slack.ts`; command: `cli.ts`; reads and writes: `lib/cakeOrdersPg.ts`;
 wiring: `scripts/cake-order-reminders.ts`.
 
-**The Olo email parser is not built yet.** No Olo order email had arrived when this was written,
-so `oloEmail.ts` recognises no email and nothing is posted; its header says how to build it from the
-first real one.
+**Which orders are posted: custom cakes only.** The owner's ruling, 2026-11-03: "custom cakes are
+the only ones that need to be made and tracked. named cakes get refilled from stock and don't need
+notifications". `oloEmail.ts` reads Olo's "Order Notification" email (matched on
+`X-Original-Sender: orders@olo.com`, because the group rewrites From) and posts an order only when a
+top-level item is a custom cake: its name starts with "Custom" and ends in "Cake", which on the
+store's Olo menu is "Custom Order Cake" alone (a custom cake added later still counts). The named
+cakes (Celebration Cake, the ready-made ones, the seasonal ones) are skipped as refilled from stock;
+shakes, pints and the rest as no cake; one log line each with the items and how they were paid. A
+cake flavour inside a shake does not count. Its header has the email's layout; the real emails it
+was built from are redacted in `time-app/lib/cakeOrders/fixtures/`.
 
 Each order and its one follow-up is recorded in `cake_order_reminders` (migration 54) BEFORE it is
 posted, so it goes out once; a Slack refusal removes the record so the next tick retries, and no
@@ -637,6 +852,7 @@ nothing and exits 1.
 | Vault `gmail_sender_address`, `gmail_app_password` | The mailbox the order emails reach and its Gmail app password (already in Vault), read over IMAP. Required |
 | Vault `claude_usage_token` | As for the cash count reminders. Missing means plain messages |
 | `CAKE_ORDERS_CLAUDE_BIN` | The `claude` executable (default: `claude` on `PATH`). Set in the droplet's systemd unit |
+| `CAKE_ORDERS_IMAP_SSH` | Optional: an ssh `Host` in the service user's ssh config; the mailbox connection then runs through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail). Unset connects straight to Gmail. The unit on bj-box sets `dell-imap`, because Gmail refuses its address |
 | `CAKE_ORDERS_SLACK_CHANNEL` | Optional: move the channel |
 
 ```
@@ -644,7 +860,7 @@ npm run cake-order-reminders -- --dry-run   # prints the plan, the unread emails
 npm run cake-order-reminders                # posts what is due
 ```
 Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database, Vault, the
-mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, or no
+mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` that is not an ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 
@@ -693,12 +909,13 @@ or `DATABASE_URL` missing. Every failure (database read, recipient lookup,
 Gmail send) is also emailed to the fixed failure address with the subject
 "Coverage reminder could not run"; a dry run only prints that it would. Reads
 run in a read-only transaction. Where it runs: bj-box, from
-`bj-coverage-reminder.timer` (Software-Factory `droplet/systemd/`).
+`bj-coverage-reminder.timer` (withers-ventures-home `droplet/systemd/`).
 
 ## Event on a shift (time app)
 A shift added on the Schedule page says which event it is for through
 `shifts.deal_id`, the same column the shifts made for a booked deal carry. Managers
-and owners set it in the shift popup. The position says which events the dropdown
+and owners set it in the shift popup, whose start and end are New York wall-clock in any browser
+(`nyInput` and `nyInputToIso`, `time-app/lib/coverage.ts`). The position says which events the dropdown
 lists for the shift's New York date, with `archived = 0`, plus None:
 
 | Position | Field | Deal stages listed |
@@ -810,7 +1027,7 @@ missing. The dry run runs in a read-only transaction and EXPLAINs each insert it
 would make.
 
 Where it runs: on Alina's Mac, from a clean checkout of `main` at
-`~/systems/crm-app` (the same `~/systems/` convention as the catering
+`~/prod/crm-app` (the same `~/prod/` convention as the catering
 automations), never from a dev clone or the Google Drive. This is the only
 thing that runs from that checkout. It is separate from Vercel, which serves
 the web app, and from the droplet's checkout of this repo, which runs only the

@@ -58,6 +58,7 @@ import {
   formatDayLabel,
   formatMinutes,
   mergeIntervals,
+  nyInput,
   nyWallClock,
   resolveOpenWindow,
   uncovered,
@@ -151,13 +152,17 @@ export function crewPunchRequired(window: PayWindow): boolean {
  * starting on or after this date (periods starting before it keep their rules
  * exactly):
  *
- *   Olo tips go to the staff member who now does the cakes, whether or not a
- *   Pastry Opener shift was worked. bj-finance decides who (modules/tips.py,
- *   the same date). §3.7 stays: a period with no bake shift worked is still a
- *   fix with no default and no picker, holding Submit (bakeShiftFix), but it
- *   is about whether baking happened, not about who gets the tips. What counts
- *   as worked is unchanged: a Pastry Opener shift with the person's punch.
- *   POST /api/payroll/rulings still refuses a 3.7 choice (retiredChoice).
+ *   Olo tips go to the staff who make the cakes, whether or not a Pastry
+ *   Opener shift was worked. bj-finance decides who and how they split
+ *   (modules/tips.py, the same date): one payee through the period starting
+ *   2026-11-16, and from the period starting 2026-11-30 a pool split between
+ *   the two cake makers by hours worked (the owner, 2026-12-02). This card's
+ *   words cover both, so that date lives only in bj-finance. §3.7 stays: a
+ *   period with no bake shift worked is still a fix with no default and no
+ *   picker, holding Submit (bakeShiftFix), but it is about whether baking
+ *   happened, not about who gets the tips. What counts
+ *   as worked is a Pastry Opener shift with the person's punch.
+ *   POST /api/payroll/rulings refuses a 3.7 choice (retiredChoice).
  *
  *   A marketing event is exempt from the §3.5 crew card (isMarketingEvent):
  *   it has marketing hours and no tips, so there is no crew to punch.
@@ -593,7 +598,7 @@ const RULES_FROM_OLO_AND_MARKETING: Record<string, { title: string; rule: string
   },
   "3.7": {
     title: "No bake shift worked",
-    rule: "a window with zero Pastry Opener shifts worked (scheduled AND punched) is an upstream schedule problem: no default and no picker. A fix: put the bake shift that was worked on the schedule, with the person's punch. The run cannot be submitted until it is cleared. This is about whether baking happened: the Olo tips go to the staff member who does the cakes either way (ruled 2026-11-02).",
+    rule: "a window with zero Pastry Opener shifts worked (scheduled AND punched) is an upstream schedule problem: no default and no picker. A fix: put the bake shift that was worked on the schedule, with the person's punch. The run cannot be submitted until it is cleared. This is about whether baking happened: the Olo tips go to the staff who make the cakes either way (ruled 2026-11-02).",
   },
 };
 
@@ -1544,8 +1549,9 @@ function eventDealsInWindow(input: VerifyInput): DealRow[] {
  * default (bakeShiftFix): the case is a fix.
  *
  * From the period starting OLO_AND_MARKETING_RULES_FROM it is the same fix, now
- * about whether baking happened: the Olo tips have one payee whether or not a
- * bake shift was worked (ruled 2026-11-02), so nothing is stranded.
+ * about whether baking happened: the Olo tips go to the staff who make the
+ * cakes whether or not a bake shift was worked (ruled 2026-11-02), so nothing
+ * is stranded.
  */
 function checkBakeShifts(views: PunchView[], input: VerifyInput, profiles: Map<string, ProfileRow>): Finding[] {
   const { window } = input;
@@ -1638,7 +1644,7 @@ function bakeShiftWordsFromOloRuling(hasForms: boolean): Pick<Finding, "summary"
     ? `Put the bake shift that was worked on the schedule with the person's punch: if it is the ${PASTRY_POSITION} shift below, add the punch with the form or on the Timesheets page, otherwise add the shift that was worked. Then verify again.`
     : `There is no ${PASTRY_POSITION} shift on the schedule in this period: put the bake shift that was worked on the schedule for the person who worked it. If their punch for it is missing, add it on the Timesheets page. Then verify again.`;
   return {
-    summary: `No bake shift was worked in this period (the norm is at least ${BAKE_SHIFT_NORM_PER_PERIOD} ${PASTRY_POSITION} shifts a period). The Olo tips go to the staff member who does the cakes either way.`,
+    summary: `No bake shift was worked in this period (the norm is at least ${BAKE_SHIFT_NORM_PER_PERIOD} ${PASTRY_POSITION} shifts a period). The Olo tips go to the staff who make the cakes either way.`,
     resolution: `No default and no picker. ${how}`,
     fixNote: "Put the bake shift that was worked on the schedule, with the person's punch. There is no default, and the run cannot be submitted until it is fixed.",
   };
@@ -2156,32 +2162,6 @@ export function wallClockInput(date: string, hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   const day = addDays(date, Math.floor(h / 24));
   return `${day}T${String(h % 24).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-/**
- * A New York datetime-local value ("2026-09-15T11:00") as an ISO instant, for
- * writing a fixed punch. Whatever time zone the browser is in, the fix means
- * New York wall clock, the same clock every finding is written in. Null when
- * the value is not a datetime-local.
- */
-export function nyInputToIso(local: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
-  const asUtc = Date.parse(`${local}:00Z`);
-  if (Number.isNaN(asUtc)) return null;
-  // New York's offset at an instant, as wall clock minus UTC.
-  const offsetAt = (ms: number) => {
-    const wall = nyWallClock(new Date(ms).toISOString());
-    return Date.parse(`${wall.date}T${formatMinutes(wall.minutes)}:00Z`) - ms;
-  };
-  let ms = asUtc - offsetAt(asUtc);
-  ms = asUtc - offsetAt(ms); // once more, for a value near a DST change
-  return new Date(ms).toISOString();
-}
-
-/** An instant as a New York datetime-local value. */
-function nyInput(iso: string): string {
-  const wall = nyWallClock(iso);
-  return `${wall.date}T${formatMinutes(wall.minutes)}`;
 }
 
 /**

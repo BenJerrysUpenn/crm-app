@@ -11,6 +11,7 @@ import {
 } from "@/lib/dateFormat";
 import { calledAtFormValue, callEditBody } from "@/lib/callLog";
 import { createClient } from "@/lib/supabase/client";
+import { lastPicklistFailure } from "@/lib/picklistJob";
 import {
   FLAVOR_NAMES,
   EXTRA_LABELS,
@@ -47,7 +48,8 @@ import {
   removeNamedDiscount,
 } from "@/lib/namedDiscounts";
 import MessageTimeline from "./MessageTimeline";
-import CoiPanel from "./CoiPanel";
+import CoiButton from "./CoiButton";
+import SnoozeControl from "./SnoozeControl";
 import ReferralPanel from "./ReferralPanel";
 import EventChangeDialog, { type EventChangeMode } from "./EventChangeDialog";
 import { canChangeEvent, eventChangedMessage, type EventChangeOutcome } from "@/lib/eventChange";
@@ -122,6 +124,10 @@ export default function DealDetailDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quoteJob, setQuoteJob] = useState<QuoteJob | null>(null);
+  // The deal's latest picklist job, loaded on open and kept current while a
+  // new one runs, so a failed picklist's reason and time survive closing the
+  // drawer.
+  const [lastPicklist, setLastPicklist] = useState<QuoteJob | null>(null);
   const [quoteRequesting, setQuoteRequesting] = useState(false);
   // Log-a-call state. callAt is an HTML datetime-local string
   // ("YYYY-MM-DDTHH:MM") in Eastern time; the server stores it as naive UTC.
@@ -149,24 +155,53 @@ export default function DealDetailDrawer({
   // and the note line the last change appended.
   const [eventDialog, setEventDialog] = useState<EventChangeMode | null>(null);
   const [eventMessage, setEventMessage] = useState<string | null>(null);
+  // The Certificate of Insurance popup (components/CoiButton.tsx).
+  const [coiOpen, setCoiOpen] = useState(false);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      // Escape closes the reschedule / cancel dialog first, not the drawer.
+      // Escape closes an open dialog first, not the drawer.
       if (eventDialog) setEventDialog(null);
+      else if (coiOpen) setCoiOpen(false);
       else onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, eventDialog]);
+  }, [onClose, eventDialog, coiOpen]);
 
   // Reset local edits when the deal switches.
   useEffect(() => {
     setEdits({});
     setError(null);
     setQuoteJob(null);
+    setCoiOpen(false);
   }, [deal.id]);
+
+  // Load the deal's latest picklist job.
+  useEffect(() => {
+    let cancelled = false;
+    setLastPicklist(null);
+    (async () => {
+      const { data } = await supabase
+        .from("quote_jobs")
+        .select("*")
+        .eq("deal_id", deal.id)
+        .eq("kind", "picklist")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!cancelled && data) setLastPicklist(data as QuoteJob);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase, deal.id]);
+
+  // A picklist job asked for here becomes the latest one.
+  useEffect(() => {
+    if (quoteJob?.kind === "picklist") setLastPicklist(quoteJob);
+  }, [quoteJob]);
 
   // Poll the quote job while it's in flight.
   useEffect(() => {
@@ -618,6 +653,8 @@ export default function DealDetailDrawer({
                 </button>
               </>
             )}
+            {/* Open and Sent Quote deals (lib/snooze.ts); null in any other stage. */}
+            <SnoozeControl deal={deal} onDealUpdate={onDealUpdate} />
             {current.stage === "Open" && (
               <>
                 <button
@@ -692,11 +729,24 @@ export default function DealDetailDrawer({
             </div>
           );
         })()}
-        {(error || quoteJob?.error_message) && (
-          <div className="px-5 py-2 bg-rose-950 border-b border-rose-900 text-sm text-rose-200">
-            {error || quoteJob?.error_message}
-          </div>
-        )}
+        {(() => {
+          // A picklist failure shows below with its time, not here.
+          const jobError =
+            quoteJob?.kind === "picklist" ? null : quoteJob?.error_message;
+          return (error || jobError) ? (
+            <div className="px-5 py-2 bg-rose-950 border-b border-rose-900 text-sm text-rose-200">
+              {error || jobError}
+            </div>
+          ) : null;
+        })()}
+        {(() => {
+          const failure = lastPicklistFailure(lastPicklist);
+          return failure ? (
+            <div className="px-5 py-2 bg-rose-950 border-b border-rose-900 text-sm text-rose-200">
+              Last picklist failed {failure.at}: {failure.reason}
+            </div>
+          ) : null;
+        })()}
         {eventMessage && (
           <div className="px-5 py-2 bg-emerald-950 border-b border-emerald-900 text-sm text-emerald-200">
             {eventMessage}
@@ -793,10 +843,10 @@ export default function DealDetailDrawer({
             }`}
           >
             <div className="px-5 py-4 space-y-5">
-              {/* COI panel (bj-finance #343). Renders only on deals whose
-                  coi_required is set; assembles the Hartford certificate
-                  request from the persisted deal and stamps coi_sent_at. */}
-              <CoiPanel deal={deal} onDealUpdate={onDealUpdate} />
+              {/* Certificate of Insurance (withers-ventures-home #795): one
+                  button on deals with coi_required = 1, red while needed,
+                  green once sent; it opens the request popup. */}
+              <CoiButton deal={deal} onDealUpdate={onDealUpdate} open={coiOpen} onOpenChange={setCoiOpen} />
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">

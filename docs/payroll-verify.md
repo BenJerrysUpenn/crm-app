@@ -254,7 +254,7 @@ does migration 36's submittal guard.
 | 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't punch"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
 | 3.5 | Periods before 2026-10-05: booked event in the window that nobody punched for | **choice**: who is paid its tip (**default: the designated tip payee, `DEFAULT_TIP_PAYEE_NAME`**) |
 | 3.7 | Periods before 2026-10-05: no Pastry Opener shift worked in an open period | **choice**: who is paid stranded Olo tips (**default: the designated tip payee**); a schedule anomaly (norm ≥ 4 a period) |
-| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff member who does the cakes either way (ruled 2026-11-02) |
+| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way (ruled 2026-11-02) |
 | 3.7 | The period starting **2026-10-05** only, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
 
 **Not reported** (Alina, 2026-10-05: "useless, kill these"): 0.1 pay window,
@@ -310,17 +310,20 @@ that **starts on or after `OLO_AND_MARKETING_RULES_FROM`**
 the same date). Periods before it keep their rules and their words exactly
 (pinned by tests).
 
-- **Olo tips have one payee, and 3.7 stays.** They go to the staff member who
-  now does the cakes, whether or not a Pastry Opener shift was worked. bj-finance
-  decides who and pays it on the sheet (rule recorded in its
+- **Olo tips go to the cake makers, and 3.7 stays.** They go to the staff who
+  make the cakes, whether or not a Pastry Opener shift was worked: one payee
+  for periods starting 2026-10-19 through 2026-11-16, and from the period
+  starting 2026-11-30 a pool split between the two cake makers by hours worked
+  (the owner, 2026-12-02: there are no cake opener shifts until summer). The
+  card's words cover both, so the 2026-11-30 date lives only in bj-finance,
+  which decides who and pays it on the sheet (rule recorded in its
   `docs/specs/payroll-pipeline.md`). The pay table's Olo line shows the sheet's
-  own reason (`evidence.olo_evidence`) in place of a bake-shift count. The owner
-  kept the check: a period with no bake shift worked is still a **fix with no
-  default and no picker, holding Submit** (`bakeShiftFix`), and now it is about
+  own reason (`evidence.olo_evidence`). A period with no bake shift worked is a
+  **fix with no default and no picker, holding Submit** (`bakeShiftFix`), about
   whether baking happened. The card tells the reader to put the bake shift that
-  was worked on the schedule. What counts as worked has not changed: a Pastry
-  Opener shift with the person's punch. Counting a punch with no such shift has
-  not been ruled on. `POST /api/payroll/rulings` still refuses a 3.7 choice.
+  was worked on the schedule. What counts as worked is a Pastry Opener shift
+  with the person's punch. Counting a punch with no such shift has not been
+  ruled on. `POST /api/payroll/rulings` refuses a 3.7 choice.
 - **Marketing events are exempt from the crew card.** Marketing events have
   marketing hours and no tips. `isMarketingEvent` reads the shift link, not
   `event_type` alone, because a marketing deal can be typed as anything: a deal
@@ -334,7 +337,7 @@ the same date). Periods before it keep their rules and their words exactly
   sheet, which holds a tip with no crew as an open item.
 
 **The two sides move together.** The 3.7 card says the Olo tips go to the staff
-member who does the cakes on the assumption that the sheet pays them by the same
+who make the cakes on the assumption that the sheet pays them by the same
 rule. Merge and deploy this with bj-finance's change, and move the two dates
 together: with only this side live, the sheet still names the old payee for a
 period with no bake shift; with only the bj-finance side live, the card still
@@ -403,6 +406,7 @@ Notes on the ones that surprise people:
 | `time-app/supabase/migration_49.sql` | redefines `travel_reimbursements_payable`, the view payroll pays travel reimbursements from: a Catering Event trip is paid at the lower of the IRS rate and `deal_mileage_cap()`, what its deal's quote charged a mile; every other trip at the IRS rate. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_50.sql` | redefines `deal_mileage_cap()`, which the payable view reads: a quote that charged no mileage, or charged it on a deal with no round-trip miles, caps a Catering Event trip at 0c; the May 2026 quote keys for the Uber flat fee and a stored rate are read. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_52.sql` | redefines `deal_mileage_cap()` again: a quote whose transportation subtotal is $0 caps at 0c before any stored per-mile rate is read, since every quote now stores one. Nothing in the verify reads it; see README, "Travel Reimbursements" |
+| `time-app/supabase/migration_58.sql` | a Catering Event trip in the staff member's own car is paid on the deal's stored round-trip miles (`mileage_mode` `'deal'`): a trigger writes `deals.round_trip_miles` to the row on every write before it is Approved and at the Approve, so `travel_reimbursements_payable` (not redefined) pays the deal's miles as approved, at the same cap. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_53.sql` | `payroll_run_submittals`: the bj-finance submit chain's statuses (`qbo_previewed`, `qbo_submitted`, `qbo_outcome_unknown`, `qbo_stopped`, `qbo_paystubs_sent`), `qbo_outcome` and `qbo_outcome_at`, and a trigger that keeps a submitted run from moving back. See "The seam to §6" |
 
 All of these are applied by hand in the Supabase SQL editor, in order, and all are

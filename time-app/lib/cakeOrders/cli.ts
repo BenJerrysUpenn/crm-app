@@ -1,5 +1,5 @@
 // The cake order packing reminders as a command (crm-app #142), for the
-// 5-minute bj-cake-order-reminders.timer on bj-box (Software-Factory
+// 5-minute bj-cake-order-reminders.timer on bj-box (withers-ventures-home
 // droplet/). It follows the cash count reminders (lib/cashCount/cli.ts):
 // scripts/cake-order-reminders.ts wires it to Postgres (lib/cakeOrdersPg.ts),
 // the mailbox (mail.ts), Slack (slack.ts) and Claude Code
@@ -13,6 +13,9 @@
 //                              set in the unit, not in this public repo)
 //   CAKE_ORDERS_CLAUDE_BIN     the claude executable (default: claude on PATH)
 //   CAKE_ORDERS_SLACK_CHANNEL  move the channel
+//   CAKE_ORDERS_IMAP_SSH       an ssh Host to reach Gmail's IMAP through
+//                              (`ssh -W`; mail.ts throughSsh). bj-box sets
+//                              dell-imap: Gmail refuses its datacenter address
 //
 // The tokens come from Supabase Vault at run time, over the same connection:
 //   slack_cake_orders_bot_token  the "Cake Orders" Slack app's bot token (required)
@@ -23,6 +26,10 @@
 //                                Claude Code; missing means plain messages
 // None is ever printed, logged or put on a command line.
 //
+// Every run prints one line per Olo order it read and skipped because there is
+// no custom cake on it (a named cake, refilled from stock, or no cake at all),
+// with the items and how it was paid (oloEmail.ts).
+//
 // --dry-run reads everything and has Claude write every message that is due,
 // plus a preview of a post and a follow-up, and prints them with the emails
 // it could not read as orders. It posts nothing and writes nothing to the
@@ -32,13 +39,12 @@
 //   0  ran; what was due was posted, or nothing was due
 //   1  a failure: the database, Vault, the mailbox or Slack could not be used,
 //      migration 54 is not applied, or a step of the run failed (each printed)
-//   2  bad usage: unknown argument, or DATABASE_URL or
-//      CAKE_ORDERS_ORDER_ADDRESS missing
+//   2  bad usage: CAKE_ORDERS_IMAP_SSH not an ssh host name, an unknown
+//      argument, or DATABASE_URL or CAKE_ORDERS_ORDER_ADDRESS missing
 
 import type { AskClaude } from "../cashCount/claudeCli";
 import type { VaultReader } from "../cashCount/cli";
-import type { MailReader } from "./mail";
-import { PARSER_READY, WAITING_NOTE } from "./oloEmail";
+import { mailRoute, type ImapOptions, type MailReader } from "./mail";
 import { runCakeOrderReminders, type CakeOrderResult } from "./run";
 import type { SlackClient } from "./slack";
 import type { CakeOrderStore } from "./store";
@@ -58,7 +64,7 @@ export type CakeOrderCliDeps = {
   now: () => Date;
   openStore: OpenCakeOrderStore;
   slackFor: (token: string) => SlackClient;
-  mailFor: (login: { user: string; password: string }) => MailReader;
+  mailFor: (opts: ImapOptions) => MailReader;
   claudeFor: (token: string) => AskClaude;
   out: (line: string) => void;
   err: (line: string) => void;
@@ -69,6 +75,15 @@ const USAGE = "usage: cake-order-reminders [--dry-run]  (DATABASE_URL and CAKE_O
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): Promise<number> {
+  // How the mailbox connection leaves (mail.ts mailRoute), read before
+  // anything else, so a bad CAKE_ORDERS_IMAP_SSH is a usage error naming it.
+  let connect: ImapOptions["connect"];
+  try {
+    connect = mailRoute(deps.env);
+  } catch (e) {
+    deps.err(`${TAG} ERROR: ${errText(e)}`);
+    return 2;
+  }
   let dryRun = false;
   for (const arg of argv) {
     if (arg === "--dry-run") dryRun = true;
@@ -112,7 +127,7 @@ export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): P
         now: deps.now().getTime(),
         store,
         slack: deps.slackFor(slackToken),
-        mail: deps.mailFor({ user: mailUser, password: mailPassword }),
+        mail: deps.mailFor({ user: mailUser, password: mailPassword, connect }),
         orderAddress,
         ask: claudeToken ? deps.claudeFor(claudeToken) : null,
         channel: deps.env.CAKE_ORDERS_SLACK_CHANNEL?.trim() || undefined,
@@ -143,7 +158,8 @@ export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): P
   if (claudeNote) deps.err(`${TAG} ${claudeNote}`);
 
   const mail = result.mail
-    ? `mail ${result.mail.read} read, ${result.mail.orders} cake order${result.mail.orders === 1 ? "" : "s"}` +
+    ? `mail ${result.mail.read} read, ${result.mail.orders} custom cake order${result.mail.orders === 1 ? "" : "s"}` +
+      (result.mail.notCustomCake ? `, ${result.mail.notCustomCake} not custom cake` : "") +
       (result.mail.unrecognised ? `, ${result.mail.unrecognised} not readable` : "")
     : "mail unreadable";
   const clocked = result.onClock === null ? "" : `, ${result.onClock} on the clock`;
@@ -156,7 +172,7 @@ export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): P
     ),
   ];
   deps.out(`${head}: ${done.length ? done.join("; ") : dryRun ? "planned" : "nothing due"}`);
-  if (!PARSER_READY) deps.out(`${TAG} no order can be posted yet: ${WAITING_NOTE}`);
+  for (const s of result.skipped) deps.out(`${TAG} skipped Olo order ${s.order}: ${s.why}`);
   for (const u of result.unread ?? []) deps.out(`${TAG} not read as an order: ${u.from || "(no sender)"} | ${u.subject || "(no subject)"}`);
   for (const m of result.messages ?? []) {
     const what = m.when === "due" ? "would post" : "preview of";

@@ -1,6 +1,6 @@
 // A small in-memory stand-in for the supabase-js query builder: enough of
-// select / insert / update / delete with eq, is, not-is-null, in, like, an or of
-// likes, lt and gt filters, order, and maybeSingle for the event-change store to
+// select / insert / update / delete with eq, is, not-is-null, not-in, in, like,
+// an or of likes or ilikes, lt and gt filters, order, and maybeSingle for the event-change store to
 // run against real rows. A filter that is not implemented throws, so a store that
 // starts using one fails loudly instead of matching everything.
 
@@ -21,6 +21,10 @@ export type FakeDb = {
    */
   missingColumns: Record<string, string[]>;
   nextId: Record<string, number>;
+  /** Tables the database does not have yet: every call answers PostgREST's PGRST205. */
+  missingTables?: string[];
+  /** table -> Postgres error code: the next insert into it fails with that code. */
+  failInsertCodes?: Record<string, string>;
 };
 
 type FakeError = { message: string; code?: string };
@@ -35,6 +39,26 @@ function likeFilter(col: string, pattern: string): Filter {
   return (r) => typeof r[col] === "string" && re.test(r[col] as string);
 }
 
+// ILIKE: % and _ are wildcards, case is ignored, and nothing is trimmed.
+function ilikeFilter(col: string, pattern: string): Filter {
+  const escaped = pattern
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/%/g, ".*")
+    .replace(/_/g, ".");
+  const re = new RegExp(`^${escaped}$`, "i");
+  return (r) => typeof r[col] === "string" && re.test(r[col] as string);
+}
+
+// A PostgREST list or or= operand: a bare value, or one in double quotes with
+// no double quote inside it. Anything else is a request PostgREST would refuse,
+// so it throws.
+function unquote(value: string): string {
+  const quoted = /^"([^"]*)"$/.exec(value);
+  if (quoted) return quoted[1];
+  if (value.includes('"')) throw new Error(`fake supabase: malformed value ${value}`);
+  return value;
+}
+
 function builder(db: FakeDb, table: string) {
   const filters: Filter[] = [];
   let op: "select" | "update" | "delete" | "insert" = "select";
@@ -42,10 +66,23 @@ function builder(db: FakeDb, table: string) {
   let inserted: Row[] = [];
   let returning = false;
   let orderBy: { col: string; asc: boolean } | null = null;
+  let countOnly = false;
+  let limitTo: number | null = null;
 
   const rows = () => (db.tables[table] ??= []);
 
   function run(): { data: unknown; error: FakeError | null } {
+    if (db.missingTables?.includes(table)) {
+      return {
+        data: null,
+        error: { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` },
+      };
+    }
+    if (op === "insert" && db.failInsertCodes?.[table]) {
+      const code = db.failInsertCodes[table];
+      delete db.failInsertCodes[table];
+      return { data: null, error: { code, message: `insert failed with ${code}` } };
+    }
     if (op === "update") {
       const missing = (db.missingColumns[table] ?? []).find((c) => c in patch);
       if (missing) {
@@ -83,17 +120,20 @@ function builder(db: FakeDb, table: string) {
       db.tables[table] = rows().filter((r) => !matched.includes(r));
       return { data: null, error: null };
     }
+    // select(cols, { count: "exact", head: true }): the count and no rows.
+    if (countOnly) return { data: null, error: null, count: matched.length } as never;
     const out = matched.map((r) => ({ ...r }));
     if (orderBy) {
       const { col, asc } = orderBy;
       out.sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
     }
-    return { data: out, error: null };
+    return { data: limitTo === null ? out : out.slice(0, limitTo), error: null };
   }
 
   const b = {
-    select(_cols?: string) {
+    select(_cols?: string, opts?: { count?: "exact"; head?: boolean }) {
       if (op !== "select") returning = true;
+      if (opts?.head) countOnly = true;
       return b;
     },
     insert(r: Row | Row[]) {
@@ -126,7 +166,12 @@ function builder(db: FakeDb, table: string) {
       return b;
     },
     not(col: string, operator: string, v: unknown) {
-      if (operator !== "is" || v !== null) throw new Error("fake supabase: not() only supports is null");
+      if (operator === "in" && typeof v === "string" && /^\(.*\)$/.test(v)) {
+        const excluded = v.slice(1, -1).split(",").map(unquote);
+        filters.push((r) => r[col] != null && !excluded.includes(String(r[col])));
+        return b;
+      }
+      if (operator !== "is" || v !== null) throw new Error("fake supabase: not() only supports is null and in");
       filters.push((r) => r[col] != null);
       return b;
     },
@@ -136,9 +181,10 @@ function builder(db: FakeDb, table: string) {
     },
     or(expression: string) {
       const alternatives = expression.split(",").map((part) => {
-        const like = /^(\w+)\.like\.(.+)$/.exec(part);
-        if (!like) throw new Error(`fake supabase: or() only supports like, got ${part}`);
-        return likeFilter(like[1], like[2]);
+        const like = /^(\w+)\.(i?like)\.(.+)$/.exec(part);
+        if (!like) throw new Error(`fake supabase: or() only supports like and ilike, got ${part}`);
+        const value = unquote(like[3]);
+        return like[2] === "ilike" ? ilikeFilter(like[1], value) : likeFilter(like[1], value);
       });
       filters.push((r) => alternatives.some((matches) => matches(r)));
       return b;
@@ -150,6 +196,10 @@ function builder(db: FakeDb, table: string) {
     },
     gt(col: string, v: string) {
       filters.push((r) => Date.parse(String(r[col])) > Date.parse(v));
+      return b;
+    },
+    limit(n: number) {
+      limitTo = n;
       return b;
     },
     order(col: string, opts?: { ascending?: boolean }) {
