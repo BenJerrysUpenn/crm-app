@@ -1,6 +1,5 @@
 // What the deal page shows for a COI (withers-ventures-home #795): one
-// Certificate of Insurance button in place of the old panel, and the popup it
-// opens. Rendered to static markup (no DOM in this test environment), so
+// Certificate of Insurance button, and the popup it opens. Rendered to static markup (no DOM in this test environment), so
 // effects and handlers do not run; the Supabase browser client is stubbed and
 // nothing in a first render calls it. The rules behind every line are unit
 // tested in tests/coi.test.ts and tests/coiRequests.test.ts.
@@ -67,7 +66,7 @@ function row(overrides: Partial<CoiRequestRow> = {}): CoiRequestRow {
 }
 
 describe("the deal drawer's COI button", () => {
-  it("replaces the old panel with one button on a deal that needs a certificate", () => {
+  it("shows one button, and no request panel, on a deal that needs a certificate", () => {
     const html = renderToStaticMarkup(
       createElement(DealDetailDrawer, { deal: mkDeal(), onClose: () => {} }),
     );

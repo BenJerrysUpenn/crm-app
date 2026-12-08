@@ -1,7 +1,7 @@
 // Certificate of Insurance (COI) — the pure half.
 //
-// bj-finance #343 (CH-10) built the first COI widget; withers-ventures-home
-// #795 turns it into a request button: the CRM writes a `coi_requests` row
+// The deal page's COI is a request button (withers-ventures-home #795): the CRM
+// writes a `coi_requests` row
 // (supabase/crm/015_coi_requests.sql), a worker on the Dell fills The
 // Hartford's certificate form, waits for the certificate at admin@ and drafts
 // the reply on the deal's thread. Nothing is sent to the customer by anyone
@@ -47,7 +47,7 @@ export type CoiStatus =
  *
  *  Deliberately separate from lib/dateFormat.ts `daysUntilEvent`: that one reads
  *  the clock itself (takes a `Date now`), while this takes `today` as a required
- *  argument so the COI decision has no clock dependency of its own — the panel
+ *  argument so the COI decision has no clock dependency of its own — the button
  *  reads Eastern-today once and hands the same value to both this and the status.
  *  Keeping that contract is why the two are not merged. */
 export function daysUntil(
@@ -91,7 +91,7 @@ export function coiStatus(deal: Deal, today: string): CoiStatus {
 /** The exact patch written to `deals` when a COI is marked sent, and when that
  *  mark is cleared (Undo). `value` is the ISO timestamp to stamp into
  *  coi_sent_at, or null to clear it; `now` is the write time for updated_at.
- *  Extracted from the panel so the write contract is unit-testable and the DB
+ *  Kept out of the component so the write contract is unit-testable and the DB
  *  update and the optimistic local echo cannot drift — one source for both
  *  (the same shape as buildStagePatch in lib/dealUpdate.ts). Stamping a value
  *  clears the prod conformance red `revive.coi_required_unsent`; clearing it
@@ -449,7 +449,7 @@ export type CoiButton = {
 };
 
 /** The deal page's one COI button; null when the deal needs no certificate
- *  (the rule the old panel used: coi_required = 1). */
+ *  (coi_required = 1). */
 export function coiButton(
   status: CoiStatus,
   latest: CoiRequestRow | null,

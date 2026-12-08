@@ -1,4 +1,4 @@
-// COI logic — the pure half (bj-finance #343, withers-ventures-home #795).
+// COI logic — the pure half (withers-ventures-home #795).
 //
 // These are the rules a reviewer has to trust without running the app: what
 // state a deal's COI is in, what Hartford's form is pre-filled with, what
@@ -155,7 +155,7 @@ describe("coiStatus window edges", () => {
   });
 });
 
-describe("buildCoiSentPatch — the write contract the panel applies", () => {
+describe("buildCoiSentPatch — the write contract the button applies", () => {
   it("stamps coi_sent_at with the sent time and updated_at with the write time", () => {
     // Distinct instants, so a patch that swapped the two arguments fails.
     expect(
