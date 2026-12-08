@@ -25,6 +25,7 @@ import {
   withHolderLine,
   withWording,
   type CoiAnswers,
+  type CoiButton as CoiButtonFace,
   type CoiHolderType,
   type CoiWording,
 } from "@/lib/coi";
@@ -48,7 +49,7 @@ import {
 /** How often the open popup re-reads the request while the Dell works it. */
 const POLL_MS = 4000;
 
-const TONE: Record<"red" | "green", string> = {
+const TONE: Record<CoiButtonFace["tone"], string> = {
   red: "bg-rose-500/20 text-rose-100 border-rose-500/50 hover:bg-rose-500/30",
   green: "bg-emerald-500/20 text-emerald-100 border-emerald-500/50 hover:bg-emerald-500/30",
 };
