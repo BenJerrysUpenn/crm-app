@@ -1156,7 +1156,7 @@ export function HistoryBody(p: PanelBits) {
 }
 
 /** Who unsubscribed after a loop email in the last 7 days. Information only: an
- *  unsubscribe never stops the loop (removed 2026-12-08). */
+ *  unsubscribe never stops the loop. */
 function UnsubList({ L }: { L: LoopFacts }) {
   const { sends, who } = L.unsub;
   const n = who.length;

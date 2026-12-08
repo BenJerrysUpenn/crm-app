@@ -426,8 +426,8 @@ const OFFER_ARM = { customer_type: "offer:corporate", approach_id: "holiday_lett
 
 describe("unsubscribes after loop sends", () => {
   // A loop send in the last 7 days whose person unsubscribed after it. An Apollo
-  // unsubscribe with no loop send is not counted. Information only since 2026-12-08:
-  // an unsubscribe never stops the loop.
+  // unsubscribe with no loop send is not counted. Information only: an unsubscribe
+  // never stops the loop.
   const unsubs: OutcomeEvent[] = [
     ...outcomes,
     { id: 10, prospect_id: 1, event: "unsubscribed", at: "2026-11-16T15:32:00Z", mailbox: null },

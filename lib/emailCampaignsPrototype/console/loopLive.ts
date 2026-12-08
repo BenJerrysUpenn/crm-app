@@ -283,9 +283,8 @@ const QUESTION_WHY: Record<Tier, string> = {
 const SLOT_TIME: Record<string, string> = Object.fromEntries(SLOTS.map((s) => [s.id, s.at]));
 
 // ---------------------------------------------------------------------------
-/** The loop sends whose person unsubscribed after them, as the sender counts its
- *  unsubscribe stop (removed 2026-12-08; information only now): one per send, and an
- *  unsubscribe with no loop send before it is not the loop's. */
+/** The loop sends whose person unsubscribed after them, shown as information only:
+ *  one per send, and an unsubscribe with no loop send before it is not the loop's. */
 export function unsubscribedAfter(
   sent: SentRow[],
   outcomes: OutcomeEvent[],

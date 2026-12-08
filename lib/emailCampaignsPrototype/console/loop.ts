@@ -240,8 +240,8 @@ export type LoopFacts = {
   volume: { ready: number; roomPerWeek: number; warm: { ready: number; room: number }; cold: { ready: number; room: number } };
   /** Of the loop's sends in the last 7 days, the ones that went to someone who
    *  unsubscribed after it (`who`; its length is the count). Information only: an
-   *  unsubscribe never stops the loop (removed 2026-12-08; mailbox health depends on
-   *  complaints and bounces, which the mailbox health governor watches). An unsubscribe
+   *  unsubscribe never stops the loop (mailbox health depends on complaints and
+   *  bounces, which the mailbox health governor watches). An unsubscribe
    *  with no loop email before it (an Apollo sequence, a hand-run lane) is not counted. */
   unsub: { sends: number; who: UnsubFact[] };
   week: { replies: number; leads: number; bookings: number; avg4: { replies: number; leads: number; bookings: number } };
