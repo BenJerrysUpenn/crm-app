@@ -26,9 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * must run the same intake the CH-21 chat op runs, which is not yet built). The
  * CRM queue in this slice writes only 'dismissed'.
  */
-export const CANDIDATE_STATUSES = ["new", "blessed", "dismissed"] as const;
-
-export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
+export type CandidateStatus = "new" | "blessed" | "dismissed";
 
 /** One row of `non_form_candidates`. Mirrors the columns migration 031 defines;
  *  `classifier_verdict` is filled by a later CH-21 slice and is NULL until then. */
