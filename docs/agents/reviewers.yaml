@@ -142,6 +142,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["lib/eventChange.ts", "app/api/deals/*/event-change/**", "components/EventChangeDialog.tsx"]
     docs: [README.md]
+  - paths: ["lib/coi.ts", "lib/coiRequests.ts", "components/CoiButton.tsx", "supabase/crm/015_coi_requests*.sql"]
+    docs: [README.md]
   - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx"]
     docs: [README.md, docs/call-desk.md]
   - paths: ["lib/boardDeals.ts", "app/page.tsx"]

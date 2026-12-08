@@ -315,7 +315,7 @@ describe("every stage move goes through the seam", () => {
     );
     expect(writers.map((w) => w.path).sort()).toEqual([
       "app/api/deals/[id]/calls/route.ts", // { notes }
-      "components/CoiPanel.tsx", // buildCoiSentPatch
+      "components/CoiButton.tsx", // buildCoiSentPatch
       "components/DealDetailDrawer.tsx", // the field editor's edits, below
       "components/KanbanBoard.tsx", // the payment pill
       "lib/dealUpdate.ts",
