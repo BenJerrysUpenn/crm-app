@@ -279,14 +279,14 @@ describe("wrapHolderName — Hartford's three lines of 39", () => {
     expect(wrapHolderName("")).toEqual([""]);
   });
 
-  it("breaks at word boundaries", () => {
-    const name = "The Trustees of the University of Pennsylvania Office of Student Affairs";
-    const lines = wrapHolderName(name);
-    expect(lines).toEqual([
-      "The Trustees of the University of",
-      "Pennsylvania Office of Student Affairs",
+  it("breaks at word boundaries, filling a line to exactly 39 and no further", () => {
+    // Line 1 is exactly 39 characters; line 2 with " Vale" would be 40.
+    const name = "Board of Trustees of the Example Guilds of Gardening and Allied Arts, Maple Vale";
+    expect(wrapHolderName(name)).toEqual([
+      "Board of Trustees of the Example Guilds",
+      "of Gardening and Allied Arts, Maple",
+      "Vale",
     ]);
-    expect(lines.every((l) => l.length <= 39)).toBe(true);
   });
 
   it("cuts a single word longer than a line", () => {
