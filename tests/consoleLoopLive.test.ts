@@ -426,9 +426,8 @@ const OFFER_ARM = { customer_type: "offer:corporate", approach_id: "holiday_lett
 
 describe("the unsubscribe stop", () => {
   // Counted as the sender counts it (Catering-Manager sender.unsubscribe_pause): a loop
-  // send in the last 7 days whose person unsubscribed after it. 2026-12-08 the console
-  // also counted an Apollo unsubscribe with no loop send and showed a stop the sender
-  // never made.
+  // send in the last 7 days whose person unsubscribed after it. An Apollo unsubscribe
+  // with no loop send is not counted.
   const unsubs: OutcomeEvent[] = [
     ...outcomes,
     { id: 10, prospect_id: 1, event: "unsubscribed", at: "2026-11-16T15:32:00Z", mailbox: null },
