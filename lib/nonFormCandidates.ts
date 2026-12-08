@@ -12,8 +12,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // belongs to the Python catering system and carries no RLS policy of its own,
 // so the CRM reaches it server-side through the service-role admin client
 // (lib/supabase/admin.ts), the same way `POST /api/deals/:id/booked-shifts`
-// reads `deals` — never from a browser session. Keep every call to this module
-// on the server.
+// reads `deals` — never from a browser session. Keep every database call in this
+// module on the server; only the pure list helpers at the bottom run in the
+// browser.
 
 /** The lifecycle of a candidate row (the CHECK on `status` in migration 031).
  *
@@ -103,4 +104,17 @@ export function removeCandidate(
   id: number,
 ): NonFormCandidate[] {
   return candidates.filter((c) => c.id !== id);
+}
+
+/** The queue list with a candidate put back after a failed Dismiss, in queue
+ *  order (oldest `first_seen_at` first, as `loadNewCandidates` reads it). Pure,
+ *  like `removeCandidate`, so the rollback is decided here and the client
+ *  component only applies it. */
+export function restoreCandidate(
+  candidates: NonFormCandidate[],
+  candidate: NonFormCandidate,
+): NonFormCandidate[] {
+  return [...candidates, candidate].sort((a, b) =>
+    a.first_seen_at < b.first_seen_at ? -1 : 1,
+  );
 }

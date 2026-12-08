@@ -5,6 +5,7 @@ import Toast from "@/components/Toast";
 import { fmtNaiveUtcDateTime } from "@/lib/dateFormat";
 import {
   removeCandidate,
+  restoreCandidate,
   type NonFormCandidate,
 } from "@/lib/nonFormCandidates";
 
@@ -46,11 +47,7 @@ export default function EnquiryQueue({
         throw new Error(body.error ?? `Dismiss failed (${res.status})`);
       }
     } catch (e) {
-      setCandidates((list) =>
-        [...list, candidate].sort((a, b) =>
-          a.first_seen_at < b.first_seen_at ? -1 : 1,
-        ),
-      );
+      setCandidates((list) => restoreCandidate(list, candidate));
       setToast(
         e instanceof Error
           ? `Could not dismiss: ${e.message}`

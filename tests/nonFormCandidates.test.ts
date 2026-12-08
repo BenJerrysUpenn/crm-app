@@ -5,7 +5,8 @@
 //     surfaces a read error instead of a half-list.
 //   * dismissCandidate marks a 'new' row 'dismissed', is a guarded no-op on a
 //     blessed/dismissed/absent row, and surfaces a write error.
-//   * removeCandidate drops one row from the optimistic list.
+//   * removeCandidate drops one row from the optimistic list, and
+//     restoreCandidate puts it back in queue order after a failed Dismiss.
 
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -14,6 +15,7 @@ import {
   dismissCandidate,
   loadNewCandidates,
   removeCandidate,
+  restoreCandidate,
   type NonFormCandidate,
 } from "@/lib/nonFormCandidates";
 
@@ -144,5 +146,33 @@ describe("removeCandidate", () => {
 
   it("leaves the list alone when the id is not present", () => {
     expect(removeCandidate(list, 99).map((c) => c.id)).toEqual([1, 2]);
+  });
+});
+
+describe("restoreCandidate", () => {
+  const at = (id: number, first_seen_at: string) =>
+    ({ id, first_seen_at }) as NonFormCandidate;
+
+  it("puts a rolled-back row back in its oldest-first place", () => {
+    const list = [at(1, "2026-12-01T09:00:00"), at(3, "2026-12-03T09:00:00")];
+    expect(
+      restoreCandidate(list, at(2, "2026-12-02T09:00:00")).map((c) => c.id),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("puts back the oldest row at the top and the newest at the bottom", () => {
+    const list = [at(2, "2026-12-02T09:00:00")];
+    expect(
+      restoreCandidate(list, at(1, "2026-12-01T09:00:00")).map((c) => c.id),
+    ).toEqual([1, 2]);
+    expect(
+      restoreCandidate(list, at(3, "2026-12-03T09:00:00")).map((c) => c.id),
+    ).toEqual([2, 3]);
+  });
+
+  it("restores into an emptied queue", () => {
+    expect(
+      restoreCandidate([], at(5, "2026-12-05T09:00:00")).map((c) => c.id),
+    ).toEqual([5]);
   });
 });
