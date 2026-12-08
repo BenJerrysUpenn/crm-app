@@ -378,6 +378,13 @@ sequences (crm/013) or of the loop's tables is said in a notice at the top, neve
 Which lane a mailbox belongs to is decided only in `console/mailboxLanes.ts`: `handLane` for the
 mailbox panels, `loopLane` for the loop sender's own mailboxes.
 
+The unsubscribe stop (`loop_unsub_pause`) is counted as the Catering-Manager sender counts it
+(`sender.unsubscribe_pause`): of the loop's sends in the last 7 days, those whose person unsubscribed after the
+send (`unsubscribedAfter` in `console/loopLive.ts`). An unsubscribe with no loop send before it (an Apollo
+sequence, a hand-run lane) is not counted. The stop is not a stored pause: the sender lifts it by itself once
+the 7-day share is back under the limit, so the item offers the list of who unsubscribed (Limits panel,
+`sel=unsub`), not a resume.
+
 A draft's `assigned_by` is `baseline_quota`, `thompson` or `human` (a human try: a person scheduled it by hand on a
 date she chose, in her approved words); `buildLoopLive` words the "why this email" pick from it, and any other value reads as
 drawn. `EmailBody` shows the draft body with the sender-time token `{sender_first}` replaced by "(the coordinator who

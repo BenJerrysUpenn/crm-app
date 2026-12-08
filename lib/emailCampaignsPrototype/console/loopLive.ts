@@ -25,6 +25,7 @@ import {
   type ArmFact,
   type DecisionFact,
   type DraftFact,
+  type UnsubFact,
   type EstimateFact,
   type EvidenceFact,
   type LimitsFact,
@@ -284,6 +285,24 @@ const QUESTION_WHY: Record<Tier, string> = {
 const SLOT_TIME: Record<string, string> = Object.fromEntries(SLOTS.map((s) => [s.id, s.at]));
 
 // ---------------------------------------------------------------------------
+/** The loop sends whose person unsubscribed after them, as the sender counts its
+ *  unsubscribe stop (Catering-Manager sender.unsubscribe_pause): one per send, and an
+ *  unsubscribe with no loop send before it is not the loop's. */
+export function unsubscribedAfter(
+  sent: SentRow[],
+  outcomes: OutcomeEvent[],
+  people: Map<number, { name?: string | null; email?: string | null }>,
+): UnsubFact[] {
+  const out: UnsubFact[] = [];
+  for (const s of sent) {
+    const u = outcomes.find((o) => o.event === "unsubscribed" && o.prospect_id === s.prospect_id && o.at > (s.done_at ?? ""));
+    if (!u) continue;
+    const p = people.get(s.prospect_id);
+    out.push({ name: p?.name || p?.email || `Prospect ${s.prospect_id}`, subject: s.subject, sentAt: s.done_at ?? "", unsubAt: u.at });
+  }
+  return out.sort((a, b) => a.unsubAt.localeCompare(b.unsubAt));
+}
+
 // What happened after each sent email
 // ---------------------------------------------------------------------------
 
@@ -598,8 +617,9 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
     n: drafts.filter((d) => d.waitingApproval && d.approachId === id).length,
   }));
   const c = rows.controls;
-  const unsubWeek = ctx.outcomes.filter((o) => o.event === "unsubscribed" && o.at >= new Date(now.getTime() - 7 * DAY_MS).toISOString()).length;
-  const sentWeek = rows.sent.filter((s) => (s.done_at ?? "") >= new Date(now.getTime() - 7 * DAY_MS).toISOString()).length;
+  const sentWeekRows = rows.sent.filter((s) => (s.done_at ?? "") >= new Date(now.getTime() - 7 * DAY_MS).toISOString());
+  const sentWeek = sentWeekRows.length;
+  const unsubWho = unsubscribedAfter(sentWeekRows, ctx.outcomes, ctx.people);
 
   return {
     now: now.toISOString(),
@@ -642,7 +662,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
       warm: { ready: waitingTier("warm"), room: warmDay * 5 },
       cold: { ready: waitingTier("cold"), room: coldDay * 5 },
     },
-    unsub: { n: unsubWeek, sends: sentWeek },
+    unsub: { sends: sentWeek, who: unsubWho },
     week: { ...wk, avg4: { replies: avg("replies"), leads: avg("leads"), bookings: avg("bookings") } },
     flagged: [],
   };
@@ -673,7 +693,7 @@ export function emptyLoop(now: Date, why: string): LoopFacts {
     research: { viewsToday: 0, halt: null, estimates: [], accuracy: [] },
     notes: [],
     volume: { ready: 0, roomPerWeek: 0, warm: { ready: 0, room: 0 }, cold: { ready: 0, room: 0 } },
-    unsub: { n: 0, sends: 0 },
+    unsub: { sends: 0, who: [] },
     week: { replies: 0, leads: 0, bookings: 0, avg4: { replies: 0, leads: 0, bookings: 0 } },
     flagged: [],
   };
