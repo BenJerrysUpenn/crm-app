@@ -439,7 +439,6 @@ describe("the unsubscribe stop", () => {
 
   it("counts only loop sends their person unsubscribed after", () => {
     expect(U.unsub).toEqual({
-      n: 1,
       sends: 2,
       who: [{ name: "Person 1", subject: "Hi", sentAt: "2026-11-16T15:30:00Z", unsubAt: "2026-11-16T15:32:00Z" }],
     });
@@ -473,7 +472,6 @@ describe("the unsubscribe stop", () => {
       { id: 40, prospect_id: 4, event: "unsubscribed", at: "2026-11-12T12:00:00Z", mailbox: null },
     ];
     expect(buildLoopLive(rows({ sent }), { ...ctx, outcomes: events }, NOW).unsub).toEqual({
-      n: 2,
       sends: 2,
       who: [
         { name: "Person 3", subject: "Three", sentAt: "2026-11-16T14:00:00Z", unsubAt: "2026-11-16T20:00:00Z" },

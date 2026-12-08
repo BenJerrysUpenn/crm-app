@@ -662,7 +662,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
       warm: { ready: waitingTier("warm"), room: warmDay * 5 },
       cold: { ready: waitingTier("cold"), room: coldDay * 5 },
     },
-    unsub: { n: unsubWho.length, sends: sentWeek, who: unsubWho },
+    unsub: { sends: sentWeek, who: unsubWho },
     week: { ...wk, avg4: { replies: avg("replies"), leads: avg("leads"), bookings: avg("bookings") } },
     flagged: [],
   };
@@ -693,7 +693,7 @@ export function emptyLoop(now: Date, why: string): LoopFacts {
     research: { viewsToday: 0, halt: null, estimates: [], accuracy: [] },
     notes: [],
     volume: { ready: 0, roomPerWeek: 0, warm: { ready: 0, room: 0 }, cold: { ready: 0, room: 0 } },
-    unsub: { n: 0, sends: 0, who: [] },
+    unsub: { sends: 0, who: [] },
     week: { replies: 0, leads: 0, bookings: 0, avg4: { replies: 0, leads: 0, bookings: 0 } },
     flagged: [],
   };

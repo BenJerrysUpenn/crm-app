@@ -1162,7 +1162,8 @@ function UnsubList({ L, open }: { L: LoopFacts; open: boolean }) {
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
-  const { n, sends, who } = L.unsub;
+  const { sends, who } = L.unsub;
+  const n = who.length;
   return (
     <div ref={ref} id="loop-unsub" className={`mt-1 rounded p-2 text-xs ${open ? "ring-1 ring-amber-400" : ""}`}>
       <p className="text-slate-400">

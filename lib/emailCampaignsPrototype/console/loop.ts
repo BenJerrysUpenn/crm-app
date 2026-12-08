@@ -240,10 +240,10 @@ export type LoopFacts = {
   notes: NoteFact[];
   volume: { ready: number; roomPerWeek: number; warm: { ready: number; room: number }; cold: { ready: number; room: number } };
   /** The sender's unsubscribe stop (Catering-Manager sender.unsubscribe_pause): of the
-   *  loop's sends in the last 7 days, how many went to someone who unsubscribed after it.
-   *  An unsubscribe with no loop email before it (an Apollo sequence, a hand-run lane)
-   *  is not counted, as the sender does not count it. */
-  unsub: { n: number; sends: number; who: UnsubFact[] };
+   *  loop's sends in the last 7 days, the ones that went to someone who unsubscribed after
+   *  it (`who`; its length is the count). An unsubscribe with no loop email before it (an
+   *  Apollo sequence, a hand-run lane) is not counted, as the sender does not count it. */
+  unsub: { sends: number; who: UnsubFact[] };
   week: { replies: number; leads: number; bookings: number; avg4: { replies: number; leads: number; bookings: number } };
   flagged: { draftId: string; words: string | null }[];
 };
@@ -514,7 +514,7 @@ export function loopItems(L: LoopFacts): AttentionItem[] {
     );
 
   // L5 Unsubscribe pause.
-  if (L.unsub.sends > 0 && L.unsub.n / L.unsub.sends > L.limits.unsubPause)
+  if (L.unsub.sends > 0 && L.unsub.who.length / L.unsub.sends > L.limits.unsubPause)
     out.push(
       item({
         id: "loop:unsub",
@@ -524,7 +524,7 @@ export function loopItems(L: LoopFacts): AttentionItem[] {
         path: ["loop", "limits"],
         pathLabel: "Loop › Limits",
         home: { kind: "panel", panel: "limits", sel: "unsub" },
-        title: `Loop sends stopped: ${L.unsub.n} unsubscribes after ${L.unsub.sends} loop sends in 7 days`,
+        title: `Loop sends stopped: ${L.unsub.who.length} unsubscribes after ${L.unsub.sends} loop sends in 7 days`,
         detail: `Over your limit of ${(L.limits.unsubPause * 100).toFixed(0)}%. Nothing to resume: sends start again by themselves once the last 7 days are back under it.`,
         fixes: ["See who unsubscribed"],
         synthetic: tag,
