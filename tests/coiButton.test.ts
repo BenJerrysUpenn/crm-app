@@ -159,11 +159,17 @@ describe("the COI popup", () => {
   });
 
   it("warns when the event is close", () => {
-    const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-    const today = new Date().toISOString().slice(0, 10);
-    // The status reads Eastern today; either day count is inside the window.
-    expect(dialog(mkDeal({ event_date: soon }), null)).toMatch(/The event is in [23] days/);
-    expect(dialog(mkDeal({ event_date: today }), null)).toMatch(/The event is (today|in 1 day)/);
+    // Noon in Philadelphia on 2026-12-08: the clock is the boundary, pinned.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-08T17:00:00Z"));
+    try {
+      expect(dialog(mkDeal({ event_date: "2026-12-11" }), null)).toContain("The event is in 3 days:");
+      expect(dialog(mkDeal({ event_date: "2026-12-09" }), null)).toContain("The event is in 1 day:");
+      expect(dialog(mkDeal({ event_date: "2026-12-08" }), null)).toContain("The event is today:");
+      expect(dialog(mkDeal({ event_date: "2026-12-23" }), null)).not.toContain("The event is");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the sent mark with Undo instead of Mark COI sent", () => {
