@@ -22,7 +22,7 @@ import type { OutcomeEvent } from "@/lib/emailCampaignsPrototype/console/load";
 const NOW = new Date("2026-11-17T20:00:00Z");
 
 const LIMITS = {
-  sending: { daily_cap: 200, baseline_share: 0.2, max_live_approaches: 4, cold_enabled: true, apollo_credits_per_week: 0, unsubscribe_pause_share: 0.02 },
+  sending: { daily_cap: 200, baseline_share: 0.2, max_live_approaches: 4, cold_enabled: true, apollo_credits_per_week: 0 },
   audience: { hold_back_months: 6, never_email_addresses: ["a@x.test"], never_email_domains: [], min_days_before_event: 14 },
   copy: { never: ["No promo code."], suggestions: ["One ask."], allowed_offers: ["hot_chocolate_float_party"] },
   occasions: { approved_ask: [] },
@@ -424,10 +424,10 @@ const words = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
 
 const OFFER_ARM = { customer_type: "offer:corporate", approach_id: "holiday_letter", status: "live" as const, since: "2026-11-15T00:00:00Z", reason: "offer" };
 
-describe("the unsubscribe stop", () => {
-  // Counted as the sender counts it (Catering-Manager sender.unsubscribe_pause): a loop
-  // send in the last 7 days whose person unsubscribed after it. An Apollo unsubscribe
-  // with no loop send is not counted.
+describe("unsubscribes after loop sends", () => {
+  // A loop send in the last 7 days whose person unsubscribed after it. An Apollo
+  // unsubscribe with no loop send is not counted. Information only: an unsubscribe
+  // never stops the loop.
   const unsubs: OutcomeEvent[] = [
     ...outcomes,
     { id: 10, prospect_id: 1, event: "unsubscribed", at: "2026-11-16T15:32:00Z", mailbox: null },
@@ -444,16 +444,15 @@ describe("the unsubscribe stop", () => {
     expect(unsubscribedAfter(rows().sent, unsubs, new Map())[0].name).toBe("Prospect 1");
   });
 
-  it("says sends start again by themselves, and its button opens the list on the Limits panel", () => {
-    const item = loopItems(U).find((i) => i.id === "loop:unsub")!;
-    expect(item.title).toBe("Loop sends stopped: 1 unsubscribes after 2 loop sends in 7 days");
-    expect(item.detail).toContain("sends start again by themselves");
-    expect(item.fixes).toEqual(["See who unsubscribed"]);
-    expect(item.home).toEqual({ kind: "panel", panel: "limits", sel: "unsub" });
-    const text = words(createElement(LimitsBody, { ...panel(U), nav: { panel: "limits", sel: "unsub" } }));
+  it("never raises a stop, and lists who unsubscribed on the Limits panel", () => {
+    // A 50% unsubscribe share raises exactly what the same loop with no unsubscribes raises.
+    expect(loopItems(U)).toEqual(loopItems(buildLoopLive(rows(), ctx, NOW)));
+    expect(loopItems(U).some((i) => /unsubscri/i.test(`${i.title} ${i.detail}`))).toBe(false);
+    const text = words(createElement(LimitsBody, panel(U)));
+    expect(text).toContain("Unsubscribes: never stop sending: mailbox health depends on spam complaints and bounces");
     expect(text).toContain("Last 7 days: 1 unsubscribe after 2 loop sends (50.0%)");
     expect(text).toContain("Person 1: “Hi” sent Mon, Nov 16 10:30am, unsubscribed Mon, Nov 16 10:32am");
-    expect(renderToStaticMarkup(createElement(LimitsBody, { ...panel(U), nav: { panel: "limits", sel: "unsub" } }))).toContain("ring-amber-400");
+    expect(text).not.toContain("Pause:");
   });
 
   it("counts each send once, only sends in the last 7 days, earliest unsubscribe first", () => {
@@ -479,12 +478,9 @@ describe("the unsubscribe stop", () => {
     });
   });
 
-  it("raises nothing under the limit, and says so on the Limits panel", () => {
+  it("says so on the Limits panel when nobody unsubscribed", () => {
     const L = buildLoopLive(rows(), ctx, NOW);
-    expect(loopItems(L).some((i) => i.id === "loop:unsub")).toBe(false);
-    const text = words(createElement(LimitsBody, panel(L)));
-    expect(text).toContain("Last 7 days: 0 unsubscribes after 2 loop sends (0.0%)");
-    expect(renderToStaticMarkup(createElement(LimitsBody, panel(L)))).not.toContain("ring-amber-400");
+    expect(words(createElement(LimitsBody, panel(L)))).toContain("Last 7 days: 0 unsubscribes after 2 loop sends (0.0%)");
   });
 
   it("words one unsubscribe and one send in the singular, and gives no share with no sends", () => {
