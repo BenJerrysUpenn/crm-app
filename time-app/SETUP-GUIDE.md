@@ -316,7 +316,9 @@ When someone changes their own availability (a day, a week, copy last week, a
 weekly block, or removing one), each scheduler sees it on their bell straight
 away, and at 8pm New York time gets **one email** listing who changed their
 availability and which dates or weekdays, for example
-`Sam Lee: Tue, Oct 13 · every Thursday`. No changes, no email. The schedulers
+`Sam Lee: Tue, Oct 13 · every Thursday`. A date already gone by when the email
+goes out is left out (an "every Thursday" change always stays). No changes, no
+email. The schedulers
 are every owner plus every manager on the schedule, leaving out anyone archived
 or banned. Time-off requests keep their own alert, and a scheduler is not told
 of their own changes. It rides the same `missed-clockins` check, once a day.

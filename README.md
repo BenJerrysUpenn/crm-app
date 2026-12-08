@@ -770,7 +770,8 @@ availability answers 503 with a message.
   (`claim_availability_digest`, whose DELETE migration 55 qualifies with `where exists (select 1
   from fresh)`: the service-role connection's safe-update guard rejects a DELETE with no WHERE,
   bj-finance #834; apply `time-app/supabase/migration_55.sql` by hand after migration 54, with
-  `_verify.sql` and `_down.sql` beside it) and emails each scheduler one list, by person. Schedulers: every
+  `_verify.sql` and `_down.sql` beside it) and emails each scheduler one list, by person, leaving out any changed date before the email's own
+  New York day (weekday changes always stay). Schedulers: every
   owner plus every active manager, not archived or banned. Off with
   notif_prefs `availability_change` or `email`. Time-off requests, a scheduler's own changes and a
   manager's edits to someone else's rows are left out.
