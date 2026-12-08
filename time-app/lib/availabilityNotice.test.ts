@@ -185,6 +185,27 @@ test("an email that goes out late leaves out the dates already gone by", async (
   assert.deepEqual(db.rows("availability_notices"), []);
 });
 
+test("a late email still lists the weekdays someone changed, beside dates gone by", async () => {
+  await addDay("2026-10-12");
+  await addWeekly(2);
+
+  await tick(edt("2026-10-14", "20:00"));
+
+  assert.deepEqual(mail(OWNER).map((m) => m.text), ["Availability changes\n\nSam Lee: every Tuesday"]);
+});
+
+test("when every change is to a day gone by, nobody is emailed and the queue is still cleared", async () => {
+  await addDay("2026-10-12");
+  as(JO);
+  await addDay("2026-10-13");
+
+  const out = await tick(edt("2026-10-14", "20:00"));
+
+  assert.deepEqual(db.outbox, []);
+  assert.deepEqual(out.availabilityDigest, []);
+  assert.deepEqual(db.rows("availability_notices"), []);
+});
+
 test("a change to a date that is today still counts", async () => {
   await addDay("2026-10-08");
   await tick(edt("2026-10-08", "20:00"));
