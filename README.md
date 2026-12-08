@@ -381,8 +381,8 @@ mailbox panels, `loopLane` for the loop sender's own mailboxes.
 The Limits panel lists who unsubscribed after a loop email in the last 7 days (`unsubscribedAfter` in
 `console/loopLive.ts`): of the loop's sends in those days, those whose person unsubscribed after the send. An
 unsubscribe with no loop send before it (an Apollo sequence, a hand-run lane) is not counted. It is information
-only: the loop has no unsubscribe stop since 2026-12-08 (Catering-Manager #181), because mailbox health depends on
-spam complaints and bounces, which the mailbox health governor watches.
+only: an unsubscribe never stops the loop, because mailbox health depends on spam complaints and bounces, which the
+mailbox health governor watches (Catering-Manager #181).
 
 A draft's `assigned_by` is `baseline_quota`, `thompson` or `human` (a human try: a person scheduled it by hand on a
 date she chose, in her approved words); `buildLoopLive` words the "why this email" pick from it, and any other value reads as
