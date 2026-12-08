@@ -1206,7 +1206,7 @@ export function LimitsBody(p: PanelBits) {
       <p.Row k="Baseline">{Math.round(m.baselineShare * 100)}% of each test goes to the email we sent by hand</p.Row>
       <p.Row k="Approaches">at most {m.maxLive} live per customer type (fewer settles faster)</p.Row>
       <p.Row k="Apollo">{m.apolloCredits ? `${m.apolloCredits} credits a week` : "no credits to spend"}</p.Row>
-      <p.Row k="Unsubscribes">never stop sending: mailbox health depends on spam complaints and bounces, which the mailbox health rails watch</p.Row>
+      <p.Row k="Unsubscribes">never stop sending: mailbox health depends on spam complaints and bounces, which the mailbox health governor watches</p.Row>
       <UnsubList L={L} />
       <H>Never</H>
       <ul className="list-disc space-y-0.5 pl-4 text-xs">
