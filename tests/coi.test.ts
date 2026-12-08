@@ -1,21 +1,36 @@
-// COI logic — the pure half (bj-finance #343).
+// COI logic — the pure half (bj-finance #343, withers-ventures-home #795).
 //
 // These are the rules a reviewer has to trust without running the app: what
-// state a deal's COI is in, and what fields a Hartford certificate request
-// carries. The status window is deliberately identical to the production
+// state a deal's COI is in, what Hartford's form is pre-filled with, what
+// stops a request, and what the button and popup say about its progress. The status window is deliberately identical to the production
 // conformance check `revive.coi_required_unsent` in Catering-Manager
 // health/conformance.sql, so these tests also pin that agreement.
 
 import { describe, expect, it } from "vitest";
 import type { Deal } from "@/lib/types";
 import {
-  buildCoiRequest,
+  buildCoiAnswers,
   buildCoiSentPatch,
+  canCancelCoiRequest,
+  coiAddressFromDeal,
+  coiAnswerProblems,
+  coiButton,
+  coiProgressLines,
   coiStatus,
   COI_URGENT_WINDOW_DAYS,
+  CUSTOM_WORDING,
   daysUntil,
-  formatEventDate,
-  formatTimeRange,
+  finalizeCoiAnswers,
+  isOpenCoiRequest,
+  isUsState,
+  JOB_DESCRIPTION_WORDING,
+  normalizeZip,
+  parseUsAddress,
+  withHolderLine,
+  withWording,
+  wrapHolderName,
+  type CoiAnswers,
+  type CoiRequestRow,
 } from "@/lib/coi";
 import { easternTodayYmd } from "@/lib/dateFormat";
 
@@ -122,148 +137,6 @@ describe("coiStatus", () => {
   });
 });
 
-describe("buildCoiRequest", () => {
-  it("takes the certificate holder from the venue, address and description too", () => {
-    const d = mkDeal({
-      coi_required: 1,
-      venue_name: "Irvine Auditorium",
-      venue_address: "3401 Spruce St, Philadelphia, PA 19104",
-      event_name: "Alumni Reception",
-      event_date: "2026-10-05",
-      event_start_time: "17:00",
-      event_end_time: "20:00",
-      guest_count: 120,
-    });
-    const r = buildCoiRequest(d);
-    expect(r.certificateHolderName).toBe("Irvine Auditorium");
-    expect(r.certificateHolderAddress).toBe("3401 Spruce St, Philadelphia, PA 19104");
-    expect(r.additionalInsured).toBe("Irvine Auditorium");
-    expect(r.missing).toHaveLength(0);
-    // Worked example: the exact line the human pastes into the ACORD
-    // "Description of Operations" box, time range included.
-    const description =
-      "Ice cream catering service provided by Withers Ventures LLC " +
-      "(dba Ben & Jerry's — University City) for Alumni Reception on " +
-      "October 5, 2026, 5:00 PM–8:00 PM for approximately 120 guests at " +
-      "Irvine Auditorium, 3401 Spruce St, Philadelphia, PA 19104. " +
-      "Irvine Auditorium is included as an additional insured with respect " +
-      "to this event.";
-    expect(r.descriptionOfOperations).toBe(description);
-  });
-
-  it("puts each field's value under its heading in the copy-all block", () => {
-    const r = buildCoiRequest(
-      mkDeal({
-        coi_required: 1,
-        venue_name: "Irvine Auditorium",
-        venue_address: "3401 Spruce St, Philadelphia, PA 19104",
-        event_name: "Alumni Reception",
-        event_date: "2026-10-05",
-      }),
-    );
-    expect(r.fullText).toBe(
-      [
-        "CERTIFICATE HOLDER",
-        "Irvine Auditorium",
-        "3401 Spruce St, Philadelphia, PA 19104",
-        "",
-        "DESCRIPTION OF OPERATIONS / EVENT",
-        "Ice cream catering service provided by Withers Ventures LLC " +
-          "(dba Ben & Jerry's — University City) for Alumni Reception on " +
-          "October 5, 2026 at Irvine Auditorium, 3401 Spruce St, " +
-          "Philadelphia, PA 19104. Irvine Auditorium is included as an " +
-          "additional insured with respect to this event.",
-        "",
-        "ADDITIONAL INSURED",
-        "Irvine Auditorium — add as additional insured for this event",
-        "",
-        "NAMED INSURED (on policy — the portal auto-fills this)",
-        "Withers Ventures LLC (dba Ben & Jerry's — University City)",
-      ].join("\n"),
-    );
-  });
-
-  it("falls back to company for the holder and billing_* for the address", () => {
-    const d = mkDeal({
-      coi_required: 1,
-      company: "Penn Alumni Relations",
-      venue_name: null,
-      venue_address: null,
-      billing_street: "3535 Market St",
-      billing_city: "Philadelphia",
-      billing_state: "PA",
-      billing_zip: "19104",
-      event_date: "2026-11-01",
-    });
-    const r = buildCoiRequest(d);
-    expect(r.certificateHolderName).toBe("Penn Alumni Relations");
-    expect(r.certificateHolderAddress).toBe(
-      "3535 Market St, Philadelphia, PA 19104",
-    );
-    expect(r.missing).toHaveLength(0);
-  });
-
-  it("reports the fields that block a request when the venue is unknown", () => {
-    const d = mkDeal({ coi_required: 1, event_date: null });
-    const r = buildCoiRequest(d);
-    expect(r.certificateHolderName).toBeNull();
-    expect(r.missing).toContain("certificate holder (venue name)");
-    expect(r.missing).toContain("certificate holder address");
-    expect(r.missing).toContain("event date");
-    // Even bare, the block is emitted with explicit placeholders.
-    expect(r.fullText).toContain("venue name missing");
-  });
-
-  it("emits a pasteable block with placeholders when the deal has no venue or date", () => {
-    // Worked example: with nothing to name, the description stops at the
-    // event label (no "at ...", no additional-insured sentence) and every
-    // holder slot in the copy-all block tells the human what to fill.
-    const r = buildCoiRequest(mkDeal({ coi_required: 1 }));
-    const description =
-      "Ice cream catering service provided by Withers Ventures LLC " +
-      "(dba Ben & Jerry's — University City) for Ice cream catering.";
-    expect(r.descriptionOfOperations).toBe(description);
-    expect(r.additionalInsured).toBeNull();
-    expect(r.fullText).toBe(
-      [
-        "CERTIFICATE HOLDER",
-        "(venue name missing — fill on the deal)",
-        "(venue address missing — fill on the deal)",
-        "",
-        "DESCRIPTION OF OPERATIONS / EVENT",
-        description,
-        "",
-        "ADDITIONAL INSURED",
-        "(add the venue as additional insured)",
-        "",
-        "NAMED INSURED (on policy — the portal auto-fills this)",
-        "Withers Ventures LLC (dba Ben & Jerry's — University City)",
-      ].join("\n"),
-    );
-  });
-
-  it("skips a blank venue name and falls back to the company", () => {
-    const r = buildCoiRequest(
-      mkDeal({ coi_required: 1, venue_name: "   ", company: "Example Holder Co" }),
-    );
-    expect(r.certificateHolderName).toBe("Example Holder Co");
-  });
-
-  it("names the event by event_type when there is no event_name, and a default otherwise", () => {
-    expect(
-      buildCoiRequest(mkDeal({ coi_required: 1, event_type: "Wedding" }))
-        .descriptionOfOperations,
-    ).toBe(
-      "Ice cream catering service provided by Withers Ventures LLC " +
-        "(dba Ben & Jerry's — University City) for Wedding.",
-    );
-    expect(buildCoiRequest(mkDeal({ coi_required: 1 })).descriptionOfOperations).toBe(
-      "Ice cream catering service provided by Withers Ventures LLC " +
-        "(dba Ben & Jerry's — University City) for Ice cream catering.",
-    );
-  });
-});
-
 describe("easternTodayYmd, the today COI status is measured from", () => {
   it("is still yesterday in Philadelphia late in the evening (UTC already tomorrow)", () => {
     // 02:30 UTC on Sep 26 is 10:30 PM EDT on Sep 25.
@@ -279,90 +152,6 @@ describe("coiStatus window edges", () => {
   it("drops out of urgent the day after the event", () => {
     const yesterday = mkDeal({ coi_required: 1, event_date: "2026-09-24" });
     expect(coiStatus(yesterday, TODAY)).toBe("needed");
-  });
-});
-
-describe("buildCoiRequest billing fallback", () => {
-  it("composes a partial billing address without dangling separators", () => {
-    const r = buildCoiRequest(
-      mkDeal({
-        coi_required: 1,
-        company: "Example Holder Co",
-        billing_street: null,
-        billing_city: "Philadelphia",
-        billing_state: "PA",
-        billing_zip: null,
-        event_date: "2026-11-01",
-      }),
-    );
-    expect(r.certificateHolderAddress).toBe("Philadelphia, PA");
-  });
-
-  it("copies the holder and billing address without stray padding", () => {
-    // What the human pastes into the certificate request must not carry the
-    // whitespace a hand-typed deal field picked up.
-    const r = buildCoiRequest(
-      mkDeal({
-        coi_required: 1,
-        venue_name: "  Example Hall ",
-        billing_street: " 10 Example St ",
-        billing_city: " Philadelphia",
-        billing_state: "PA ",
-        billing_zip: " 19104 ",
-      }),
-    );
-    expect(r.certificateHolderName).toBe("Example Hall");
-    expect(r.additionalInsured).toBe("Example Hall");
-    expect(r.certificateHolderAddress).toBe("10 Example St, Philadelphia, PA 19104");
-  });
-
-  it("prefers the venue address over billing when both exist", () => {
-    const r = buildCoiRequest(
-      mkDeal({
-        coi_required: 1,
-        venue_name: "Example Hall",
-        venue_address: "1 Example Way, Philadelphia, PA 19104",
-        billing_street: "99 Other St",
-        billing_city: "Camden",
-        billing_state: "NJ",
-        billing_zip: "08101",
-      }),
-    );
-    expect(r.certificateHolderAddress).toBe("1 Example Way, Philadelphia, PA 19104");
-  });
-});
-
-describe("formatters", () => {
-  it("formats a calendar date with no timezone shift", () => {
-    expect(formatEventDate("2026-01-01")).toBe("January 1, 2026");
-    expect(formatEventDate("2026-12-31")).toBe("December 31, 2026");
-    expect(formatEventDate(null)).toBeNull();
-    expect(formatEventDate("nope")).toBeNull();
-  });
-
-  it("formats a 24h time range into 12h", () => {
-    expect(formatTimeRange("17:00", "20:30")).toBe("5:00 PM–8:30 PM");
-    expect(formatTimeRange("09:15", null)).toBe("9:15 AM");
-    expect(formatTimeRange("00:00", null)).toBe("12:00 AM");
-    expect(formatTimeRange(null, null)).toBeNull();
-  });
-
-  it("puts noon and the 12 o'clock hour in the afternoon", () => {
-    expect(formatTimeRange("12:00", "12:45")).toBe("12:00 PM–12:45 PM");
-  });
-
-  it("reads the calendar date from a stored value with a time or padding after it", () => {
-    expect(formatEventDate("2026-09-25T00:00:00Z")).toBe("September 25, 2026");
-    expect(formatEventDate(" 2026-09-25 ")).toBe("September 25, 2026");
-  });
-
-  it("shows the end time alone when only the end is known", () => {
-    expect(formatTimeRange(null, "20:00")).toBe("8:00 PM");
-  });
-
-  it("rejects an out-of-range hour or month", () => {
-    expect(formatTimeRange("25:00", null)).toBeNull();
-    expect(formatEventDate("2026-13-01")).toBeNull();
   });
 });
 
@@ -382,5 +171,449 @@ describe("buildCoiSentPatch — the write contract the panel applies", () => {
       coi_sent_at: null,
       updated_at: "2026-10-04T16:00:00.000Z",
     });
+  });
+});
+
+describe("parseUsAddress — venue addresses as staff type them", () => {
+  // The first five are real venue_address values from the deals table.
+  it("moves a suite typed after the state onto the street line", () => {
+    expect(parseUsAddress("2100 Lower State Road, Doylestown, PA Suite 200 18901")).toEqual({
+      street: "2100 Lower State Road Suite 200",
+      city: "Doylestown",
+      state: "PA",
+      zip: "18901",
+    });
+  });
+
+  it("keeps a floor written as its own part on the street line", () => {
+    expect(parseUsAddress("1617 John F Kennedy Blvd, Floor 20, Philadelphia, PA 19103")).toEqual({
+      street: "1617 John F Kennedy Blvd, Floor 20",
+      city: "Philadelphia",
+      state: "PA",
+      zip: "19103",
+    });
+    expect(parseUsAddress("921 Haddonfield Road, 3rd Floor, Cherry Hill, NJ 08002")).toEqual({
+      street: "921 Haddonfield Road, 3rd Floor",
+      city: "Cherry Hill",
+      state: "NJ",
+      zip: "08002",
+    });
+  });
+
+  it("ignores leading space", () => {
+    expect(parseUsAddress(" 222 North 20th Street, Philadelphia, PA 19103")).toEqual({
+      street: "222 North 20th Street",
+      city: "Philadelphia",
+      state: "PA",
+      zip: "19103",
+    });
+  });
+
+  it("reads a ZIP+4 written as its own part", () => {
+    expect(parseUsAddress("51 St Georges Rd, Ardmore, PA, 19003-2405")).toEqual({
+      street: "51 St Georges Rd",
+      city: "Ardmore",
+      state: "PA",
+      zip: "19003-2405",
+    });
+  });
+
+  it("reads a state typed after the city with no comma", () => {
+    expect(parseUsAddress("3401 Walnut St, Philadelphia PA 190042020")).toEqual({
+      street: "3401 Walnut St",
+      city: "Philadelphia",
+      state: "PA",
+      zip: "19004-2020",
+    });
+  });
+
+  it("leaves the city empty when it cannot be told from the street", () => {
+    expect(parseUsAddress("3401 Walnut St Philadelphia, PA 19104")).toEqual({
+      street: "3401 Walnut St Philadelphia",
+      city: "",
+      state: "PA",
+      zip: "19104",
+    });
+  });
+
+  it("leaves city and state empty when there is no state code", () => {
+    expect(parseUsAddress("Irvine Auditorium, 3401 Spruce St")).toEqual({
+      street: "Irvine Auditorium, 3401 Spruce St",
+      city: "",
+      state: "",
+      zip: "",
+    });
+    // A lower-case "in" or a street word is not a state.
+    expect(parseUsAddress("1 Main St, Meet in Lobby")).toEqual({
+      street: "1 Main St, Meet in Lobby",
+      city: "",
+      state: "",
+      zip: "",
+    });
+  });
+
+  it("does not take a lone house number for a ZIP", () => {
+    expect(parseUsAddress("12345")).toEqual({ street: "12345", city: "", state: "", zip: "" });
+    expect(parseUsAddress("")).toEqual({ street: "", city: "", state: "", zip: "" });
+  });
+});
+
+describe("normalizeZip and isUsState", () => {
+  it("writes a 9-digit ZIP as 5-4 and leaves anything else as typed", () => {
+    expect(normalizeZip("190032405")).toBe("19003-2405");
+    expect(normalizeZip(" 19003-2405 ")).toBe("19003-2405");
+    expect(normalizeZip("18901")).toBe("18901");
+    expect(normalizeZip("1890")).toBe("1890");
+  });
+  it("knows the states and DC, in any case", () => {
+    expect(isUsState("pa")).toBe(true);
+    expect(isUsState("DC")).toBe(true);
+    expect(isUsState("PR")).toBe(false);
+    expect(isUsState("")).toBe(false);
+  });
+});
+
+describe("wrapHolderName — Hartford's three lines of 39", () => {
+  it("keeps a short name on one line", () => {
+    expect(wrapHolderName("Terrain")).toEqual(["Terrain"]);
+    expect(wrapHolderName("")).toEqual([""]);
+  });
+
+  it("breaks at word boundaries", () => {
+    const name = "The Trustees of the University of Pennsylvania Office of Student Affairs";
+    const lines = wrapHolderName(name);
+    expect(lines).toEqual([
+      "The Trustees of the University of",
+      "Pennsylvania Office of Student Affairs",
+    ]);
+    expect(lines.every((l) => l.length <= 39)).toBe(true);
+  });
+
+  it("cuts a single word longer than a line", () => {
+    const word = "A".repeat(45);
+    expect(wrapHolderName(`Hall ${word} B`)).toEqual(["Hall", "A".repeat(39), "AAAAAA B"]);
+  });
+
+  it("keeps text past three lines on the third, over length, for the popup to flag", () => {
+    const words = Array.from({ length: 16 }, (_, i) => `Word${String(i).padStart(3, "0")}`);
+    const lines = wrapHolderName(words.join(" "));
+    expect(lines).toHaveLength(3);
+    expect(lines[2].length).toBeGreaterThan(39);
+    expect(lines.join(" ")).toBe(words.join(" "));
+  });
+});
+
+describe("buildCoiAnswers — the form pre-filled from a deal", () => {
+  it("takes the holder from the venue and the address from venue_address, with #795's defaults", () => {
+    const a = buildCoiAnswers(
+      mkDeal({
+        coi_required: 1,
+        venue_name: "Terrain",
+        company: "Other Co",
+        venue_address: "2100 Lower State Road, Doylestown, PA Suite 200 18901",
+        billing_street: "99 Other St",
+        billing_city: "Camden",
+        billing_state: "NJ",
+        billing_zip: "08101",
+      }),
+    );
+    expect(a).toEqual({
+      written_contract: true,
+      holder_type: "Other",
+      wording: ["Additional Insured"],
+      job_description: null,
+      custom_wording: null,
+      holder_name: ["Terrain"],
+      street: "2100 Lower State Road Suite 200",
+      city: "Doylestown",
+      state: "PA",
+      zip: "18901",
+    });
+    expect(coiAnswerProblems(a)).toEqual([]);
+  });
+
+  it("falls back to the company and the billing address, never mixing the two addresses", () => {
+    const a = buildCoiAnswers(
+      mkDeal({
+        coi_required: 1,
+        venue_name: "  ",
+        company: " Penn Alumni Relations ",
+        billing_street: " 3535 Market St ",
+        billing_city: "Philadelphia",
+        billing_state: "pa",
+        billing_zip: "191042020",
+      }),
+    );
+    expect(a.holder_name).toEqual(["Penn Alumni Relations"]);
+    expect(coiAddressFromDeal(mkDeal({ billing_state: "Pennsylvania" })).state).toBe("Pennsylvania");
+    expect([a.street, a.city, a.state, a.zip]).toEqual(["3535 Market St", "Philadelphia", "PA", "19104-2020"]);
+  });
+
+  it("leaves everything empty on a deal with no holder or address, and says what is missing", () => {
+    const a = buildCoiAnswers(mkDeal({ coi_required: 1 }));
+    expect(a.holder_name).toEqual([""]);
+    expect([a.street, a.city, a.state, a.zip]).toEqual(["", "", "", ""]);
+    expect(coiAnswerProblems(a)).toEqual([
+      "Holder name: the first line is empty.",
+      "Street address is empty.",
+      "City is empty.",
+      "State: pick the two-letter state.",
+      "ZIP: 5 digits, or 5 and 4 like 19003-2405.",
+    ]);
+  });
+});
+
+const READY: CoiAnswers = {
+  written_contract: true,
+  holder_type: "Other",
+  wording: ["Additional Insured"],
+  job_description: null,
+  custom_wording: null,
+  holder_name: ["Terrain"],
+  street: "2100 Lower State Road Suite 200",
+  city: "Doylestown",
+  state: "PA",
+  zip: "18901",
+};
+
+describe("coiAnswerProblems — what stops Request COI", () => {
+  it("flags a name line over 39 characters and more than three lines", () => {
+    expect(coiAnswerProblems({ ...READY, holder_name: ["A".repeat(40)] })).toEqual([
+      "Holder name line 1 has 40 characters; Hartford takes 39.",
+    ]);
+    expect(coiAnswerProblems({ ...READY, holder_name: ["a", "b", "c", "d"] })).toEqual([
+      "Holder name: Hartford takes at most 3 lines.",
+    ]);
+    expect(coiAnswerProblems({ ...READY, holder_name: [] })).toEqual([
+      "Holder name: the first line is empty.",
+    ]);
+  });
+
+  it("flags a bad ZIP and an unknown holder type or wording", () => {
+    expect(coiAnswerProblems({ ...READY, zip: "1890" })).toEqual([
+      "ZIP: 5 digits, or 5 and 4 like 19003-2405.",
+    ]);
+    expect(coiAnswerProblems({ ...READY, zip: "19003-2405" })).toEqual([]);
+    expect(
+      coiAnswerProblems({ ...READY, holder_type: "Landlord" as never, wording: ["Something" as never] }),
+    ).toEqual([
+      "Pick who the certificate holder is.",
+      "Wording: one of the ticked choices is not one Hartford offers.",
+    ]);
+  });
+
+  it("needs the text of a ticked job description or custom wording", () => {
+    expect(
+      coiAnswerProblems({ ...READY, wording: [JOB_DESCRIPTION_WORDING, CUSTOM_WORDING], custom_wording: "  " }),
+    ).toEqual([
+      "Job description / contract number is ticked but empty.",
+      "Custom wording is ticked but empty.",
+    ]);
+    expect(coiAnswerProblems({ ...READY, wording: [CUSTOM_WORDING], custom_wording: null })).toEqual([
+      "Custom wording is ticked but empty.",
+    ]);
+    expect(
+      coiAnswerProblems({
+        ...READY,
+        wording: [JOB_DESCRIPTION_WORDING, CUSTOM_WORDING],
+        job_description: "PO 4471",
+        custom_wording: "Terrain is additional insured.",
+      }),
+    ).toEqual([]);
+  });
+
+  it("accepts no wording at all (the holder asked for none)", () => {
+    expect(coiAnswerProblems({ ...READY, wording: [] })).toEqual([]);
+  });
+});
+
+describe("finalizeCoiAnswers — the answers exactly as stored", () => {
+  it("trims, drops empty name lines, orders wording as Hartford does, and nulls unticked texts", () => {
+    expect(
+      finalizeCoiAnswers({
+        ...READY,
+        wording: [CUSTOM_WORDING, "Additional Insured"],
+        job_description: "left over from an untick",
+        custom_wording: "  Exact words.  ",
+        holder_name: [" Terrain ", "", "  "],
+        street: " 1 Main St ",
+        city: " Doylestown ",
+        state: "pa",
+        zip: "189011234",
+      }),
+    ).toEqual({
+      written_contract: true,
+      holder_type: "Other",
+      wording: ["Additional Insured", CUSTOM_WORDING],
+      job_description: null,
+      custom_wording: "Exact words.",
+      holder_name: ["Terrain"],
+      street: "1 Main St",
+      city: "Doylestown",
+      state: "PA",
+      zip: "18901-1234",
+    });
+  });
+
+  it("puts the job description on one line and drops custom text when unticked", () => {
+    const out = finalizeCoiAnswers({
+      ...READY,
+      wording: [JOB_DESCRIPTION_WORDING],
+      job_description: " Contract\n4471 ",
+      custom_wording: "unticked",
+    });
+    expect(out.job_description).toBe("Contract 4471");
+    expect(out.custom_wording).toBeNull();
+    expect(finalizeCoiAnswers({ ...READY, job_description: null }).job_description).toBeNull();
+  });
+});
+
+function mkRequest(overrides: Partial<CoiRequestRow> = {}): CoiRequestRow {
+  return {
+    id: 7,
+    deal_id: 1,
+    status: "pending",
+    answers: READY,
+    requested_by: "staff@example.com",
+    requested_at: "2026-12-08T15:00:00Z",
+    claimed_at: null,
+    submitted_at: null,
+    hartford_outcome: null,
+    certificate_message_id: null,
+    certificate_received_at: null,
+    draft_message_id: null,
+    drafted_at: null,
+    error: null,
+    attempts: 0,
+    updated_at: "2026-12-08T15:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("coiButton — the deal page's one COI button", () => {
+  it("is absent when the deal needs no certificate", () => {
+    expect(coiButton("not_required", null)).toBeNull();
+  });
+
+  it("is red while needed and green once sent", () => {
+    expect(coiButton("needed", null)).toEqual({ tone: "red", label: "Certificate of Insurance" });
+    expect(coiButton("needed_urgent", null)?.tone).toBe("red");
+    expect(coiButton("sent", mkRequest({ status: "drafted" }))).toEqual({
+      tone: "green",
+      label: "Certificate of Insurance: sent",
+    });
+  });
+
+  it("carries the newest request's stage in plain words", () => {
+    const label = (status: CoiRequestRow["status"]) =>
+      coiButton("needed", mkRequest({ status }))?.label;
+    expect(label("pending")).toBe("Certificate of Insurance: Requested");
+    expect(label("submitting")).toBe("Certificate of Insurance: Sending to Hartford");
+    expect(label("waiting_certificate")).toBe("Certificate of Insurance: Waiting for Hartford");
+    expect(label("drafted")).toBe("Certificate of Insurance: Draft ready in Gmail");
+    expect(label("failed")).toBe("Certificate of Insurance: Failed: open to retry");
+    expect(label("cancelled")).toBe("Certificate of Insurance");
+  });
+});
+
+describe("open and cancellable requests", () => {
+  it("counts pending, submitting and waiting as open (the one-per-deal index)", () => {
+    expect(isOpenCoiRequest(null)).toBe(false);
+    expect(isOpenCoiRequest(mkRequest({ status: "pending" }))).toBe(true);
+    expect(isOpenCoiRequest(mkRequest({ status: "submitting" }))).toBe(true);
+    expect(isOpenCoiRequest(mkRequest({ status: "waiting_certificate" }))).toBe(true);
+    expect(isOpenCoiRequest(mkRequest({ status: "drafted" }))).toBe(false);
+  });
+
+  it("lets a manager cancel only a pending or waiting request (the 015 policy)", () => {
+    expect(canCancelCoiRequest(null)).toBe(false);
+    expect(canCancelCoiRequest(mkRequest({ status: "pending" }))).toBe(true);
+    expect(canCancelCoiRequest(mkRequest({ status: "waiting_certificate" }))).toBe(true);
+    expect(canCancelCoiRequest(mkRequest({ status: "submitting" }))).toBe(false);
+    expect(canCancelCoiRequest(mkRequest({ status: "failed" }))).toBe(false);
+  });
+});
+
+describe("coiProgressLines — the popup's progress", () => {
+  const fmt = (iso: string) => `<${iso}>`;
+
+  it("says who asked and that the office computer has not picked it up", () => {
+    expect(coiProgressLines(mkRequest(), fmt)).toEqual([
+      "Requested <2026-12-08T15:00:00Z> by staff@example.com.",
+      "Waiting for the office computer to pick it up.",
+    ]);
+    expect(coiProgressLines(mkRequest({ requested_by: null }), fmt)[0]).toBe(
+      "Requested <2026-12-08T15:00:00Z>.",
+    );
+  });
+
+  it("says the form is being filled while submitting", () => {
+    expect(coiProgressLines(mkRequest({ status: "submitting" }), fmt)[1]).toBe(
+      "The office computer is filling in Hartford's form.",
+    );
+  });
+
+  it("says when Hartford is reviewing custom wording", () => {
+    expect(
+      coiProgressLines(
+        mkRequest({ status: "waiting_certificate", submitted_at: "S", hartford_outcome: "review" }),
+        fmt,
+      ).slice(1),
+    ).toEqual([
+      "Sent to Hartford <S>. Hartford is reviewing the wording; this can take hours to days.",
+      "Waiting for the certificate email from Hartford.",
+    ]);
+  });
+
+  it("tells the human to open Gmail Drafts once the reply is drafted", () => {
+    expect(
+      coiProgressLines(
+        mkRequest({
+          status: "drafted",
+          submitted_at: "S",
+          hartford_outcome: "instant",
+          certificate_received_at: "C",
+          drafted_at: "D",
+        }),
+        fmt,
+      ).slice(1),
+    ).toEqual([
+      "Sent to Hartford <S>.",
+      "Certificate received <C>.",
+      "Draft reply ready <D>: open Gmail Drafts, check it, send it, then press Mark COI sent.",
+    ]);
+    expect(coiProgressLines(mkRequest({ status: "drafted" }), fmt)[1]).toBe(
+      "Draft reply ready: open Gmail Drafts, check it, send it, then press Mark COI sent.",
+    );
+  });
+
+  it("shows the error of a failed request and how to retry", () => {
+    expect(coiProgressLines(mkRequest({ status: "failed", error: "Hartford sign-in expired" }), fmt)[1]).toBe(
+      "It failed: Hartford sign-in expired. Check the fields and press Request COI to try again.",
+    );
+    expect(coiProgressLines(mkRequest({ status: "failed" }), fmt)[1]).toBe(
+      "It failed: no reason recorded. Check the fields and press Request COI to try again.",
+    );
+  });
+
+  it("says when it was cancelled", () => {
+    expect(coiProgressLines(mkRequest({ status: "cancelled", updated_at: "X" }), fmt)[1]).toBe(
+      "Cancelled <X>.",
+    );
+  });
+});
+
+describe("withWording and withHolderLine — the popup's edits", () => {
+  it("ticks a wording box once and unticks it", () => {
+    const ticked = withWording(READY, CUSTOM_WORDING, true);
+    expect(ticked.wording).toEqual(["Additional Insured", CUSTOM_WORDING]);
+    expect(withWording(ticked, CUSTOM_WORDING, true).wording).toEqual(["Additional Insured", CUSTOM_WORDING]);
+    expect(withWording(ticked, "Additional Insured", false).wording).toEqual([CUSTOM_WORDING]);
+  });
+
+  it("sets a holder-name line, adding empty lines before it", () => {
+    expect(withHolderLine(READY, 2, "Attn: Events").holder_name).toEqual(["Terrain", "", "Attn: Events"]);
+    expect(withHolderLine(READY, 0, "Terrain Gardens").holder_name).toEqual(["Terrain Gardens"]);
+    expect(READY.holder_name).toEqual(["Terrain"]);
   });
 });

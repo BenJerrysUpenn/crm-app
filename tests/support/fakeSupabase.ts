@@ -21,6 +21,10 @@ export type FakeDb = {
    */
   missingColumns: Record<string, string[]>;
   nextId: Record<string, number>;
+  /** Tables the database does not have yet: every call answers PostgREST's PGRST205. */
+  missingTables?: string[];
+  /** table -> Postgres error code: the next insert into it fails with that code. */
+  failInsertCodes?: Record<string, string>;
 };
 
 type FakeError = { message: string; code?: string };
@@ -63,10 +67,22 @@ function builder(db: FakeDb, table: string) {
   let returning = false;
   let orderBy: { col: string; asc: boolean } | null = null;
   let countOnly = false;
+  let limitTo: number | null = null;
 
   const rows = () => (db.tables[table] ??= []);
 
   function run(): { data: unknown; error: FakeError | null } {
+    if (db.missingTables?.includes(table)) {
+      return {
+        data: null,
+        error: { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` },
+      };
+    }
+    if (op === "insert" && db.failInsertCodes?.[table]) {
+      const code = db.failInsertCodes[table];
+      delete db.failInsertCodes[table];
+      return { data: null, error: { code, message: `insert failed with ${code}` } };
+    }
     if (op === "update") {
       const missing = (db.missingColumns[table] ?? []).find((c) => c in patch);
       if (missing) {
@@ -111,7 +127,7 @@ function builder(db: FakeDb, table: string) {
       const { col, asc } = orderBy;
       out.sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
     }
-    return { data: out, error: null };
+    return { data: limitTo === null ? out : out.slice(0, limitTo), error: null };
   }
 
   const b = {
@@ -180,6 +196,10 @@ function builder(db: FakeDb, table: string) {
     },
     gt(col: string, v: string) {
       filters.push((r) => Date.parse(String(r[col])) > Date.parse(v));
+      return b;
+    },
+    limit(n: number) {
+      limitTo = n;
       return b;
     },
     order(col: string, opts?: { ascending?: boolean }) {

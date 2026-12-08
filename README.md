@@ -209,13 +209,39 @@ the worker's `RuntimeError: Picklist refused to render: #<n>: ` prefixes are in
 `lastPicklistFailure` (`lib/picklistJob.ts`). A picklist job's `error_message` is not also shown
 in the generic banner.
 
-## COI panel (deal drawer)
-`components/CoiPanel.tsx` renders on deals with `coi_required = 1` and assembles the
-Hartford certificate request from the deal (`buildCoiRequest` in `lib/coi.ts`). It never
-submits to The Hartford; the human sends. Its only write is `coi_sent_at` plus
-`updated_at` in one `deals` update (it never touches `stage`). A COI is urgent when
-required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the
-same window as Catering-Manager `revive.coi_required_unsent`.
+## Certificate of Insurance button (deal drawer, withers-ventures-home #795)
+Deals with `coi_required = 1` show one **Certificate of Insurance** button at the top of the
+details column (`components/CoiButton.tsx`): red while a certificate is needed, green once
+`coi_sent_at` is stamped. Its label carries the newest request's stage (Requested, Sending to
+Hartford, Waiting for Hartford, Draft ready in Gmail, Failed: open to retry). A COI is urgent when
+required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the same window as
+Catering-Manager `revive.coi_required_unsent`; the popup then says the event is close.
+
+The button opens a popup (Escape closes it before the drawer) with:
+- **Hartford's own request fields**, pre-filled by `buildCoiAnswers` (`lib/coi.ts`): holder name
+  from `venue_name`, else `company`, wrapped onto up to 3 lines of 39 characters; street, city,
+  state and ZIP parsed from `venue_address` by `parseUsAddress`, else taken from `billing_*` (the
+  two are never mixed, and a part that cannot be found stays empty); written contract Yes, holder
+  Other, wording Additional Insured. `coiAnswerProblems` lists what blocks a request (empty or
+  over-long name line, empty street or city, a state not in the list, a ZIP that is not 5 or 5-4
+  digits, a ticked job description or custom wording with no text). Custom wording sends the
+  request to Hartford's review, hours to days.
+- **Request COI**: inserts a `pending` row in `coi_requests` (`supabase/crm/015_coi_requests.sql`,
+  writes in `lib/coiRequests.ts`) with `answers` as `finalizeCoiAnswers` stores them. Off while the
+  form has a problem or the deal already has an open request (pending, submitting or
+  waiting_certificate; a unique index allows one per deal).
+- **Progress** of the deal's newest request, re-read every 4 seconds while the popup is open
+  (`coiProgressLines`), and **Cancel this request** while it is pending or waiting for the
+  certificate (the only update managers may make).
+- **Mark COI sent** and its Undo, unchanged: one `deals` update of `coi_sent_at` plus `updated_at`
+  (`buildCoiSentPatch`), never `stage`; clearing asks for confirmation.
+
+The Dell `coi-worker` (withers-ventures-home `agent-chrome/`) takes each pending request as the
+database owner, submits Hartford's form with delivery to admin@ only, waits for the certificate
+in the catering mailbox (days, if Hartford reviews custom wording), and IMAP-appends a reply draft
+on the deal's thread with the PDF attached. Nothing is sent to the customer by the app or the
+worker. Until crm/015 is applied the popup says requesting is not switched on yet; the fields and
+Mark COI sent still work.
 
 ## Reschedule event and Cancel event (deal drawer)
 Two buttons on deals at Booked Unpaid, Booked Paid or Closed Marketing Event. The dialog reads
