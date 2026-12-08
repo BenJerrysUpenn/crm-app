@@ -668,7 +668,10 @@ export function syntheticLoop(now: Date): LoopFacts {
       { name: "Paul Ingram", company: "Lindell & Shaw", why: "Complained about a second email in one week.", since: etAt(addDays(weekStart, -20), 9), noteSentAt: etAt(addDays(weekStart, -17), 11) },
     ],
     volume: { ready: 4200, roomPerWeek: 420, warm: { ready: 1400, room: 120 }, cold: { ready: 2800, room: 300 } },
-    unsub: { n: 2, sends: 412 },
+    unsub: { n: 2, sends: 412, who: [
+      { name: "Dana Reyes", subject: "Your team's holiday party", sentAt: "2026-11-17T16:40:00Z", unsubAt: "2026-11-17T16:42:00Z" },
+      { name: "Sam Ortiz", subject: "A float party for the office", sentAt: "2026-11-18T20:05:00Z", unsubAt: "2026-11-19T13:10:00Z" },
+    ] },
     week: { replies: 7, leads: 3, bookings: 1, avg4: { replies: 5.5, leads: 2.25, bookings: 0.5 } },
     flagged: [],
   };

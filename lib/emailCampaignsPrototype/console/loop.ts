@@ -203,6 +203,9 @@ export type LimitsFact = {
 
 export type NoteFact = { name: string; company: string; why: string; since: string; noteSentAt: string | null };
 
+/** One loop send in the last 7 days whose person unsubscribed after it. */
+export type UnsubFact = { name: string; subject: string; sentAt: string; unsubAt: string };
+
 export type LoopFacts = {
   /** Set when any of this is not real data. */
   synthetic?: string;
@@ -236,7 +239,11 @@ export type LoopFacts = {
   };
   notes: NoteFact[];
   volume: { ready: number; roomPerWeek: number; warm: { ready: number; room: number }; cold: { ready: number; room: number } };
-  unsub: { n: number; sends: number };
+  /** The sender's unsubscribe stop (Catering-Manager sender.unsubscribe_pause): of the
+   *  loop's sends in the last 7 days, how many went to someone who unsubscribed after it.
+   *  An unsubscribe with no loop email before it (an Apollo sequence, a hand-run lane)
+   *  is not counted, as the sender does not count it. */
+  unsub: { n: number; sends: number; who: UnsubFact[] };
   week: { replies: number; leads: number; bookings: number; avg4: { replies: number; leads: number; bookings: number } };
   flagged: { draftId: string; words: string | null }[];
 };
@@ -516,10 +523,10 @@ export function loopItems(L: LoopFacts): AttentionItem[] {
         area: "Loop",
         path: ["loop", "limits"],
         pathLabel: "Loop › Limits",
-        home: { kind: "panel", panel: "limits" },
-        title: `Loop paused: ${L.unsub.n} unsubscribes in ${L.unsub.sends} sends this week`,
-        detail: `Over your limit of ${(L.limits.unsubPause * 100).toFixed(0)}%. The loop stays paused until you resume it.`,
-        fixes: ["Read your limits"],
+        home: { kind: "panel", panel: "limits", sel: "unsub" },
+        title: `Loop sends stopped: ${L.unsub.n} unsubscribes after ${L.unsub.sends} loop sends in 7 days`,
+        detail: `Over your limit of ${(L.limits.unsubPause * 100).toFixed(0)}%. Nothing to resume: sends start again by themselves once the last 7 days are back under it.`,
+        fixes: ["See who unsubscribed"],
         synthetic: tag,
       }),
     );

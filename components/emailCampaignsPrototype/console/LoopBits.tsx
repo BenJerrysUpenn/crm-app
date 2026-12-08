@@ -11,7 +11,7 @@
 // approaches carry their purpose, evidence and stop rule; one email has a
 // button bar that walks the filtered list.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttentionItem, Level, Rollup } from "@/lib/emailCampaignsPrototype/console/attention";
 import { rollup } from "@/lib/emailCampaignsPrototype/console/attention";
 import {
@@ -1155,6 +1155,33 @@ export function HistoryBody(p: PanelBits) {
   );
 }
 
+/** Who the unsubscribe stop counts: each loop send in the last 7 days whose person
+ *  unsubscribed after it. The stop's fix button opens the Limits panel at this list. */
+function UnsubList({ L, open }: { L: LoopFacts; open: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+  const { n, sends, who } = L.unsub;
+  return (
+    <div ref={ref} id="loop-unsub" className={`mt-1 rounded p-2 text-xs ${open ? "ring-1 ring-amber-400" : ""}`}>
+      <p className="text-slate-400">
+        Last 7 days: {n} {n === 1 ? "unsubscribe" : "unsubscribes"} after {sends} loop {sends === 1 ? "send" : "sends"}
+        {sends ? ` (${((n / sends) * 100).toFixed(1)}%)` : ""}. Unsubscribes from other mail (Apollo, the hand-run lanes) are not counted.
+      </p>
+      {who.length ? (
+        <ul className="mt-1 space-y-0.5">
+          {who.map((u) => (
+            <li key={`${u.name}-${u.unsubAt}`}>
+              {u.name}: &ldquo;{u.subject}&rdquo; sent {dowEt(u.sentAt)} {timeEt(u.sentAt)}, unsubscribed {dowEt(u.unsubAt)} {timeEt(u.unsubAt)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function LimitsBody(p: PanelBits) {
   const { L } = p;
   const m = L.limits;
@@ -1182,7 +1209,8 @@ export function LimitsBody(p: PanelBits) {
       <p.Row k="Baseline">{Math.round(m.baselineShare * 100)}% of each test goes to the email we sent by hand</p.Row>
       <p.Row k="Approaches">at most {m.maxLive} live per customer type (fewer settles faster)</p.Row>
       <p.Row k="Apollo">{m.apolloCredits ? `${m.apolloCredits} credits a week` : "no credits to spend"}</p.Row>
-      <p.Row k="Pause">every loop email stops if unsubscribes pass {Math.round(m.unsubPause * 100)}% in 7 days</p.Row>
+      <p.Row k="Pause">every loop email stops if unsubscribes pass {Math.round(m.unsubPause * 100)}% in 7 days, and starts again by itself once they are back under</p.Row>
+      <UnsubList L={L} open={p.nav.sel === "unsub"} />
       <H>Never</H>
       <ul className="list-disc space-y-0.5 pl-4 text-xs">
         {m.never.map((s) => (

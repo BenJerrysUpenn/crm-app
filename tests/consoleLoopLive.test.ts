@@ -10,9 +10,9 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ApproachBody, EmailBody, EmailsBody, TypeBody, WeekBody } from "@/components/emailCampaignsPrototype/console/LoopBits";
+import { ApproachBody, EmailBody, EmailsBody, LimitsBody, TypeBody, WeekBody } from "@/components/emailCampaignsPrototype/console/LoopBits";
 import type { LoopFacts } from "@/lib/emailCampaignsPrototype/console/loop";
-import { buildLoopLive, emptyLoop, limitsOf, outcomesOf, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
+import { buildLoopLive, emptyLoop, limitsOf, outcomesOf, unsubscribedAfter, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
 import { loopItems, withHistory } from "@/lib/emailCampaignsPrototype/console/loop";
 import { doneWords, reloadUrl, rpcFor, saveOutcome } from "@/lib/emailCampaignsPrototype/console/loopActions";
 import { depthOf, navQuery, nextState, popAction } from "@/lib/emailCampaignsPrototype/console/nav";
@@ -423,6 +423,53 @@ const words = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(el).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 const OFFER_ARM = { customer_type: "offer:corporate", approach_id: "holiday_letter", status: "live" as const, since: "2026-11-15T00:00:00Z", reason: "offer" };
+
+describe("the unsubscribe stop", () => {
+  // Counted as the sender counts it (Catering-Manager sender.unsubscribe_pause): a loop
+  // send in the last 7 days whose person unsubscribed after it. 2026-12-08 the console
+  // also counted an Apollo unsubscribe with no loop send and showed a stop the sender
+  // never made.
+  const unsubs: OutcomeEvent[] = [
+    ...outcomes,
+    { id: 10, prospect_id: 1, event: "unsubscribed", at: "2026-11-16T15:32:00Z", mailbox: null },
+    { id: 11, prospect_id: 99, event: "unsubscribed", at: "2026-11-17T12:00:00Z", mailbox: null },
+    { id: 12, prospect_id: 7, event: "unsubscribed", at: "2026-11-10T12:00:00Z", mailbox: null },
+  ];
+  const U = buildLoopLive(rows(), { ...ctx, outcomes: unsubs }, NOW);
+
+  it("counts only loop sends their person unsubscribed after", () => {
+    expect(U.unsub).toEqual({
+      n: 1,
+      sends: 2,
+      who: [{ name: "Person 1", subject: "Hi", sentAt: "2026-11-16T15:30:00Z", unsubAt: "2026-11-16T15:32:00Z" }],
+    });
+    expect(unsubscribedAfter(rows().sent, unsubs, new Map())[0].name).toBe("Prospect 1");
+  });
+
+  it("says sends start again by themselves, and its button opens the list on the Limits panel", () => {
+    const item = loopItems(U).find((i) => i.id === "loop:unsub")!;
+    expect(item.title).toBe("Loop sends stopped: 1 unsubscribes after 2 loop sends in 7 days");
+    expect(item.detail).toContain("sends start again by themselves");
+    expect(item.fixes).toEqual(["See who unsubscribed"]);
+    expect(item.home).toEqual({ kind: "panel", panel: "limits", sel: "unsub" });
+    const text = words(createElement(LimitsBody, { ...panel(U), nav: { panel: "limits", sel: "unsub" } }));
+    expect(text).toContain("Last 7 days: 1 unsubscribe after 2 loop sends (50.0%)");
+    expect(text).toContain("Person 1: “Hi” sent Mon, Nov 16 10:30am, unsubscribed Mon, Nov 16 10:32am");
+    expect(renderToStaticMarkup(createElement(LimitsBody, { ...panel(U), nav: { panel: "limits", sel: "unsub" } }))).toContain("ring-amber-400");
+  });
+
+  it("raises nothing under the limit, and says so on the Limits panel", () => {
+    const L = buildLoopLive(rows(), ctx, NOW);
+    expect(loopItems(L).some((i) => i.id === "loop:unsub")).toBe(false);
+    const text = words(createElement(LimitsBody, panel(L)));
+    expect(text).toContain("Last 7 days: 0 unsubscribes after 2 loop sends (0.0%)");
+    expect(renderToStaticMarkup(createElement(LimitsBody, panel(L)))).not.toContain("ring-amber-400");
+    const none = buildLoopLive(rows({ sent: [] }), ctx, NOW);
+    expect(words(createElement(LimitsBody, panel(none)))).toContain("Last 7 days: 0 unsubscribes after 0 loop sends.");
+    const one = buildLoopLive(rows({ sent: [rows().sent[0]] }), { ...ctx, outcomes: unsubs }, NOW);
+    expect(words(createElement(LimitsBody, panel(one)))).toContain("1 unsubscribe after 1 loop send (100.0%)");
+  });
+});
 
 describe("type panel", () => {
   it("says how many of the type's emails wait to send", () => {
