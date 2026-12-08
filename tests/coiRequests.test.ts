@@ -21,11 +21,11 @@ const ANSWERS: CoiAnswers = {
   wording: ["Additional Insured"],
   job_description: null,
   custom_wording: null,
-  holder_name: ["Terrain"],
-  street: "2100 Lower State Road Suite 200",
-  city: "Doylestown",
+  holder_name: ["Fernbrook Gardens"],
+  street: "400 Sample Mill Road Suite 210",
+  city: "Fernbrook",
   state: "PA",
-  zip: "18901",
+  zip: "18999",
 };
 
 function client(db: FakeDb): SupabaseClient {

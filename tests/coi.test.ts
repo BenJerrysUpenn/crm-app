@@ -175,70 +175,70 @@ describe("buildCoiSentPatch — the write contract the panel applies", () => {
 });
 
 describe("parseUsAddress — venue addresses as staff type them", () => {
-  // The first five are real venue_address values from the deals table.
+  // Synthetic addresses in the shapes staff type into venue_address.
   it("moves a suite typed after the state onto the street line", () => {
-    expect(parseUsAddress("2100 Lower State Road, Doylestown, PA Suite 200 18901")).toEqual({
-      street: "2100 Lower State Road Suite 200",
-      city: "Doylestown",
+    expect(parseUsAddress("400 Sample Mill Road, Fernbrook, PA Suite 210 18999")).toEqual({
+      street: "400 Sample Mill Road Suite 210",
+      city: "Fernbrook",
       state: "PA",
-      zip: "18901",
+      zip: "18999",
     });
   });
 
   it("keeps a floor written as its own part on the street line", () => {
-    expect(parseUsAddress("1617 John F Kennedy Blvd, Floor 20, Philadelphia, PA 19103")).toEqual({
-      street: "1617 John F Kennedy Blvd, Floor 20",
+    expect(parseUsAddress("77 Example Blvd, Floor 12, Philadelphia, PA 19100")).toEqual({
+      street: "77 Example Blvd, Floor 12",
       city: "Philadelphia",
       state: "PA",
-      zip: "19103",
+      zip: "19100",
     });
-    expect(parseUsAddress("921 Haddonfield Road, 3rd Floor, Cherry Hill, NJ 08002")).toEqual({
-      street: "921 Haddonfield Road, 3rd Floor",
-      city: "Cherry Hill",
+    expect(parseUsAddress("52 Test Pike Road, 3rd Floor, Maple Hill, NJ 08000")).toEqual({
+      street: "52 Test Pike Road, 3rd Floor",
+      city: "Maple Hill",
       state: "NJ",
-      zip: "08002",
+      zip: "08000",
     });
   });
 
   it("ignores leading space", () => {
-    expect(parseUsAddress(" 222 North 20th Street, Philadelphia, PA 19103")).toEqual({
-      street: "222 North 20th Street",
+    expect(parseUsAddress(" 18 North 90th Street, Philadelphia, PA 19100")).toEqual({
+      street: "18 North 90th Street",
       city: "Philadelphia",
       state: "PA",
-      zip: "19103",
+      zip: "19100",
     });
   });
 
   it("reads a ZIP+4 written as its own part", () => {
-    expect(parseUsAddress("51 St Georges Rd, Ardmore, PA, 19003-2405")).toEqual({
-      street: "51 St Georges Rd",
-      city: "Ardmore",
+    expect(parseUsAddress("6 St Example Rd, Lindenvale, PA, 19000-1234")).toEqual({
+      street: "6 St Example Rd",
+      city: "Lindenvale",
       state: "PA",
-      zip: "19003-2405",
+      zip: "19000-1234",
     });
   });
 
   it("reads a state typed after the city with no comma", () => {
-    expect(parseUsAddress("3401 Walnut St, Philadelphia PA 190042020")).toEqual({
-      street: "3401 Walnut St",
+    expect(parseUsAddress("1200 Sample St, Philadelphia PA 191009876")).toEqual({
+      street: "1200 Sample St",
       city: "Philadelphia",
       state: "PA",
-      zip: "19004-2020",
+      zip: "19100-9876",
     });
   });
 
   it("leaves the city empty when it cannot be told from the street", () => {
-    expect(parseUsAddress("3401 Walnut St Philadelphia, PA 19104")).toEqual({
-      street: "3401 Walnut St Philadelphia",
+    expect(parseUsAddress("1200 Sample St Philadelphia, PA 19100")).toEqual({
+      street: "1200 Sample St Philadelphia",
       city: "",
       state: "PA",
-      zip: "19104",
+      zip: "19100",
     });
   });
 
   it("leaves city and state empty when there is no state code", () => {
-    expect(parseUsAddress("Irvine Auditorium, 3401 Spruce St")).toEqual({
-      street: "Irvine Auditorium, 3401 Spruce St",
+    expect(parseUsAddress("Example Hall, 900 Sample St")).toEqual({
+      street: "Example Hall, 900 Sample St",
       city: "",
       state: "",
       zip: "",
@@ -262,7 +262,7 @@ describe("normalizeZip and isUsState", () => {
   it("writes a 9-digit ZIP as 5-4 and leaves anything else as typed", () => {
     expect(normalizeZip("190032405")).toBe("19003-2405");
     expect(normalizeZip(" 19003-2405 ")).toBe("19003-2405");
-    expect(normalizeZip("18901")).toBe("18901");
+    expect(normalizeZip("18999")).toBe("18999");
     expect(normalizeZip("1890")).toBe("1890");
   });
   it("knows the states and DC, in any case", () => {
@@ -275,7 +275,7 @@ describe("normalizeZip and isUsState", () => {
 
 describe("wrapHolderName — Hartford's three lines of 39", () => {
   it("keeps a short name on one line", () => {
-    expect(wrapHolderName("Terrain")).toEqual(["Terrain"]);
+    expect(wrapHolderName("Fernbrook Gardens")).toEqual(["Fernbrook Gardens"]);
     expect(wrapHolderName("")).toEqual([""]);
   });
 
@@ -308,9 +308,9 @@ describe("buildCoiAnswers — the form pre-filled from a deal", () => {
     const a = buildCoiAnswers(
       mkDeal({
         coi_required: 1,
-        venue_name: "Terrain",
+        venue_name: "Fernbrook Gardens",
         company: "Other Co",
-        venue_address: "2100 Lower State Road, Doylestown, PA Suite 200 18901",
+        venue_address: "400 Sample Mill Road, Fernbrook, PA Suite 210 18999",
         billing_street: "99 Other St",
         billing_city: "Camden",
         billing_state: "NJ",
@@ -323,11 +323,11 @@ describe("buildCoiAnswers — the form pre-filled from a deal", () => {
       wording: ["Additional Insured"],
       job_description: null,
       custom_wording: null,
-      holder_name: ["Terrain"],
-      street: "2100 Lower State Road Suite 200",
-      city: "Doylestown",
+      holder_name: ["Fernbrook Gardens"],
+      street: "400 Sample Mill Road Suite 210",
+      city: "Fernbrook",
       state: "PA",
-      zip: "18901",
+      zip: "18999",
     });
     expect(coiAnswerProblems(a)).toEqual([]);
   });
@@ -337,16 +337,16 @@ describe("buildCoiAnswers — the form pre-filled from a deal", () => {
       mkDeal({
         coi_required: 1,
         venue_name: "  ",
-        company: " Penn Alumni Relations ",
-        billing_street: " 3535 Market St ",
+        company: " Example Alumni Office ",
+        billing_street: " 500 Sample Ave ",
         billing_city: "Philadelphia",
         billing_state: "pa",
-        billing_zip: "191042020",
+        billing_zip: "191009876",
       }),
     );
-    expect(a.holder_name).toEqual(["Penn Alumni Relations"]);
+    expect(a.holder_name).toEqual(["Example Alumni Office"]);
     expect(coiAddressFromDeal(mkDeal({ billing_state: "Pennsylvania" })).state).toBe("Pennsylvania");
-    expect([a.street, a.city, a.state, a.zip]).toEqual(["3535 Market St", "Philadelphia", "PA", "19104-2020"]);
+    expect([a.street, a.city, a.state, a.zip]).toEqual(["500 Sample Ave", "Philadelphia", "PA", "19100-9876"]);
   });
 
   it("leaves everything empty on a deal with no holder or address, and says what is missing", () => {
@@ -369,11 +369,11 @@ const READY: CoiAnswers = {
   wording: ["Additional Insured"],
   job_description: null,
   custom_wording: null,
-  holder_name: ["Terrain"],
-  street: "2100 Lower State Road Suite 200",
-  city: "Doylestown",
+  holder_name: ["Fernbrook Gardens"],
+  street: "400 Sample Mill Road Suite 210",
+  city: "Fernbrook",
   state: "PA",
-  zip: "18901",
+  zip: "18999",
 };
 
 describe("coiAnswerProblems — what stops Request COI", () => {
@@ -417,7 +417,7 @@ describe("coiAnswerProblems — what stops Request COI", () => {
         ...READY,
         wording: [JOB_DESCRIPTION_WORDING, CUSTOM_WORDING],
         job_description: "PO 4471",
-        custom_wording: "Terrain is additional insured.",
+        custom_wording: "Fernbrook Gardens is additional insured.",
       }),
     ).toEqual([]);
   });
@@ -435,11 +435,11 @@ describe("finalizeCoiAnswers — the answers exactly as stored", () => {
         wording: [CUSTOM_WORDING, "Additional Insured"],
         job_description: "left over from an untick",
         custom_wording: "  Exact words.  ",
-        holder_name: [" Terrain ", "", "  "],
+        holder_name: [" Fernbrook Gardens ", "", "  "],
         street: " 1 Main St ",
-        city: " Doylestown ",
+        city: " Fernbrook ",
         state: "pa",
-        zip: "189011234",
+        zip: "189991234",
       }),
     ).toEqual({
       written_contract: true,
@@ -447,11 +447,11 @@ describe("finalizeCoiAnswers — the answers exactly as stored", () => {
       wording: ["Additional Insured", CUSTOM_WORDING],
       job_description: null,
       custom_wording: "Exact words.",
-      holder_name: ["Terrain"],
+      holder_name: ["Fernbrook Gardens"],
       street: "1 Main St",
-      city: "Doylestown",
+      city: "Fernbrook",
       state: "PA",
-      zip: "18901-1234",
+      zip: "18999-1234",
     });
   });
 
@@ -612,8 +612,8 @@ describe("withWording and withHolderLine — the popup's edits", () => {
   });
 
   it("sets a holder-name line, adding empty lines before it", () => {
-    expect(withHolderLine(READY, 2, "Attn: Events").holder_name).toEqual(["Terrain", "", "Attn: Events"]);
-    expect(withHolderLine(READY, 0, "Terrain Gardens").holder_name).toEqual(["Terrain Gardens"]);
-    expect(READY.holder_name).toEqual(["Terrain"]);
+    expect(withHolderLine(READY, 2, "Attn: Events").holder_name).toEqual(["Fernbrook Gardens", "", "Attn: Events"]);
+    expect(withHolderLine(READY, 0, "Fernbrook Hall").holder_name).toEqual(["Fernbrook Hall"]);
+    expect(READY.holder_name).toEqual(["Fernbrook Gardens"]);
   });
 });

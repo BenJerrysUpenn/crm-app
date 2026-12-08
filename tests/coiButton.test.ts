@@ -24,8 +24,8 @@ function mkDeal(overrides: Partial<Deal> = {}): Deal {
     contact_first_name: "Test",
     contact_last_name: "Person",
     event_date: "2099-06-01",
-    venue_name: "Terrain",
-    venue_address: "2100 Lower State Road, Doylestown, PA Suite 200 18901",
+    venue_name: "Fernbrook Gardens",
+    venue_address: "400 Sample Mill Road, Fernbrook, PA Suite 210 18999",
     coi_required: 1,
     coi_sent_at: null,
   };
@@ -96,12 +96,12 @@ describe("the deal drawer's COI button", () => {
 describe("the COI popup", () => {
   it("shows Hartford's fields pre-filled from the deal, and the short how-it-works line", () => {
     const html = dialog(mkDeal(), { state: "ready", latest: null });
-    expect(html).toContain('value="Terrain"');
-    expect(html).toContain('value="2100 Lower State Road Suite 200"');
-    expect(html).toContain('value="Doylestown"');
+    expect(html).toContain('value="Fernbrook Gardens"');
+    expect(html).toContain('value="400 Sample Mill Road Suite 210"');
+    expect(html).toContain('value="Fernbrook"');
     expect(html).toContain('<option value="PA" selected="">PA</option>');
-    expect(html).toContain('value="18901"');
-    expect(html).toContain("7/39");
+    expect(html).toContain('value="18999"');
+    expect(html).toContain("17/39");
     expect(html).toContain("the certificate comes back to admin@");
     expect(html).toContain("Nothing goes to the customer until you send the draft reply yourself.");
     expect(html).toContain("No certificate requested for this deal yet.");
@@ -130,7 +130,7 @@ describe("the COI popup", () => {
   it("still opens with the fields and Mark COI sent before migration 015, and says requesting is off", () => {
     const html = dialog(mkDeal(), { state: "not_set_up" });
     expect(html).toContain("Requesting from here is not switched on yet.");
-    expect(html).toContain('value="Terrain"');
+    expect(html).toContain('value="Fernbrook Gardens"');
     expect(html).toContain("Mark COI sent");
     expect(html).toMatch(/disabled=""[^>]*>Request COI/);
   });
