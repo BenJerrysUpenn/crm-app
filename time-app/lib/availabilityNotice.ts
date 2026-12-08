@@ -176,15 +176,20 @@ async function putBack(supabase: ReturnType<typeof createAdminClient>, claimed: 
 /**
  * The email's lines for one scheduler: one per person who changed their
  * availability, by name, with the dates and weekdays they changed. The
- * scheduler's own changes are left out.
+ * scheduler's own changes are left out, and so is a date already before
+ * `today` (the email's New York day): a schedule for a day gone by needs no
+ * one. A late email, after the claim failed for weeks (bj-finance #834),
+ * would otherwise list every such day.
  */
-export function availabilityDigestLines(claimed: Claimed[], names: Map<string, string | null>, schedulerId: string): string[] {
+export function availabilityDigestLines(claimed: Claimed[], names: Map<string, string | null>, schedulerId: string, today: string): string[] {
   const byPerson = new Map<string, AvailabilityChange>();
   for (const c of claimed) {
     if (c.employee_id === schedulerId) continue;
     const change = byPerson.get(c.employee_id) ?? { dates: [], weekdays: [] };
-    if (c.changed_date) change.dates.push(c.changed_date.slice(0, 10));
-    else if (c.changed_weekday !== null && c.changed_weekday !== undefined) change.weekdays.push(Number(c.changed_weekday));
+    if (c.changed_date) {
+      const date = c.changed_date.slice(0, 10);
+      if (date >= today) change.dates.push(date);
+    } else if (c.changed_weekday !== null && c.changed_weekday !== undefined) change.weekdays.push(Number(c.changed_weekday));
     byPerson.set(c.employee_id, change);
   }
   return [...byPerson]
@@ -226,7 +231,7 @@ export async function sendAvailabilityDigest(now: number = Date.now()): Promise<
   for (const s of schedulersRead.people) {
     const prefs = s.notif_prefs ?? {};
     if (!wants(prefs, AVAILABILITY_TYPE) || !wants(prefs, "email")) continue;
-    const lines = availabilityDigestLines(claimed, names, s.id);
+    const lines = availabilityDigestLines(claimed, names, s.id, day);
     if (!lines.length) continue;
     const { sent_email } = await sendOnChannels({
       prefs,
