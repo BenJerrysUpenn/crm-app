@@ -165,6 +165,20 @@ test("ticking On schedule back on, or editing something else, moves no shift", a
   assert.equal(owner(1), SAM);
 });
 
+test("a shift given to someone else while their shifts are being opened stays with its new owner", async () => {
+  seed([FUTURE_A(), FUTURE_B()]);
+  // Between the read of Sam's shifts and the write that opens them, another
+  // manager hands shift 1 to Jo.
+  db.beforeWrite = (table) => {
+    if (table !== "shifts") return;
+    db.beforeWrite = null;
+    db.rows("shifts").find((s) => s.id === 1)!.employee_id = JO;
+  };
+  assert.equal((await patch(SAM, { active: false })).status, 200);
+  assert.equal(owner(1), JO);
+  assert.equal(owner(2), null);
+});
+
 test("a refused save moves no shift", async () => {
   seed([FUTURE_A()]);
   db.missingColumns = { profiles: ["archived_at"] };
