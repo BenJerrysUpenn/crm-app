@@ -40,7 +40,7 @@
 //                         totals count it, but the week's own % is the days
 //                         it was open (Alina, 2026-12-09: "just make it out of
 //                         the open days"). A weekday the season closes every
-//                         week is not a closed day here: the salary covers it.
+//                         week is not set apart here: its salary stays in the open-day figures.
 //   Actual $              hourly labor + salaried labor (open days).
 //   Actual %              actual $ / sales.
 //   Target %              the board's total payroll target in force on each

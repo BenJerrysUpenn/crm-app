@@ -668,7 +668,7 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
           A day the shop was closed (a closed day on the Targets tab, or a &ldquo;Business closed&rdquo; note on the schedule) has no
           sales, but the salaried pay for it is still paid. So a week with closed days is judged on the days it was open: its bar
           leaves the closed days&rsquo; salary out, and the figures above the chart add it back in, as dollars and as hours.
-          &ldquo;Show numbers&rdquo; lists it as salary on closed days. A weekday the store closes every week is not a closed day here.
+          &ldquo;Show numbers&rdquo; lists it as salary on closed days. A weekday the store closes every week is not set apart: its salary stays in the bar.
         </p>
         <p>
           Marketing work (punches on Marketing shifts and on any shift of a marketing deal) has its own budget and no sales of its own,
