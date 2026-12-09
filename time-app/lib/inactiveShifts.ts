@@ -63,7 +63,7 @@ export async function releaseFutureShifts(
     .update({ employee_id: null })
     .in("id", shifts.map((s) => s.id))
     .eq("employee_id", employeeId)
-    .select("id, starts_at, ends_at, position");
+    .select("id");
   if (write.error) return { ok: false, error: write.error.message };
   const opened = new Set(((write.data ?? []) as { id: number }[]).map((r) => r.id));
   return { ok: true, released: shifts.filter((s) => opened.has(s.id)) };
