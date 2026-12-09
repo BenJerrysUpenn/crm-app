@@ -446,6 +446,14 @@ test("if the active flags cannot be read the check says unavailable, never a pas
   assert.deepEqual(body, { error: "coverage_unavailable" });
 });
 
+test("a week of only open shifts is still checked: its hours are gaps, not unavailable", async () => {
+  seed(DATES.map((d) => shift(null, d, "12:00", "22:00")), storeSetup());
+  const { status, body } = await runCheck();
+  assert.equal(status, 200);
+  assert.equal(body.gaps.length, 7);
+  assert.deepEqual(body.gaps[0], { date: "2026-12-06", from: "12:00", to: "22:00" });
+});
+
 test("openIfInactive opens only the inactive person's shifts", () => {
   const rows = [{ employee_id: SAM }, { employee_id: JO }, { employee_id: null }];
   assert.deepEqual(openIfInactive(rows, new Set([SAM])), [{ employee_id: null }, { employee_id: JO }, { employee_id: null }]);
