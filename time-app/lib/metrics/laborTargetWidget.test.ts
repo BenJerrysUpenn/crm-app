@@ -269,3 +269,20 @@ test("a week the shop was closed for part of: its bar is the open days, a line u
   // A week with no closed day has no line and a blank cell.
   assert.doesNotMatch(text(render({})), /shop closed/);
 });
+
+test("closed days are named as the shop had them: one day alone, scattered days listed, and no salary figure when it is unknown", () => {
+  const one = wk("2030-10-06", "2030-10-12", { closedSalary: 50, closedDays: [{ date: "2030-10-09", label: null }] });
+  const scattered = wk("2030-10-13", "2030-10-19", {
+    closedSalary: 100, closedDays: [{ date: "2030-10-14", label: "Repairs" }, { date: "2030-10-16", label: "Holiday" }],
+  });
+  const unknown = wk("2030-10-20", "2030-10-26", { salaried: null, closedSalary: null, closedDays: [{ date: "2030-10-22", label: "Snow" }] });
+  const range: WeekRange = { from: "2030-10-06", to: "2030-10-20" };
+  const t = text(render({ from: range.from, to: range.to }, { weeks: [one, scattered, unknown], defaultRange: range }));
+  assert.match(t, /Oct 6: shop closed Oct 9\. The bar is the days it was open; the \$50 of salary/);
+  assert.match(t, /Oct 13: shop closed Oct 14, Oct 16 \(Repairs, Holiday\)\. The bar/);
+  assert.match(t, /Oct 20: shop closed Oct 22 \(Snow\)\. The bar is the days it was open\./);
+  const cells = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: [one, scattered, unknown], range })));
+  assert.match(cells, /\$350 \$50, Oct 9 29\.2%/);
+  assert.match(cells, /\$350 \$100, Oct 14, Oct 16 \(Repairs, Holiday\) 29\.2%/);
+  assert.match(cells, /n\/a n\/a 29\.2%/); // salaried and the closed-day salary both unknown, never $0
+});
