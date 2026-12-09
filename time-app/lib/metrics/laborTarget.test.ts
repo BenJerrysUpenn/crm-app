@@ -511,6 +511,16 @@ test("closed days come from closed store-hours exceptions and from each day unde
   assert.deepEqual(days, [
     { date: "2030-10-01", label: "Shut for repairs" },
     { date: "2030-10-02", label: "Shut for repairs" },
-    { date: "2030-10-09", label: "Holiday" },
+    { date: "2030-10-09", label: null }, // the untitled note wins over the exception, as everywhere else
   ]);
+});
+
+test("a day with both a closed exception and a Business closed note is named by the note, as resolveOpenWindow names it everywhere else", () => {
+  const days = closedDaysIn(
+    "2030-10-01",
+    "2030-10-31",
+    [{ date: "2030-10-09", label: "Targets-tab name", is_closed: true }],
+    [{ start_date: "2030-10-09", end_date: "2030-10-09", title: "Note name" }],
+  );
+  assert.deepEqual(days, [{ date: "2030-10-09", label: "Note name" }]);
 });

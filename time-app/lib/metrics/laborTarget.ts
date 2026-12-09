@@ -66,7 +66,7 @@ import { boardOn } from "../controlBoard/board.ts";
 import type { Derived } from "../controlBoard/math.ts";
 import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
 import type { SalariedProfile } from "../controlBoard/load.ts";
-import type { ClosedDateRange, StoreHoursException } from "../coverage.ts";
+import { resolveOpenWindow, type ClosedDateRange, type StoreHoursException } from "../coverage.ts";
 import { addDays, eachDay } from "./dates.ts";
 import { laborWeekStarts } from "./weekRange.ts";
 
@@ -162,18 +162,15 @@ export function laborWindow(today: string): { from: string; to: string } {
 /**
  * The one-off days the shop was shut between `from` and `to`, oldest first: a
  * closed store_hours_exceptions row (a Targets-tab closed day) or a day under
- * a "Business closed" note. A day with both is named by its exception.
+ * a "Business closed" note, resolved as every other reader resolves them
+ * (resolveOpenWindow: a note wins and names the day). No store-hours rows go
+ * in, so a weekday the store closes every week is not set apart.
  */
 export function closedDaysIn(from: string, to: string, exceptions: StoreHoursException[], ranges: ClosedDateRange[]): ClosedDay[] {
-  const out = new Map<string, ClosedDay>();
-  for (const r of ranges) {
-    const start = r.start_date > from ? r.start_date : from;
-    const end = r.end_date < to ? r.end_date : to;
-    if (start > end) continue;
-    for (const d of eachDay(start, end)) out.set(d, { date: d, label: r.title ?? null });
-  }
-  for (const e of exceptions) if (e.is_closed && e.date >= from && e.date <= to) out.set(e.date, { date: e.date, label: e.label ?? null });
-  return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  return eachDay(from, to).flatMap((date) => {
+    const w = resolveOpenWindow(date, [], exceptions, ranges);
+    return w.state === "closed" ? [{ date, label: w.label ?? null }] : [];
+  });
 }
 
 /** Fixed payroll is a year's cost: a day carries a 365th of it. */
