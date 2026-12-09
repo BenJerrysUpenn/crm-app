@@ -83,7 +83,7 @@ test("a deal in both the event-date and the created-date windows is counted once
 test("a deal credited to an advocate partner reaches the new-enquiries scoreboard as a referral", async () => {
   db.tables.deals.push(deal({ id: 3, source: "phone", lead_source: "referral" }));
   const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
-  assert.deepEqual(data.leads?.at(-1), { week: "2026-10-04", total: 3, form: 2, email: 0, phone: 0, referral: 1, other: 0 });
+  assert.deepEqual(data.leads?.at(-1), { week: "2026-10-04", total: 3, form: 2, ad: 0, email: 0, phone: 0, referral: 1, other: 0 });
 });
 
 test("the targets come from the sales_targets table, its amounts as numbers", async () => {

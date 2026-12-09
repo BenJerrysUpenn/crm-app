@@ -3,7 +3,9 @@
 // quote-to-booking. All from the CRM tables the page can already read.
 //
 //   Leads             deals created that week (New York day of created_at),
-//                     archived rows left out. By source: form, email, phone,
+//                     archived rows left out. By source: form (benjerry.com
+//                     catering form), ad (an ad's instant form, source =
+//                     'ad_form', Catering-Manager migration 024), email, phone,
 //                     referral (credited to an advocate partner, i.e.
 //                     deals.lead_source = 'referral', whatever the intake
 //                     source), other (walk-in, other, unknown). A referral is
@@ -22,8 +24,8 @@ import { weekOf, monthStart, nyDay } from "./dates.ts";
 import { CLOSED_STAGES, QUOTED_STAGES, createdDay, isBooked, type DealRow } from "./catering.ts";
 import { round3 } from "./round.ts";
 
-export type LeadSource = "form" | "email" | "phone" | "referral" | "other";
-export const LEAD_SOURCES: LeadSource[] = ["form", "email", "phone", "referral", "other"];
+export type LeadSource = "form" | "ad" | "email" | "phone" | "referral" | "other";
+export const LEAD_SOURCES: LeadSource[] = ["form", "ad", "email", "phone", "referral", "other"];
 
 // A deal credited to an advocate partner carries deals.lead_source = 'referral'
 // (Catering-Manager migration 029; stamped only when lead_source was empty and a
@@ -32,13 +34,14 @@ export const LEAD_SOURCES: LeadSource[] = ["form", "email", "phone", "referral",
 // of hiding inside form/phone/other (withers-ventures-home #245).
 export function leadSource(d: Pick<DealRow, "source" | "lead_source">): LeadSource {
   if (d.lead_source === "referral") return "referral";
+  if (d.source === "ad_form") return "ad";
   return d.source === "form" || d.source === "email" || d.source === "phone" ? d.source : "other";
 }
 
 export type LeadWeek = { week: string; total: number } & Record<LeadSource, number>;
 
 export function leadsByWeek(deals: DealRow[], weeks: string[]): LeadWeek[] {
-  const rows = new Map(weeks.map((w) => [w, { week: w, total: 0, form: 0, email: 0, phone: 0, referral: 0, other: 0 } as LeadWeek]));
+  const rows = new Map(weeks.map((w) => [w, { week: w, total: 0, form: 0, ad: 0, email: 0, phone: 0, referral: 0, other: 0 } as LeadWeek]));
   for (const d of deals) {
     if (d.archived) continue;
     const day = createdDay(d);

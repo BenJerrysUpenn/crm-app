@@ -8,6 +8,7 @@ import { sendAvailabilityDigest } from "@/lib/availabilityNotice";
 import type { TimeEntry } from "@/lib/types";
 import { NextResponse } from "next/server";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { inactiveIdsAmong } from "@/lib/inactiveShifts";
 
 export const dynamic = "force-dynamic";
 // force-dynamic alone does not stop Next caching the fetches this route makes
@@ -75,6 +76,15 @@ async function alreadySent(
   return !!data;
 }
 
+async function withoutInactive<T extends { employee_id: unknown }>(
+  supabase: ReturnType<typeof createAdminClient>,
+  rows: T[],
+): Promise<T[]> {
+  const inactive = await inactiveIdsAmong(supabase, rows.map((r) => r.employee_id as string | null));
+  if (!inactive) return rows;
+  return rows.filter((r) => !inactive.has(r.employee_id as string));
+}
+
 export async function GET(request: Request) {
   if (!authorized(request))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -88,7 +98,7 @@ export async function GET(request: Request) {
   // at least the (shorter) employee grace old.
   const lower = sinceISO;
   const upper = new Date(now - settings.employee_clockin_grace_min * 60000).toISOString();
-  const { data: shifts, error } = await supabase
+  const { data: shiftRows, error } = await supabase
     .from("shifts")
     .select("id, employee_id, starts_at, ends_at, position, profiles(full_name, phone)")
     .eq("published", true)
@@ -96,6 +106,11 @@ export async function GET(request: Request) {
     .gte("starts_at", lower)
     .lte("starts_at", upper);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // A shift still assigned to someone who is no longer on the schedule is
+  // effectively open: nobody is told they missed it (lib/inactiveShifts.ts).
+  // If the lookup fails nothing is dropped, so a bad read never silences a
+  // real person's alert.
+  const shifts = await withoutInactive(supabase, shiftRows ?? []);
 
   const flaggedEmp: number[] = [];
   const flaggedMgr: number[] = [];
@@ -109,7 +124,7 @@ export async function GET(request: Request) {
     .select("id, phone")
     .in("role", MANAGER_ROLES);
 
-  for (const s of shifts ?? []) {
+  for (const s of shifts) {
     const startMs = new Date(s.starts_at).getTime();
     const minsLate = (now - startMs) / 60000;
 
@@ -166,14 +181,15 @@ export async function GET(request: Request) {
 
   // ---- Pre-shift reminders: shifts starting within the reminder lead time ----
   const reminded: number[] = [];
-  const { data: soon } = await supabase
+  const { data: soonRows } = await supabase
     .from("shifts")
     .select("id, employee_id, starts_at, ends_at, position, profiles(full_name, phone)")
     .eq("published", true)
     .not("employee_id", "is", null)
     .gte("starts_at", new Date(now).toISOString())
     .lte("starts_at", new Date(now + settings.shift_reminder_lead_min * 60000).toISOString());
-  for (const s of soon ?? []) {
+  const soon = await withoutInactive(supabase, soonRows ?? []);
+  for (const s of soon) {
     if (await alreadySent(supabase, "shift_reminder", s.employee_id as string, s.id as number, sinceISO)) continue;
     const prof = (s as any).profiles;
     const email = await emailForUser(s.employee_id as string);
@@ -257,7 +273,7 @@ export async function GET(request: Request) {
     .lt("created_at", new Date(now - 30 * 24 * 3600000).toISOString());
 
   return NextResponse.json({
-    checked: shifts?.length ?? 0,
+    checked: shifts.length,
     unreadable,
     flaggedEmployee: flaggedEmp,
     flaggedManager: flaggedMgr,

@@ -122,6 +122,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["time-app/supabase/migration_48*.sql", "time-app/lib/shiftNotice.ts", "time-app/lib/availabilityNotice.ts", "time-app/lib/repeatUntil.ts", "time-app/app/api/availability/**", "time-app/components/AvailabilityCalendar.tsx"]
     docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/supabase/migration_55*.sql"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["time-app/app/api/shifts/**", "time-app/lib/notify.ts", "time-app/lib/notifPrefs.ts", "time-app/lib/availabilityCheck.ts", "time-app/lib/availabilityRows.ts"]
     docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["time-app/app/api/cron/missed-clockins/route.ts"]
@@ -142,6 +144,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["lib/eventChange.ts", "app/api/deals/*/event-change/**", "components/EventChangeDialog.tsx"]
     docs: [README.md]
+  - paths: ["lib/coi.ts", "lib/coiRequests.ts", "components/CoiButton.tsx", "supabase/crm/015_coi_requests*.sql"]
+    docs: [README.md]
   - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx"]
     docs: [README.md, docs/call-desk.md]
   - paths: ["lib/boardDeals.ts", "app/page.tsx"]
@@ -152,6 +156,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["app/email-campaigns/**", "app/api/email-campaigns/**", "lib/emailCampaignsPrototype/**", "components/emailCampaignsPrototype/**", "supabase/crm/013*.sql", "supabase/crm/014*.sql"]
     docs: [README.md]
+  - paths: ["time-app/lib/inactiveShifts.ts", "time-app/lib/teamArchive.ts", "time-app/app/api/profiles/*/route.ts"]
+    docs: [README.md, time-app/docs/staffing.md]
   - paths: ["lib/snooze.ts", "lib/snoozeWrite.ts", "components/SnoozeControl.tsx", "components/DealCard.tsx", "components/KanbanColumn.tsx"]
     docs: [README.md, GLOSSARY.md]
   - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
@@ -164,6 +170,8 @@ documentation_map:
     docs: [indeed-cv-downloader/README.md]
   - paths: ["supabase/crm/backfills/*.py"]
     docs: [supabase/crm/backfills/README.md]
+  - paths: ["app/enquiries/**", "app/api/enquiries/**", "components/EnquiryQueue.tsx", "lib/nonFormCandidates.ts"]
+    docs: [README.md]
 
 deploy_notes: >-
   This repository deploys through Vercel previews: every branch gets a preview URL, the

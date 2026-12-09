@@ -98,7 +98,7 @@ run in this order and stop at the first failure; Retry re-runs from there.
 | `auth_ban` | auto | `auth.admin.updateUserById(id, { ban_duration: "876000h" })`. Account and time entries kept. |
 | `sessions_revoke` | auto | `rpc("revoke_user_sessions")` deletes `auth.sessions` and `auth.refresh_tokens` rows. |
 | `role_employee` | auto | Removes manager access. |
-| `mark_inactive` | auto | `active = false`, `last_day` set. |
+| `mark_inactive` | auto | `active = false`, `last_day` set; their upcoming shifts become open shifts (`releaseFutureShifts`), and a failure there fails the step so it can be re-run. |
 | `fob_unassign` | auto | Deletes their `staff_cards` rows; card ids kept in the step result. |
 | `slack_deactivate` | worker | Deactivate, never delete. |
 | `square_deactivate` | worker | Deactivate: clears the passcode and Team App access. |

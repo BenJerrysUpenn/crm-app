@@ -10,9 +10,9 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ApproachBody, EmailBody, EmailsBody, TypeBody, WeekBody } from "@/components/emailCampaignsPrototype/console/LoopBits";
+import { ApproachBody, EmailBody, EmailsBody, LimitsBody, TypeBody, WeekBody } from "@/components/emailCampaignsPrototype/console/LoopBits";
 import type { LoopFacts } from "@/lib/emailCampaignsPrototype/console/loop";
-import { buildLoopLive, emptyLoop, limitsOf, outcomesOf, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
+import { buildLoopLive, emptyLoop, limitsOf, outcomesOf, unsubscribedAfter, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
 import { loopItems, withHistory } from "@/lib/emailCampaignsPrototype/console/loop";
 import { doneWords, reloadUrl, rpcFor, saveOutcome } from "@/lib/emailCampaignsPrototype/console/loopActions";
 import { depthOf, navQuery, nextState, popAction } from "@/lib/emailCampaignsPrototype/console/nav";
@@ -22,7 +22,7 @@ import type { OutcomeEvent } from "@/lib/emailCampaignsPrototype/console/load";
 const NOW = new Date("2026-11-17T20:00:00Z");
 
 const LIMITS = {
-  sending: { daily_cap: 200, baseline_share: 0.2, max_live_approaches: 4, cold_enabled: true, apollo_credits_per_week: 0, unsubscribe_pause_share: 0.02 },
+  sending: { daily_cap: 200, baseline_share: 0.2, max_live_approaches: 4, cold_enabled: true, apollo_credits_per_week: 0 },
   audience: { hold_back_months: 6, never_email_addresses: ["a@x.test"], never_email_domains: [], min_days_before_event: 14 },
   copy: { never: ["No promo code."], suggestions: ["One ask."], allowed_offers: ["hot_chocolate_float_party"] },
   occasions: { approved_ask: [] },
@@ -423,6 +423,73 @@ const words = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(el).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 const OFFER_ARM = { customer_type: "offer:corporate", approach_id: "holiday_letter", status: "live" as const, since: "2026-11-15T00:00:00Z", reason: "offer" };
+
+describe("unsubscribes after loop sends", () => {
+  // A loop send in the last 7 days whose person unsubscribed after it. An Apollo
+  // unsubscribe with no loop send is not counted. Information only: an unsubscribe
+  // never stops the loop.
+  const unsubs: OutcomeEvent[] = [
+    ...outcomes,
+    { id: 10, prospect_id: 1, event: "unsubscribed", at: "2026-11-16T15:32:00Z", mailbox: null },
+    { id: 11, prospect_id: 99, event: "unsubscribed", at: "2026-11-17T12:00:00Z", mailbox: null },
+    { id: 12, prospect_id: 7, event: "unsubscribed", at: "2026-11-10T12:00:00Z", mailbox: null },
+  ];
+  const U = buildLoopLive(rows(), { ...ctx, outcomes: unsubs }, NOW);
+
+  it("counts only loop sends their person unsubscribed after", () => {
+    expect(U.unsub).toEqual({
+      sends: 2,
+      who: [{ name: "Person 1", subject: "Hi", sentAt: "2026-11-16T15:30:00Z", unsubAt: "2026-11-16T15:32:00Z" }],
+    });
+    expect(unsubscribedAfter(rows().sent, unsubs, new Map())[0].name).toBe("Prospect 1");
+  });
+
+  it("never raises a stop, and lists who unsubscribed on the Limits panel", () => {
+    // A 50% unsubscribe share raises exactly what the same loop with no unsubscribes raises.
+    expect(loopItems(U)).toEqual(loopItems(buildLoopLive(rows(), ctx, NOW)));
+    expect(loopItems(U).some((i) => /unsubscri/i.test(`${i.title} ${i.detail}`))).toBe(false);
+    const text = words(createElement(LimitsBody, panel(U)));
+    expect(text).toContain("Unsubscribes: never stop sending: mailbox health depends on spam complaints and bounces");
+    expect(text).toContain("Last 7 days: 1 unsubscribe after 2 loop sends (50.0%)");
+    expect(text).toContain("Person 1: “Hi” sent Mon, Nov 16 10:30am, unsubscribed Mon, Nov 16 10:32am");
+    expect(text).not.toContain("Pause:");
+  });
+
+  it("counts each send once, only sends in the last 7 days, earliest unsubscribe first", () => {
+    // NOW is Tue 17 Nov 20:00Z, so the 7 days start Tue 10 Nov 20:00Z.
+    const send = (prospect_id: number, done_at: string, subject: string) => ({ ...rows().sent[0], sequence_id: prospect_id, prospect_id, subject, done_at });
+    const sent = [
+      send(2, "2026-11-16T15:30:00Z", "Two"),
+      send(3, "2026-11-16T14:00:00Z", "Three"),
+      send(4, "2026-11-09T15:00:00Z", "Four"),
+    ];
+    const events: OutcomeEvent[] = [
+      { id: 20, prospect_id: 2, event: "unsubscribed", at: "2026-11-17T10:00:00Z", mailbox: null },
+      { id: 21, prospect_id: 2, event: "unsubscribed", at: "2026-11-17T11:00:00Z", mailbox: null },
+      { id: 30, prospect_id: 3, event: "unsubscribed", at: "2026-11-16T20:00:00Z", mailbox: null },
+      { id: 40, prospect_id: 4, event: "unsubscribed", at: "2026-11-12T12:00:00Z", mailbox: null },
+    ];
+    expect(buildLoopLive(rows({ sent }), { ...ctx, outcomes: events }, NOW).unsub).toEqual({
+      sends: 2,
+      who: [
+        { name: "Person 3", subject: "Three", sentAt: "2026-11-16T14:00:00Z", unsubAt: "2026-11-16T20:00:00Z" },
+        { name: "Person 2", subject: "Two", sentAt: "2026-11-16T15:30:00Z", unsubAt: "2026-11-17T10:00:00Z" },
+      ],
+    });
+  });
+
+  it("says so on the Limits panel when nobody unsubscribed", () => {
+    const L = buildLoopLive(rows(), ctx, NOW);
+    expect(words(createElement(LimitsBody, panel(L)))).toContain("Last 7 days: 0 unsubscribes after 2 loop sends (0.0%)");
+  });
+
+  it("words one unsubscribe and one send in the singular, and gives no share with no sends", () => {
+    const none = buildLoopLive(rows({ sent: [] }), ctx, NOW);
+    expect(words(createElement(LimitsBody, panel(none)))).toContain("Last 7 days: 0 unsubscribes after 0 loop sends.");
+    const one = buildLoopLive(rows({ sent: [rows().sent[0]] }), { ...ctx, outcomes: unsubs }, NOW);
+    expect(words(createElement(LimitsBody, panel(one)))).toContain("1 unsubscribe after 1 loop send (100.0%)");
+  });
+});
 
 describe("type panel", () => {
   it("says how many of the type's emails wait to send", () => {

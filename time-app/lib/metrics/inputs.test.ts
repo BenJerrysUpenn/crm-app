@@ -164,6 +164,7 @@ test("leads are deals created that Sunday-to-Saturday week, by source; archived 
       d({ id: 1, source: "form" }),
       d({ id: 2, source: "phone", created_at: "2026-10-11T02:00:00Z" }), // Saturday 10pm New York, Sunday in UTC
       d({ id: 3, source: "walk_in" }),
+      d({ id: 7, source: "ad_form" }), // an ad's instant form: its own channel, not the site form or other
       d({ id: 4, source: null, created_at: "2026-09-30T12:00:00Z" }),
       d({ id: 5, archived: 1 }),
       d({ id: 6, source: "phone", created_at: "2026-10-11T14:00:00Z" }), // Sunday: the next week
@@ -171,8 +172,8 @@ test("leads are deals created that Sunday-to-Saturday week, by source; archived 
     ["2026-09-27", "2026-10-04"],
   );
   assert.deepEqual(weeks, [
-    { week: "2026-09-27", total: 1, form: 0, email: 0, phone: 0, referral: 0, other: 1 },
-    { week: "2026-10-04", total: 3, form: 1, email: 0, phone: 1, referral: 0, other: 1 },
+    { week: "2026-09-27", total: 1, form: 0, ad: 0, email: 0, phone: 0, referral: 0, other: 1 },
+    { week: "2026-10-04", total: 4, form: 1, ad: 1, email: 0, phone: 1, referral: 0, other: 1 },
   ]);
 });
 
@@ -183,10 +184,11 @@ test("a deal credited to an advocate partner counts once, as a referral, not in 
       d({ id: 2, source: null, lead_source: "referral" }),
       d({ id: 3, source: "form", lead_source: "staff@example.com" }),
       d({ id: 4, source: "email", lead_source: null }),
+      d({ id: 5, source: "ad_form", lead_source: "referral" }),
     ],
     ["2026-10-04"],
   );
-  assert.deepEqual(weeks, [{ week: "2026-10-04", total: 4, form: 1, email: 1, phone: 0, referral: 2, other: 0 }]);
+  assert.deepEqual(weeks, [{ week: "2026-10-04", total: 5, form: 1, ad: 0, email: 1, phone: 0, referral: 3, other: 0 }]);
 });
 
 test("outreach: 'sequenced' is an email sent, 'replied' a reply; other events ignored; Sunday starts the week", () => {
