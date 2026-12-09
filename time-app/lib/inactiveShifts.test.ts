@@ -319,7 +319,7 @@ async function page(week = "2026-12-06") {
 }
 
 test("a shift on an inactive person still shows: a flagged row for them that week", async () => {
-  // Sam was set inactive (by SQL, or before this rule) with a shift still on her.
+  // Sam is inactive (set by SQL, or by a release that failed) with a shift still on her.
   seed([FUTURE_A(), JOS()]);
   db.rows("profiles").find((p) => p.id === SAM)!.active = false;
 
