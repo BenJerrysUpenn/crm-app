@@ -16,7 +16,7 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { loadAppModule, startFakeSupabase, type FakeSupabase } from "./testing/fakeSupabase.ts";
@@ -356,6 +356,18 @@ test("an inactive person's shift still counts in Hours by person, under their na
   const markup = html(await page());
   const hours = markup.slice(markup.indexOf("Hours by person"));
   assert.match(hours, /Sam Lee<\/span> <span[^>]*>5\.0h/);
+});
+
+test("an inactive person's shift still counts in the projected labor cost", async () => {
+  seed([FUTURE_A(), JOS()]);
+  db.rows("profiles").find((p) => p.id === SAM)!.hourly_rate = 20;
+  db.rows("profiles").find((p) => p.id === JO)!.hourly_rate = 10;
+  db.rows("profiles").find((p) => p.id === SAM)!.active = false;
+  const board = await page();
+  // With no labor target loaded the board falls back to its own line:
+  // 5h at $20 for her shift plus 5h at $10 for Jo's.
+  const markup = html(cloneElement(board, { labor: null }));
+  assert.match(markup, /projected labor \$150</);
 });
 
 test("no inactive row when nobody inactive holds a shift that week, and none for other weeks' shifts", async () => {
