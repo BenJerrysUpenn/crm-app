@@ -40,7 +40,8 @@ export type ReleaseResult =
  * Turns the person's shifts that have not finished yet (ends_at after `now`)
  * into open shifts. Reads them first so the manager can be told which ones;
  * the update names the same ids and still requires the shift to be theirs, so
- * a shift reassigned in between is not taken from its new owner.
+ * a shift reassigned in between is not taken from its new owner, and only the
+ * shifts the update actually opened are reported.
  */
 export async function releaseFutureShifts(
   supabase: SupabaseClient,
@@ -61,9 +62,11 @@ export async function releaseFutureShifts(
     .from("shifts")
     .update({ employee_id: null })
     .in("id", shifts.map((s) => s.id))
-    .eq("employee_id", employeeId);
+    .eq("employee_id", employeeId)
+    .select("id, starts_at, ends_at, position");
   if (write.error) return { ok: false, error: write.error.message };
-  return { ok: true, released: shifts };
+  const opened = new Set(((write.data ?? []) as { id: number }[]).map((r) => r.id));
+  return { ok: true, released: shifts.filter((s) => opened.has(s.id)) };
 }
 
 /** The line the Team page shows after the change: how many shifts are open now, and which days. */

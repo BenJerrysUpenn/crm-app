@@ -174,9 +174,14 @@ test("a shift given to someone else while their shifts are being opened stays wi
     db.beforeWrite = null;
     db.rows("shifts").find((s) => s.id === 1)!.employee_id = JO;
   };
-  assert.equal((await patch(SAM, { active: false })).status, 200);
+  const res = await patch(SAM, { active: false });
+  assert.equal(res.status, 200);
+  const body = await res.json();
   assert.equal(owner(1), JO);
   assert.equal(owner(2), null);
+  // The manager is told only about the shift that is now open.
+  assert.equal(body.releasedShifts, 1);
+  assert.match(body.notice, /^1 upcoming shift is now open/);
 });
 
 test("a refused save moves no shift", async () => {
