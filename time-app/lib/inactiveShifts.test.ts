@@ -220,6 +220,12 @@ test("the notice wording", () => {
   assert.match(releaseFailedNotice("boom"), /\(boom\)\. They still show on the Schedule, flagged inactive/);
 });
 
+test("the notice names the days in date order, whatever order the shifts were made in", async () => {
+  seed([FUTURE_B(), FUTURE_A()]);
+  const body = await (await patch(SAM, { active: false })).json();
+  assert.match(body.notice, /^2 upcoming shifts are now open on the schedule \(Tue, Dec 8, Wed, Dec 9\)/);
+});
+
 test("two opened shifts on one day name that day once", () => {
   assert.equal(
     releasedNotice([
