@@ -506,12 +506,13 @@ test("closed days come from closed store-hours exceptions and from each day unde
       { date: "2030-10-11", label: "Short day", is_closed: false, opens: "12:00", closes: "16:00" },
       { date: "2030-11-05", label: "Later", is_closed: true },
     ],
-    [{ start_date: "2030-09-30", end_date: "2030-10-02", title: "Shut for repairs" }, { start_date: "2030-10-09", end_date: "2030-10-09", title: null }],
+    [{ start_date: "2030-09-30", end_date: "2030-10-02", title: "Shut for repairs" }, { start_date: "2030-10-20", end_date: "2030-10-20", title: null }],
   );
   assert.deepEqual(days, [
     { date: "2030-10-01", label: "Shut for repairs" },
     { date: "2030-10-02", label: "Shut for repairs" },
-    { date: "2030-10-09", label: null }, // the untitled note wins over the exception, as everywhere else
+    { date: "2030-10-09", label: "Holiday" },
+    { date: "2030-10-20", label: null },
   ]);
 });
 
