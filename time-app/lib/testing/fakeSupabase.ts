@@ -746,6 +746,8 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     if (table === "metric_views" && hit.some((r) => duplicateViewName(all, { ...r, ...patch }))) return UNIQUE_VIOLATION();
     if (table === "shifts" && hit.some((r) => dealSlotTaken(all, { ...r, ...patch }))) return DEAL_SLOT_VIOLATION();
     for (const r of hit) Object.assign(r, patch);
+    // Without .select() the client asks for return=minimal: no rows come back.
+    if (!headers.get("prefer")?.includes("return=representation")) return new Response(null, { status: 204 });
     return represent(hit, headers, 200);
   }
 
