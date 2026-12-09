@@ -32,8 +32,16 @@
 //                         labor_days.py) come off at the hours worked.
 //   Salaried labor        the board's fixed payroll in force on the day (the
 //                         people salaried that day, inFixedPayroll: salary +
-//                         employer taxes with caps + comp), a 365th a day.
-//   Actual $              hourly labor + salaried labor.
+//                         employer taxes with caps + comp), a 365th a day,
+//                         on the days the shop was open.
+//   Closed-day salary     the same on a day the shop was shut (a Targets-tab
+//                         closed day, store_hours_exceptions, or a "Business
+//                         closed" note). It is still paid, so the card's
+//                         totals count it, but the week's own % is the days
+//                         it was open (Alina, 2026-12-09: "just make it out of
+//                         the open days"). A weekday the season closes every
+//                         week is not set apart here: its salary stays in the open-day figures.
+//   Actual $              hourly labor + salaried labor (open days).
 //   Actual %              actual $ / sales.
 //   Target %              the board's total payroll target in force on each
 //                         day (target.payroll_pct), sales-weighted over the
@@ -58,6 +66,7 @@ import { boardOn } from "../controlBoard/board.ts";
 import type { Derived } from "../controlBoard/math.ts";
 import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
 import type { SalariedProfile } from "../controlBoard/load.ts";
+import { resolveOpenWindow, type ClosedDateRange, type StoreHoursException } from "../coverage.ts";
 import { addDays, eachDay } from "./dates.ts";
 import { laborWeekStarts } from "./weekRange.ts";
 
@@ -77,6 +86,8 @@ export type LaborDayRow = {
   marketing_hours: number | null;
   marketing_wages: number | null;
 };
+/** A one-off day the shop was shut: a store_hours_exceptions closed day or a day under a "Business closed" note. */
+export type ClosedDay = { date: string; label: string | null };
 /** A row of public.sales_daily_in_store, as the card reads it: delivery null when not on file. */
 export type SalesDayRow = { day: string; in_store: number; delivery: number | null };
 
@@ -90,6 +101,8 @@ export type LaborTargetInputs = {
   settings: SettingRow[];
   salaries: SalaryRow[];
   salaried: SalariedProfile[];
+  /** One-off days the shop was shut (none when absent). */
+  closedDays?: ClosedDay[];
 };
 
 export type LaborTargetWeek = {
@@ -112,8 +125,14 @@ export type LaborTargetWeek = {
   hourlyHours: number | null;
   /** Hourly labor all-in (wages + premium + solo, less marketing, with taxes and comp). */
   hourly: number | null;
-  /** Salaried labor all-in: the board's fixed payroll for the week's days. */
+  /** Salaried labor all-in: the board's fixed payroll for the week's open days. */
   salaried: number | null;
+  /** The week's days the shop was shut. */
+  closedDays?: ClosedDay[];
+  /** Salaried labor all-in on those days: still paid, counted in the card's totals, not in the week's %. */
+  closedSalary?: number | null;
+  /** That salary in hours at the week's hourly cost per hour, as variance hours are; null when they are. */
+  closedSalaryHours?: number | null;
   /** Hours worked on catering, as the clocks recorded them (counted). */
   cateringHours: number | null;
   /** What that catering work cost all-in (wages + premium + taxes and comp); counted in hourly. */
@@ -122,7 +141,7 @@ export type LaborTargetWeek = {
   marketingHours: number | null;
   /** What that marketing work cost all-in (wages + taxes and comp); not in the actual. */
   marketingOffset: number | null;
-  /** All labor all-in: hourly + salaried. */
+  /** All labor all-in on the open days: hourly + salaried. */
   actual: number | null;
   actualPct: number | null;
   /** The payroll target % when it is the same all week. */
@@ -138,6 +157,20 @@ export type LaborTargetWeek = {
 export function laborWindow(today: string): { from: string; to: string } {
   const starts = laborWeekStarts(today);
   return { from: starts[0], to: addDays(starts[starts.length - 1], 6) };
+}
+
+/**
+ * The one-off days the shop was shut between `from` and `to`, oldest first: a
+ * closed store_hours_exceptions row (a Targets-tab closed day) or a day under
+ * a "Business closed" note, resolved as every other reader resolves them
+ * (resolveOpenWindow: a note wins and names the day). No store-hours rows go
+ * in, so a weekday the store closes every week is not set apart.
+ */
+export function closedDaysIn(from: string, to: string, exceptions: StoreHoursException[], ranges: ClosedDateRange[]): ClosedDay[] {
+  return eachDay(from, to).flatMap((date) => {
+    const w = resolveOpenWindow(date, [], exceptions, ranges);
+    return w.state === "closed" ? [{ date, label: w.label ?? null }] : [];
+  });
 }
 
 /** Fixed payroll is a year's cost: a day carries a 365th of it. */
@@ -166,8 +199,10 @@ function week(
   i: LaborTargetInputs,
   labor: Map<string, LaborDayRow>,
   sales: Map<string, SalesDayRow>,
+  closedOn: Map<string, ClosedDay>,
 ): LaborTargetWeek {
   const days = eachDay(start, addDays(start, 6));
+  const closedDays = days.flatMap((d) => (closedOn.has(d) ? [closedOn.get(d)!] : []));
   const end = days[6];
   const over = end < i.today;
   const why: string[] = [];
@@ -187,6 +222,7 @@ function week(
   let hourlyHours: number | null = null;
   let hourly: number | null = null;
   let salaried: number | null = null;
+  let closedSalary: number | null = null;
   let cateringHours: number | null = null;
   let cateringCost: number | null = null;
   let marketingHours: number | null = null;
@@ -213,7 +249,10 @@ function week(
       marketingOffset = sum(rows, (r, k) => r.marketing_wages! * load(k));
       hourly = sum(rows, (r, k) => (r.wages - r.marketing_wages! + r.catering_premium + r.solo_close) * load(k));
     }
-    if (!fixedNeeds.length) salaried = sum(fixed, (f) => f.value! / DAYS_A_YEAR);
+    if (!fixedNeeds.length) {
+      salaried = sum(fixed, (f, k) => (closedOn.has(days[k]) ? 0 : f.value! / DAYS_A_YEAR));
+      closedSalary = sum(fixed, (f, k) => (closedOn.has(days[k]) ? f.value! / DAYS_A_YEAR : 0));
+    }
   }
   const actual = hourly != null && salaried != null ? hourly + salaried : null;
 
@@ -247,8 +286,10 @@ function week(
   const varianceDollars = actual != null && targetDollars != null ? actual - targetDollars : null;
   if (actual != null && hourlyHours != null && !(hourlyHours > 0)) why.push(WHY.noHourlyHours);
   else if (actual != null && hourlyHours != null && !(hourly! > 0)) why.push(WHY.noHourlyLabor);
-  const varianceHours =
-    varianceDollars != null && hourlyHours != null && hourlyHours > 0 && hourly! > 0 ? varianceDollars / (hourly! / hourlyHours) : null;
+  // Dollars to hours at the week's hourly cost per hour.
+  const perHour = hourlyHours != null && hourlyHours > 0 && hourly! > 0 ? hourly! / hourlyHours : null;
+  const varianceHours = varianceDollars != null && perHour != null ? varianceDollars / perHour : null;
+  const closedSalaryHours = closedSalary != null && perHour != null ? closedSalary / perHour : null;
 
   return {
     start,
@@ -263,6 +304,9 @@ function week(
     hourlyHours,
     hourly,
     salaried,
+    closedDays,
+    closedSalary,
+    closedSalaryHours,
     cateringHours,
     cateringCost,
     marketingHours,
@@ -281,5 +325,6 @@ function week(
 export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTargetWeek[] {
   const labor = new Map(i.labor.map((r) => [r.day, r]));
   const sales = new Map(i.sales.map((r) => [r.day, r]));
-  return starts.map((start) => week(start, i, labor, sales));
+  const closedOn = new Map((i.closedDays ?? []).map((c) => [c.date, c]));
+  return starts.map((start) => week(start, i, labor, sales, closedOn));
 }

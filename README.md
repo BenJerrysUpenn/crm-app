@@ -446,7 +446,10 @@ whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salari
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
 `labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
 `marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
-hourly taxes and comp rate in force on the day. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
+hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**
+(Alina, 2026-12-09): the salaried pay for a day under a closed `store_hours_exceptions` row or a "Business closed"
+annotation is still paid, so it stays out of that week's bar and is added back into the card's totals (dollars and
+hours) and into weekly LER; "Show numbers" lists it as salary on closed days. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
 budget with no sales of its own): punches on a Marketing shift or on any shift of a marketing deal (event type starting
 "Marketing", or stage Closed Marketing Event), the part of a punch with no shift that overlaps the same person's
 unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;

@@ -196,7 +196,8 @@ export function weeklyLer(weeks: LaborTargetWeek[], cogsPct: number | null, d: D
     const days = Array.from({ length: 7 }, (_, i) => addDays(w.start, i));
     const sales = w.sales == null ? null : cents(w.sales + days.reduce((a, x) => a + (concessions.get(x) ?? 0), 0));
     const grossProfit = sales == null || cogsPct == null ? null : cents(sales * (1 - cogsPct));
-    const labour = w.actual == null || w.marketingOffset == null ? null : cents(w.actual + w.marketingOffset);
+    // The salary paid on days the shop was shut is still labor (Labor vs target keeps it off its bar only).
+    const labour = w.actual == null || w.marketingOffset == null ? null : cents(w.actual + (w.closedSalary ?? 0) + w.marketingOffset);
     return { week: w.start, sales, grossProfit, labour, ...lerBoth(grossProfit, labour, "week") };
   });
 }
