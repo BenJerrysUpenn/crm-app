@@ -59,7 +59,7 @@ export function laborTargetChart(weeks: LaborTargetWeek[]): LaborTargetChartData
     over: weeks.flatMap((w, i) => (w.actualPct != null && w.varianceDollars != null && w.varianceDollars > 0 ? [i] : [])),
     gaps: weeks.flatMap((w, i) => (w.actualPct == null ? [i] : [])),
     // The salary paid on closed days is off each week's bar but still paid,
-    // so the totals carry it, in hours at that week's hourly cost per hour.
+    // so the totals carry it, in dollars and in hours.
     totals: {
       complete: done.length,
       weeks: weeks.length,
@@ -68,7 +68,7 @@ export function laborTargetChart(weeks: LaborTargetWeek[]): LaborTargetChartData
       varianceDollars: any ? sum((w) => w.varianceDollars) + sum((w) => w.closedSalary ?? 0) : null,
       varianceHours:
         any && done.every((w) => w.varianceHours != null)
-          ? sum((w) => w.varianceHours) + sum((w) => (w.closedSalary ? w.closedSalary / (w.hourly! / w.hourlyHours!) : 0))
+          ? sum((w) => w.varianceHours) + sum((w) => w.closedSalaryHours ?? 0)
           : null,
     },
   };

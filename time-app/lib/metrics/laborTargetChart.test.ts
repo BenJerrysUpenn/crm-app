@@ -81,10 +81,10 @@ test("a week marked available but missing a figure does not count in the totals"
 });
 
 test("a closed day's salary stays out of its week's bar but counts in the totals, in dollars and in hours (Alina, 2026-12-09)", () => {
-  // Week A: 1,000 of open-day labor on 4,000 of sales, 200 of salary paid on closed days;
-  // hourly 1,000 over 50 hours is 20 an hour, so the 200 is 10 more variance hours.
+  // Week A: 1,000 of open-day labor on 4,000 of sales, 200 of salary paid on closed days,
+  // which the week puts at 10 hours (laborTarget.test.ts works the hours out).
   const c = laborTargetChart([
-    wk("2031-03-02", "2031-03-08", { hourly: 1_000, hourlyHours: 50, closedSalary: 200, closedDays: [{ date: "2031-03-05", label: "Holiday" }] }),
+    wk("2031-03-02", "2031-03-08", { closedSalary: 200, closedSalaryHours: 10, closedDays: [{ date: "2031-03-05", label: "Holiday" }] }),
     wk("2031-03-09", "2031-03-15", { closedSalary: 0, closedDays: [] }),
   ]);
   assert.deepEqual(c.actualPct, [0.25, 0.25], "the bars are open days only");

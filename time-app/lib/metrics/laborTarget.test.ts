@@ -471,6 +471,7 @@ test("a closed day's salary comes off the week's bar and is kept as closed-day s
   assert.equal(shut.available, true, shut.why.join("; "));
   close(shut.salaried, 500, "five open days");
   close(shut.closedSalary ?? null, 200, "two shut days, still paid");
+  close(shut.closedSalaryHours ?? null, 10, "1,400 over 70 hourly hours is 20 an hour, so the 200 is 10 hours");
   assert.deepEqual(shut.closedDays, closedDays);
   close(shut.hourly, 1_400);
   close(shut.sales, 4_800);
@@ -480,6 +481,7 @@ test("a closed day's salary comes off the week's bar and is kept as closed-day s
   // A week with no closed day keeps all seven days' salary and no closed-day salary.
   close(open.salaried, 700);
   close(open.closedSalary ?? null, 0);
+  close(open.closedSalaryHours ?? null, 0);
   assert.deepEqual(open.closedDays, []);
 });
 
@@ -488,6 +490,7 @@ test("closed days outside a week never touch it, and with salaried pay unknown t
   const w = octWeeks(inputs({ salaried: [{ id: "s1", name: "Person S" }], closedDays })).weeks[0];
   assert.equal(w.salaried, null);
   assert.equal(w.closedSalary, null);
+  assert.equal(w.closedSalaryHours, null);
   assert.deepEqual(w.closedDays, closedDays);
   const later = octWeeks(inputs({ closedDays })).weeks[1];
   assert.deepEqual(later.closedDays, []);

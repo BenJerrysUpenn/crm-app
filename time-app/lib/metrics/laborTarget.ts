@@ -131,6 +131,8 @@ export type LaborTargetWeek = {
   closedDays?: ClosedDay[];
   /** Salaried labor all-in on those days: still paid, counted in the card's totals, not in the week's %. */
   closedSalary?: number | null;
+  /** That salary in hours at the week's hourly cost per hour, as variance hours are; null when they are. */
+  closedSalaryHours?: number | null;
   /** Hours worked on catering, as the clocks recorded them (counted). */
   cateringHours: number | null;
   /** What that catering work cost all-in (wages + premium + taxes and comp); counted in hourly. */
@@ -287,8 +289,10 @@ function week(
   const varianceDollars = actual != null && targetDollars != null ? actual - targetDollars : null;
   if (actual != null && hourlyHours != null && !(hourlyHours > 0)) why.push(WHY.noHourlyHours);
   else if (actual != null && hourlyHours != null && !(hourly! > 0)) why.push(WHY.noHourlyLabor);
-  const varianceHours =
-    varianceDollars != null && hourlyHours != null && hourlyHours > 0 && hourly! > 0 ? varianceDollars / (hourly! / hourlyHours) : null;
+  // Dollars to hours at the week's hourly cost per hour.
+  const perHour = hourlyHours != null && hourlyHours > 0 && hourly! > 0 ? hourly! / hourlyHours : null;
+  const varianceHours = varianceDollars != null && perHour != null ? varianceDollars / perHour : null;
+  const closedSalaryHours = closedSalary != null && perHour != null ? closedSalary / perHour : null;
 
   return {
     start,
@@ -305,6 +309,7 @@ function week(
     salaried,
     closedDays,
     closedSalary,
+    closedSalaryHours,
     cateringHours,
     cateringCost,
     marketingHours,
