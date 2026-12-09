@@ -33,8 +33,6 @@ export type LaborTargetChartData = {
   over: number[];
   /** Indexes of weeks with no actual %: no bar, an n/a mark. */
   gaps: number[];
-  /** Indexes of weeks the shop was shut for part of: their bar is the open days. */
-  closed: number[];
   totals: LaborTargetTotals;
 };
 
@@ -60,7 +58,6 @@ export function laborTargetChart(weeks: LaborTargetWeek[]): LaborTargetChartData
     targetPct: weeks.map((w) => w.targetPct.value),
     over: weeks.flatMap((w, i) => (w.actualPct != null && w.varianceDollars != null && w.varianceDollars > 0 ? [i] : [])),
     gaps: weeks.flatMap((w, i) => (w.actualPct == null ? [i] : [])),
-    closed: weeks.flatMap((w, i) => (w.closedDays?.length ? [i] : [])),
     // The salary paid on closed days is off each week's bar but still paid,
     // so the totals carry it, in hours at that week's hourly cost per hour.
     totals: {

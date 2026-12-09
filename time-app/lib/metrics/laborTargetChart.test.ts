@@ -88,7 +88,6 @@ test("a closed day's salary stays out of its week's bar but counts in the totals
     wk("2031-03-09", "2031-03-15", { closedSalary: 0, closedDays: [] }),
   ]);
   assert.deepEqual(c.actualPct, [0.25, 0.25], "the bars are open days only");
-  assert.deepEqual(c.closed, [0]);
   assert.ok(Math.abs(c.totals.actualPct! - (1_000 + 200 + 1_000) / 8_000) < 1e-9);
   assert.equal(c.totals.varianceDollars, 200 + 200 + 200);
   assert.equal(c.totals.varianceHours, 10 + 10 + 10);
