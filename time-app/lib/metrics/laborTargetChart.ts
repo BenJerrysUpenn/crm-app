@@ -16,7 +16,7 @@ export type LaborTargetTotals = {
   complete: number;
   /** Weeks in the month. */
   weeks: number;
-  /** Sum of hourly labor all-in / sum of sales, complete weeks only; null with none. */
+  /** Sum of all labor (closed-day salary included) / sum of sales, complete weeks only; null with none. */
   actualPct: number | null;
   /** Sum of target $ / sum of sales: the target sales-weighted, as each week is. */
   targetPct: number | null;
@@ -33,6 +33,8 @@ export type LaborTargetChartData = {
   over: number[];
   /** Indexes of weeks with no actual %: no bar, an n/a mark. */
   gaps: number[];
+  /** Indexes of weeks the shop was shut for part of: their bar is the open days. */
+  closed: number[];
   totals: LaborTargetTotals;
 };
 
@@ -58,13 +60,19 @@ export function laborTargetChart(weeks: LaborTargetWeek[]): LaborTargetChartData
     targetPct: weeks.map((w) => w.targetPct.value),
     over: weeks.flatMap((w, i) => (w.actualPct != null && w.varianceDollars != null && w.varianceDollars > 0 ? [i] : [])),
     gaps: weeks.flatMap((w, i) => (w.actualPct == null ? [i] : [])),
+    closed: weeks.flatMap((w, i) => (w.closedDays?.length ? [i] : [])),
+    // The salary paid on closed days is off each week's bar but still paid,
+    // so the totals carry it, in hours at that week's hourly cost per hour.
     totals: {
       complete: done.length,
       weeks: weeks.length,
-      actualPct: any ? sum((w) => w.actual) / sales : null,
+      actualPct: any ? (sum((w) => w.actual) + sum((w) => w.closedSalary ?? 0)) / sales : null,
       targetPct: any ? sum((w) => w.targetDollars) / sales : null,
-      varianceDollars: any ? sum((w) => w.varianceDollars) : null,
-      varianceHours: any && done.every((w) => w.varianceHours != null) ? sum((w) => w.varianceHours) : null,
+      varianceDollars: any ? sum((w) => w.varianceDollars) + sum((w) => w.closedSalary ?? 0) : null,
+      varianceHours:
+        any && done.every((w) => w.varianceHours != null)
+          ? sum((w) => w.varianceHours) + sum((w) => (w.closedSalary ? w.closedSalary / (w.hourly! / w.hourlyHours!) : 0))
+          : null,
     },
   };
 }

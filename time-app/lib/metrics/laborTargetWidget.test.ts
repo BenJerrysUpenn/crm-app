@@ -139,7 +139,7 @@ test("the table behind Show numbers is the week-by-week table: sales by stream, 
   const t = table(DEFAULT);
   assert.match(
     t,
-    /Week Sales In-store Delivery Catering All labor Hourly Salaried Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off/,
+    /Week Sales In-store Delivery Catering All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off/,
   );
   // No catering crew or marketing work: both columns are blank.
   assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% \+\$200 \+10 h Oct 13/);
@@ -253,4 +253,19 @@ test("the card says sales are in-store, delivery and catering, and that catering
   assert.doesNotMatch(t, /less all catering and marketing work/);
   assert.doesNotMatch(t, /in-store only/i);
   assert.doesNotMatch(t, /labor hours x staff count/);
+});
+
+test("a week the shop was closed for part of: its bar is the open days, a line under the chart names the days, and the closed-day salary shows in the table (Alina, 2026-12-09)", () => {
+  const shut = wk("2030-10-06", "2030-10-12", {
+    salaried: 250, actual: 1_300, actualPct: 1_300 / 4_800, varianceDollars: 100, closedSalary: 100,
+    closedDays: [{ date: "2030-10-09", label: "Holiday" }, { date: "2030-10-10", label: "Holiday" }],
+  });
+  const weeks = [shut, ...WEEKS.filter((w) => w.start !== "2030-10-06")];
+  const html = text(render({}, { weeks, defaultRange: DEFAULT }));
+  assert.match(html, /Oct 6: shop closed Oct 9 to Oct 10 \(Holiday\)\. The bar is the days it was open; the \$100 of salary paid on the closed days counts in the totals above\./);
+  assert.match(html, /figures above the chart add it back in/);
+  const t = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: [shut], range: DEFAULT })));
+  assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,300 \$1,050 \$250 \$100, Oct 9 to Oct 10 \(Holiday\) 27\.1%/);
+  // A week with no closed day has no line and a blank cell.
+  assert.doesNotMatch(text(render({})), /shop closed/);
 });

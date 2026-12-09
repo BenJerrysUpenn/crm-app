@@ -23,8 +23,9 @@ import { leadsByWeek, outreachByWeek, quoteToBooking, type LeadWeek, type Outrea
 import { MONTHS, MONTHS_AHEAD, WEEKS } from "./series.ts";
 import type { SalesTargetRow } from "./targets.ts";
 import { parseCash, parseClosedMonth, parseDaily, type ClosedMonth, type DailySnapshot } from "./feed.ts";
-import { laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type LaborTargetWeek, type SalesDayRow } from "./laborTarget.ts";
+import { closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type LaborTargetWeek, type SalesDayRow } from "./laborTarget.ts";
 import { defaultLaborRange, laborWeekStarts, type WeekRange } from "./weekRange.ts";
+import type { ClosedDateRange, StoreHoursException } from "@/lib/coverage";
 import { loadBoard } from "@/lib/controlBoard/load";
 import { isMarketingDeal } from "@/lib/controlBoard/schedule";
 import { laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
@@ -220,11 +221,13 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
  * board's settings, salaries and fixed-payroll people (loadBoard, the same
  * reads the Targets tab makes). Any of them failing fails the card: a target
  * without its actuals, or the reverse, is not shown. Catering sales come
- * from the deals the page already reads (buildMetricsData).
+ * from the deals the page already reads (buildMetricsData). The days the shop
+ * was shut (closed store_hours_exceptions and "Business closed" notes) put
+ * their salaried pay beside each week's bar, not in it (Alina, 2026-12-09).
  */
 async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise<Omit<LaborTargetInputs, "today" | "catering">> {
   const { from, to } = laborWindow(today);
-  const [labor, sales, board] = await Promise.all([
+  const [labor, sales, board, exceptions, notes] = await Promise.all([
     paged<Record<string, unknown>>(() =>
       supabase
         .from("labor_daily_actuals")
@@ -235,8 +238,12 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
     ),
     paged<Record<string, unknown>>(() => supabase.from("sales_daily_in_store").select("day, in_store, delivery").gte("day", from).lte("day", to).order("day")),
     loadBoard(supabase, today),
+    supabase.from("store_hours_exceptions").select("date, label, is_closed").eq("is_closed", true).gte("date", from).lte("date", to),
+    supabase.from("annotations").select("title, start_date, end_date").eq("business_closed", true).lte("start_date", to).gte("end_date", from),
   ]);
   if (!board.ready) throw new Error(board.reason);
+  if (exceptions.error) throw new Error(`store-hours exceptions: ${exceptions.error.message}`);
+  if (notes.error) throw new Error(`"Business closed" notes: ${notes.error.message}`);
   return {
     labor: labor.map(
       (r): LaborDayRow => ({
@@ -255,6 +262,7 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
     settings: board.settings,
     salaries: board.salaries,
     salaried: board.salaried,
+    closedDays: closedDaysIn(from, to, (exceptions.data ?? []) as StoreHoursException[], (notes.data ?? []) as ClosedDateRange[]),
   };
 }
 
