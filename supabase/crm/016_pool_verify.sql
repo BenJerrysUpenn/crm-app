@@ -1,7 +1,7 @@
 -- Verify crm/016: the machine pool's three tables exist with row security on
 -- and no policy, the one-run-per-slot index is unique, the status list is the
--- six states, and anon and authenticated can reach none of them. Read only;
--- raises on the first gap.
+-- six states, and anon and authenticated can reach none of them nor the id
+-- sequence. Read only; raises on the first gap.
 BEGIN READ ONLY;
 DO $$
 DECLARE t text;
@@ -16,17 +16,16 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = t) THEN
       RAISE EXCEPTION '% has a policy; it should have none', t;
     END IF;
-    IF has_table_privilege('anon', 'public.' || t, 'SELECT')
-       OR has_table_privilege('anon', 'public.' || t, 'INSERT')
-       OR has_table_privilege('anon', 'public.' || t, 'UPDATE')
-       OR has_table_privilege('anon', 'public.' || t, 'DELETE')
-       OR has_table_privilege('authenticated', 'public.' || t, 'SELECT')
-       OR has_table_privilege('authenticated', 'public.' || t, 'INSERT')
-       OR has_table_privilege('authenticated', 'public.' || t, 'UPDATE')
-       OR has_table_privilege('authenticated', 'public.' || t, 'DELETE') THEN
+    -- A comma list is true when the role holds any one of them.
+    IF has_table_privilege('anon', 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+       OR has_table_privilege('authenticated', 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
       RAISE EXCEPTION 'anon or authenticated can reach %', t;
     END IF;
   END LOOP;
+  IF has_sequence_privilege('anon', 'public.pool_jobs_id_seq', 'USAGE,SELECT,UPDATE')
+     OR has_sequence_privilege('authenticated', 'public.pool_jobs_id_seq', 'USAGE,SELECT,UPDATE') THEN
+    RAISE EXCEPTION 'anon or authenticated can use pool_jobs_id_seq';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_indexes
      WHERE schemaname = 'public' AND tablename = 'pool_jobs'
@@ -34,10 +33,15 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'the one-run-per-slot index is missing';
   END IF;
+  -- The status check's quoted literals, sorted, must be the six states and no
+  -- more: a seventh state, or one missing, fails.
   IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-     WHERE conrelid = 'public.pool_jobs'::regclass AND contype = 'c'
-       AND pg_get_constraintdef(oid) LIKE '%wanted%queued%running%done%failed%lost%'
+    SELECT 1 FROM pg_constraint c
+     WHERE c.conrelid = 'public.pool_jobs'::regclass AND c.contype = 'c'
+       AND pg_get_constraintdef(c.oid) LIKE '%status = ANY%'
+       AND (SELECT array_agg(m[1] ORDER BY m[1])
+              FROM regexp_matches(pg_get_constraintdef(c.oid), '''([^'']*)''', 'g') AS m)
+           = ARRAY['done', 'failed', 'lost', 'queued', 'running', 'wanted']
   ) THEN
     RAISE EXCEPTION 'pool_jobs.status does not allow exactly the six states';
   END IF;
