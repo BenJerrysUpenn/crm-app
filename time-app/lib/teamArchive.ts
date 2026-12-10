@@ -11,6 +11,9 @@
 //                Archive stamps it and sets active = false; Unarchive clears
 //                it and leaves active false, so the manager ticks On schedule
 //                if the person is back on the floor.
+// Setting active = false, by any path (On schedule, Archive, offboarding),
+// turns the person's upcoming shifts into open shifts (lib/inactiveShifts.ts);
+// the grid still shows a flagged row for anyone inactive who holds a shift.
 // Neither is access: an archived person can still sign in. Access ends only by
 // banning the login (offboarding). Nothing is deleted.
 //
@@ -79,7 +82,7 @@ export function archiveName(p: Pick<Person, "full_name">, email: string): string
 
 /** The question asked before archiving. */
 export function archiveConfirmMessage(name: string): string {
-  return `Archive ${name}? They'll be hidden from the team, schedule and availability. You can unarchive any time.`;
+  return `Archive ${name}? They'll be hidden from the team, schedule and availability, and their upcoming shifts become open shifts. You can unarchive any time.`;
 }
 
 /** Label for the toggle that reveals archived people. */

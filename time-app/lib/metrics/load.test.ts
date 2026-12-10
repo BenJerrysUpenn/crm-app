@@ -83,7 +83,7 @@ test("a deal in both the event-date and the created-date windows is counted once
 test("a deal credited to an advocate partner reaches the new-enquiries scoreboard as a referral", async () => {
   db.tables.deals.push(deal({ id: 3, source: "phone", lead_source: "referral" }));
   const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
-  assert.deepEqual(data.leads?.at(-1), { week: "2026-10-04", total: 3, form: 2, email: 0, phone: 0, referral: 1, other: 0 });
+  assert.deepEqual(data.leads?.at(-1), { week: "2026-10-04", total: 3, form: 2, ad: 0, email: 0, phone: 0, referral: 1, other: 0 });
 });
 
 test("the targets come from the sales_targets table, its amounts as numbers", async () => {
@@ -368,6 +368,52 @@ test("labor vs target: a week's fixed payroll is the people salaried that week, 
   assert.ok(Math.abs(first.salaried! - (7 * 12_500) / 365) < 1e-9, String(first.salaried));
   assert.ok(Math.abs(first.actual! - (1_400 + (7 * 12_500) / 365)) < 1e-9, String(first.actual));
   assert.equal(first.targetPct.value, 0.25); // the payroll target, whoever is salaried
+});
+
+test("labor vs target: a closed Targets-tab day and a Business closed note keep their salary off the week's bar, as closed-day salary (Alina, 2026-12-09)", async () => {
+  seedLaborTarget();
+  // Invented: one person salaried all year on 36,500, 45,625 with taxes and comp: 125 a day.
+  db.tables.profiles.push({ id: "p-gm", role: "manager", active: true, full_name: "Salaried GM", hourly_rate: null, pay_type: "salaried", archived_at: null, is_overhead: false });
+  db.tables.profile_salaries = [
+    { id: 1, profile_id: "p-gm", annual_salary: "36500.00", effective_from: "2026-01-01", review_by: "2027-12-31", source: "invented", method: null, recorded_by: null, recorded_at: "2026-01-01T00:00:00Z" },
+  ];
+  db.tables.store_hours_exceptions = [
+    { id: 1, date: "2026-09-09", label: "Holiday", is_closed: true, opens: null, closes: null },
+    { id: 2, date: "2026-09-10", label: "Short day", is_closed: false, opens: "12:00", closes: "16:00" },
+  ];
+  db.tables.annotations = [
+    { id: 1, title: "Repairs", start_date: "2026-09-11", end_date: "2026-09-11", business_closed: true },
+    { id: 2, title: "Busy weekend", start_date: "2026-09-12", end_date: "2026-09-12", business_closed: false },
+  ];
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  assert.deepEqual(data.problems, []);
+  const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
+  assert.equal(first.available, true, first.why.join("; "));
+  assert.deepEqual(first.closedDays, [
+    { date: "2026-09-09", label: "Holiday" },
+    { date: "2026-09-11", label: "Repairs" },
+  ]);
+  assert.ok(Math.abs(first.salaried! - 625) < 1e-9, String(first.salaried)); // five open days
+  assert.ok(Math.abs(first.closedSalary! - 250) < 1e-9, String(first.closedSalary)); // two shut days, still paid
+  assert.ok(Math.abs(first.actual! - 2_025) < 1e-9, String(first.actual)); // 1,400 hourly + 625
+});
+
+test("labor vs target: when the closed days cannot be read the card cannot load and says so, never a week judged as if open", async () => {
+  // Labor hours planning reads the same tables, so it may name the refusal too; the card must name it.
+  const reads = [
+    { table: "store_hours_exceptions", filter: "is_closed", says: "labor vs target: store-hours exceptions: permission denied" },
+    { table: "annotations", filter: "business_closed", says: 'labor vs target: "Business closed" notes: permission denied' },
+  ];
+  for (const { table, filter, says } of reads) {
+    seedLaborTarget();
+    const client = managerClient((url) =>
+      url.pathname.endsWith(`/${table}`) && url.searchParams.has(filter) ? refusal(403, "42501", "permission denied") : undefined,
+    );
+    const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+    assert.equal(data.laborTarget, null, table);
+    assert.ok(data.problems.includes(says), data.problems.join("; "));
+    assert.equal(data.catering?.byDay["2026-10-04"], 1000, table);
+  }
 });
 
 test("labor vs target: when the paid actuals cannot be read the card cannot load and says so; the rest still draws", async () => {

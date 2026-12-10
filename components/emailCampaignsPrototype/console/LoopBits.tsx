@@ -1155,6 +1155,30 @@ export function HistoryBody(p: PanelBits) {
   );
 }
 
+/** Who unsubscribed after a loop email in the last 7 days. Information only: an
+ *  unsubscribe never stops the loop. */
+function UnsubList({ L }: { L: LoopFacts }) {
+  const { sends, who } = L.unsub;
+  const n = who.length;
+  return (
+    <div id="loop-unsub" className="mt-1 text-xs">
+      <p className="text-slate-400">
+        Last 7 days: {n} {n === 1 ? "unsubscribe" : "unsubscribes"} after {sends} loop {sends === 1 ? "send" : "sends"}
+        {sends ? ` (${((n / sends) * 100).toFixed(1)}%)` : ""}. Unsubscribes from other mail (Apollo, the hand-run lanes) are not counted.
+      </p>
+      {who.length ? (
+        <ul className="mt-1 space-y-0.5">
+          {who.map((u) => (
+            <li key={`${u.name}-${u.unsubAt}`}>
+              {u.name}: &ldquo;{u.subject}&rdquo; sent {dowEt(u.sentAt)} {timeEt(u.sentAt)}, unsubscribed {dowEt(u.unsubAt)} {timeEt(u.unsubAt)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function LimitsBody(p: PanelBits) {
   const { L } = p;
   const m = L.limits;
@@ -1182,7 +1206,8 @@ export function LimitsBody(p: PanelBits) {
       <p.Row k="Baseline">{Math.round(m.baselineShare * 100)}% of each test goes to the email we sent by hand</p.Row>
       <p.Row k="Approaches">at most {m.maxLive} live per customer type (fewer settles faster)</p.Row>
       <p.Row k="Apollo">{m.apolloCredits ? `${m.apolloCredits} credits a week` : "no credits to spend"}</p.Row>
-      <p.Row k="Pause">every loop email stops if unsubscribes pass {Math.round(m.unsubPause * 100)}% in 7 days</p.Row>
+      <p.Row k="Unsubscribes">never stop sending: mailbox health depends on spam complaints and bounces, which the mailbox health governor watches</p.Row>
+      <UnsubList L={L} />
       <H>Never</H>
       <ul className="list-disc space-y-0.5 pl-4 text-xs">
         {m.never.map((s) => (

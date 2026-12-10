@@ -134,3 +134,8 @@ test("closed month: tiles from the month close, LER on wages + employer tax, and
   assert.equal(t.preTaxPct, -0.043);
   assert.equal(parseClosedMonth({ schema: 1, kind: "closed_month", month: "Sept" }), null);
 });
+
+test("weekly LER keeps the salary paid on closed days: it is still labor, though Labor vs target's bar leaves it out (Alina, 2026-12-09)", () => {
+  const [r] = weeklyLer([week("2026-10-04", { closedSalary: 300, closedDays: [{ date: "2026-10-08", label: "Holiday" }] })], 0.25, null);
+  assert.equal(r.labour, 2_500); // 2,000 open-day labor + 300 closed-day salary + 200 of marketing
+});

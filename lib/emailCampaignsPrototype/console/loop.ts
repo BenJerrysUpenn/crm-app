@@ -185,7 +185,6 @@ export type LimitsFact = {
   maxLive: number;
   coldEnabled: boolean;
   apolloCredits: number;
-  unsubPause: number;
   minGuests: number;
   holdBackMonths: number;
   minDaysBeforeEvent: number;
@@ -202,6 +201,9 @@ export type LimitsFact = {
 };
 
 export type NoteFact = { name: string; company: string; why: string; since: string; noteSentAt: string | null };
+
+/** One loop send in the last 7 days whose person unsubscribed after it. */
+export type UnsubFact = { name: string; subject: string; sentAt: string; unsubAt: string };
 
 export type LoopFacts = {
   /** Set when any of this is not real data. */
@@ -236,7 +238,12 @@ export type LoopFacts = {
   };
   notes: NoteFact[];
   volume: { ready: number; roomPerWeek: number; warm: { ready: number; room: number }; cold: { ready: number; room: number } };
-  unsub: { n: number; sends: number };
+  /** Of the loop's sends in the last 7 days, the ones that went to someone who
+   *  unsubscribed after it (`who`; its length is the count). Information only: an
+   *  unsubscribe never stops the loop (mailbox health depends on complaints and
+   *  bounces, which the mailbox health governor watches). An unsubscribe
+   *  with no loop email before it (an Apollo sequence, a hand-run lane) is not counted. */
+  unsub: { sends: number; who: UnsubFact[] };
   week: { replies: number; leads: number; bookings: number; avg4: { replies: number; leads: number; bookings: number } };
   flagged: { draftId: string; words: string | null }[];
 };
@@ -502,24 +509,6 @@ export function loopItems(L: LoopFacts): AttentionItem[] {
         detail: L.research.halt.note,
         openedAt: L.research.halt.at,
         fixes: ["Read the halt note"],
-        synthetic: tag,
-      }),
-    );
-
-  // L5 Unsubscribe pause.
-  if (L.unsub.sends > 0 && L.unsub.n / L.unsub.sends > L.limits.unsubPause)
-    out.push(
-      item({
-        id: "loop:unsub",
-        rule: "loop_unsub_pause",
-        level: "warning",
-        area: "Loop",
-        path: ["loop", "limits"],
-        pathLabel: "Loop › Limits",
-        home: { kind: "panel", panel: "limits" },
-        title: `Loop paused: ${L.unsub.n} unsubscribes in ${L.unsub.sends} sends this week`,
-        detail: `Over your limit of ${(L.limits.unsubPause * 100).toFixed(0)}%. The loop stays paused until you resume it.`,
-        fixes: ["Read your limits"],
         synthetic: tag,
       }),
     );

@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { inviteTeamMember } from "@/lib/team";
 import { canEditProfile, OWNER_ONLY_EDIT } from "@/lib/roles";
+import { releaseFutureShifts } from "@/lib/inactiveShifts";
 import type {
   Lifecycle,
   LifecycleKind,
@@ -237,7 +238,13 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
       .update({ active: false, last_day: f.last_day })
       .eq("id", rec.employee_id);
     if (error) return { ok: false, result: error.message };
-    return { ok: true, result: `Inactive; last day ${f.last_day}` };
+    // Their upcoming shifts become open shifts rather than hiding on the grid
+    // (lib/inactiveShifts.ts). Failing here fails the step, which can be re-run:
+    // the profile update above is idempotent.
+    const out = await releaseFutureShifts(admin, rec.employee_id);
+    if (!out.ok) return { ok: false, result: `Inactive, but their shifts could not be opened: ${out.error}` };
+    const n = out.released.length;
+    return { ok: true, result: `Inactive; last day ${f.last_day}; ${n} upcoming shift${n === 1 ? "" : "s"} opened` };
   },
 
   async fob_unassign({ admin, rec }) {

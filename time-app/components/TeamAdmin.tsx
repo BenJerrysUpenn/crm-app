@@ -68,6 +68,8 @@ export default function TeamAdmin({
 }) {
   const router = useRouter();
   const [savingId, setSavingId] = useState<string | null>(null);
+  // What the last save did to the schedule: "3 upcoming shifts are now open".
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Add-employee form state. Open by clicking the "+ Add employee" button.
   const [addOpen, setAddOpen] = useState(false);
@@ -102,8 +104,11 @@ export default function TeamAdmin({
     });
     setSavingId(null);
     router.refresh();
-    if (res.ok) return null;
     const body = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setNotice(typeof body.notice === "string" ? body.notice : null);
+      return null;
+    }
     return body.error ?? `Save failed (${res.status}).`;
   }
 
@@ -246,6 +251,12 @@ export default function TeamAdmin({
               </button>
             </div>
           </form>
+        )}
+        {notice && (
+          <div role="status" className="mb-3 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200 flex items-start justify-between gap-3">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice(null)} className="text-xs text-amber-700 dark:text-amber-300 hover:underline shrink-0">Dismiss</button>
+          </div>
         )}
         <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
           <table className="w-full text-sm">

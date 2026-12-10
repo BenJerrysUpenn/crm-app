@@ -9,6 +9,7 @@ import type { AvailabilityRow } from "@/lib/availabilityCheck";
 import { loadAvailabilityRows } from "@/lib/availabilityRows";
 import { loadScheduleLabor, type ScheduleLaborLoad } from "@/lib/controlBoard/scheduleLoad";
 import { nyToday } from "@/lib/metrics/dates";
+import { inactiveOwnersOfShifts } from "@/lib/inactiveShifts";
 import { loadEventNames, loadLinkedEvents, loadScheduleEvents } from "@/lib/shiftEventLink";
 import type { ScheduleEvent } from "@/lib/scheduleEvents";
 
@@ -99,6 +100,9 @@ export default async function SchedulePage({
   const annotations = (annData as Annotation[]) ?? [];
 
   let employees: Profile[] = [];
+  // People off the schedule who still hold a shift in this window: the grid
+  // gives them a flagged row so the shift never disappears (lib/inactiveShifts.ts).
+  let inactiveEmployees: Profile[] = [];
   let locations: Location[] = [];
   let availability: AvailabilityRow[] = [];
   if (isManager) {
@@ -108,6 +112,11 @@ export default async function SchedulePage({
       .eq("active", true)
       .order("full_name", { ascending: true });
     employees = (emps as Profile[]) ?? [];
+    const strayIds = inactiveOwnersOfShifts((shifts as ShiftWithEmployee[]) ?? [], employees.map((e) => e.id));
+    if (strayIds.length > 0) {
+      const { data: stray } = await supabase.from("profiles").select("*").in("id", strayIds).order("full_name", { ascending: true });
+      inactiveEmployees = (stray as Profile[]) ?? [];
+    }
     const { data: locs } = await supabase.from("locations").select("*").order("id");
     locations = (locs as Location[]) ?? [];
     // Everyone's availability + time off for the week, to show while scheduling:
@@ -166,6 +175,7 @@ export default async function SchedulePage({
             weekStart={weekStart}
             shifts={(shifts as ShiftWithEmployee[]) ?? []}
             employees={employees}
+            inactiveEmployees={inactiveEmployees}
             locations={locations}
             dropRequests={dropReqs}
             shiftTypes={shiftTypes}

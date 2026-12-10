@@ -7,6 +7,7 @@ import { parsePayType } from "@/lib/payroll/payType";
 import { ARCHIVE_NEEDS_MIGRATION, parseArchivedAt } from "@/lib/teamArchive";
 import { NextResponse } from "next/server";
 import { isManager, profilePatchRefusal } from "@/lib/roles";
+import { releaseFailedNotice, releaseFutureShifts, releasedNotice } from "@/lib/inactiveShifts";
 
 // The fields a manager may set on somebody's profile from the Team page.
 const EDITABLE = [
@@ -117,5 +118,16 @@ export async function PATCH(
       { status: 409 },
     );
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  // Off the schedule (On schedule unticked, or Archive): their upcoming shifts
+  // become open shifts instead of hiding on the grid (lib/inactiveShifts.ts).
+  // After the profile save, so a refused save moves no shift. The person is
+  // already inactive here, so a failure to open the shifts is reported as a
+  // notice rather than an error that would put the checkbox back.
+  if (patch.active === false) {
+    const out = await releaseFutureShifts(supabase, params.id);
+    if (!out.ok) return NextResponse.json({ profile: data, notice: releaseFailedNotice(out.error) });
+    return NextResponse.json({ profile: data, releasedShifts: out.released.length, notice: releasedNotice(out.released) });
+  }
   return NextResponse.json({ profile: data });
 }

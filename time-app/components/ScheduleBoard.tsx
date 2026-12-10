@@ -114,6 +114,7 @@ export default function ScheduleBoard({
   weekStart,
   shifts,
   employees,
+  inactiveEmployees = [],
   locations,
   dropRequests,
   shiftTypes,
@@ -129,6 +130,8 @@ export default function ScheduleBoard({
   weekStart: string; // YYYY-MM-DD (Sunday)
   shifts: ShiftWithEmployee[];
   employees: Profile[];
+  /** Manager view: people no longer on the schedule who still have a shift this week. Each gets a flagged row so no shift is ever hidden (lib/inactiveShifts.ts). */
+  inactiveEmployees?: Profile[];
   locations: Location[];
   dropRequests: DropReq[];
   shiftTypes: ShiftType[];
@@ -239,8 +242,9 @@ export default function ScheduleBoard({
   const OT_THRESHOLD = 40; // hours per week before overtime
 
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const rateById = new Map(employees.map((e) => [e.id, e.hourly_rate ?? 0]));
-  const nameById = new Map(employees.map((e) => [e.id, displayNameOrId(e.full_name, e.id)]));
+  const everyone = [...employees, ...inactiveEmployees];
+  const rateById = new Map(everyone.map((e) => [e.id, e.hourly_rate ?? 0]));
+  const nameById = new Map(everyone.map((e) => [e.id, displayNameOrId(e.full_name, e.id)]));
   // Split pending requests by type so drop and pickup can render in their
   // own sections. `dropRequests` prop still carries both (schedule/page.tsx
   // pulls the full pending set); we partition here.
@@ -786,6 +790,7 @@ export default function ScheduleBoard({
         <ManagerMatrix
           dates={dates}
           employees={employees}
+          inactiveEmployees={inactiveEmployees}
           shiftsForDay={shiftsForDay}
           shiftHours={shiftHours}
           colorByType={colorByType}
@@ -1134,6 +1139,7 @@ export default function ScheduleBoard({
 function ManagerMatrix({
   dates,
   employees,
+  inactiveEmployees,
   shiftsForDay,
   shiftHours,
   colorByType,
@@ -1148,6 +1154,7 @@ function ManagerMatrix({
 }: {
   dates: string[];
   employees: Profile[];
+  inactiveEmployees: Profile[];
   shiftsForDay: (d: string) => ShiftWithEmployee[];
   shiftHours: (s: ShiftWithEmployee) => number;
   colorByType: Map<string, string>;
@@ -1210,27 +1217,29 @@ function ManagerMatrix({
     );
   }
 
-  function Row({ id, label, sub, tint }: { id: string | null; label: string; sub: string; tint?: boolean }) {
+  function Row({ id, label, sub, tint, inactive }: { id: string | null; label: string; sub: string; tint?: boolean; inactive?: boolean }) {
     return (
       <div className="grid border-b border-slate-200 dark:border-slate-800" style={{ gridTemplateColumns: cols }}>
-        <div className={`px-3 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 ${tint ? "bg-emerald-50 dark:bg-emerald-950/30" : "bg-white dark:bg-slate-900"}`}>
+        <div className={`px-3 py-2 border-r border-slate-200 dark:border-slate-800 sticky left-0 z-10 ${tint ? "bg-emerald-50 dark:bg-emerald-950/30" : inactive ? "bg-amber-50 dark:bg-amber-950/30" : "bg-white dark:bg-slate-900"}`}>
           <div className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{label}</div>
           <div className="text-[11px] text-slate-500">{sub}</div>
         </div>
         {dates.map((d, i) => {
           const cs = cellShifts(d, id);
           // Open shifts belong to nobody, so they have no availability.
-          const avail = id === null ? null : availabilityCell(resolveDay(id, d, availability));
+          const avail = id === null || inactive ? null : availabilityCell(resolveDay(id, d, availability));
           return (
             <div key={i} className={`min-w-0 px-1.5 py-1.5 border-r border-slate-200 dark:border-slate-800 min-h-[56px] ${tint ? "bg-emerald-50/40 dark:bg-emerald-950/10" : avail ? CELL_BG[avail.state] : ""}`}>
               {avail && <AvailabilityNote a={avail} />}
               {cs.map((s) => <Chip key={s.id} s={s} />)}
-              <button
-                onClick={() => newShift(d, id ?? "")}
-                className="w-full text-[11px] text-slate-400 hover:text-emerald-500 border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 rounded-md py-1"
-              >
-                + Add
-              </button>
+              {!inactive && (
+                <button
+                  onClick={() => newShift(d, id ?? "")}
+                  className="w-full text-[11px] text-slate-400 hover:text-emerald-500 border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 rounded-md py-1"
+                >
+                  + Add
+                </button>
+              )}
             </div>
           );
         })}
@@ -1255,6 +1264,10 @@ function ManagerMatrix({
       {/* Employee rows */}
       {employees.map((e) => (
         <Row key={e.id} id={e.id} label={displayNameOrId(e.full_name, e.id)} sub={`${weekHoursFor(e.id).toFixed(1)}h`} />
+      ))}
+      {/* Inactive people who still hold a shift this week: the shift is never hidden. Open it and give it to someone. */}
+      {inactiveEmployees.map((e) => (
+        <Row key={e.id} id={e.id} inactive label={`${e.full_name ?? e.id} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
       ))}
       </div>
     </div>

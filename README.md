@@ -95,6 +95,15 @@ with `is_probable_bot` true so counts can leave them out. The code lookup and th
 `SUPABASE_SERVICE_ROLE_KEY` and never delay or block the redirect. Tables:
 `supabase/crm/010_short_link_clicks.sql`.
 
+### Enquiries queue (`/enquiries`, withers-ventures-home #251 CH-22)
+Catering emails in a new thread that the sweep cannot match to a deal sit in
+`non_form_candidates` (Catering-Manager migration 031, no RLS policy) until a human
+decides. `/enquiries` lists the `status = 'new'` rows, oldest first, read server-side
+through the service-role admin client (`lib/nonFormCandidates.ts`), never from a browser
+session. Dismiss (`POST /api/enquiries/:id/dismiss`) sets `dismissed` only where the row is
+still `new`, so it never overwrites a bless and a repeat is a no-op; the card leaves at
+once and returns with a toast if the write fails. There is no Bless action yet.
+
 ## Supabase setup required
 The web app assumes the following are already done in Supabase:
 
@@ -200,13 +209,39 @@ the worker's `RuntimeError: Picklist refused to render: #<n>: ` prefixes are in
 `lastPicklistFailure` (`lib/picklistJob.ts`). A picklist job's `error_message` is not also shown
 in the generic banner.
 
-## COI panel (deal drawer)
-`components/CoiPanel.tsx` renders on deals with `coi_required = 1` and assembles the
-Hartford certificate request from the deal (`buildCoiRequest` in `lib/coi.ts`). It never
-submits to The Hartford; the human sends. Its only write is `coi_sent_at` plus
-`updated_at` in one `deals` update (it never touches `stage`). A COI is urgent when
-required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the
-same window as Catering-Manager `revive.coi_required_unsent`.
+## Certificate of Insurance button (deal drawer, withers-ventures-home #795)
+Deals with `coi_required = 1` show one **Certificate of Insurance** button at the top of the
+details column (`components/CoiButton.tsx`): red while a certificate is needed, green once
+`coi_sent_at` is stamped. Its label carries the newest request's stage (Requested, Sending to
+Hartford, Waiting for Hartford, Draft ready in Gmail, Failed: open to retry). A COI is urgent when
+required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the same window as
+Catering-Manager `revive.coi_required_unsent`; the popup then says the event is close.
+
+The button opens a popup (Escape closes it before the drawer) with:
+- **Hartford's own request fields**, pre-filled by `buildCoiAnswers` (`lib/coi.ts`): holder name
+  from `venue_name`, else `company`, wrapped onto up to 3 lines of 39 characters; street, city,
+  state and ZIP parsed from `venue_address` by `parseUsAddress`, else taken from `billing_*` (the
+  two are never mixed, and a part that cannot be found stays empty); written contract Yes, holder
+  Other, wording Additional Insured. `coiAnswerProblems` lists what blocks a request (empty or
+  over-long name line, empty street or city, a state not in the list, a ZIP that is not 5 or 5-4
+  digits, a ticked job description or custom wording with no text). Custom wording sends the
+  request to Hartford's review, hours to days.
+- **Request COI**: inserts a `pending` row in `coi_requests` (`supabase/crm/015_coi_requests.sql`,
+  writes in `lib/coiRequests.ts`) with `answers` as `finalizeCoiAnswers` stores them. Off while the
+  form has a problem or the deal already has an open request (pending, submitting or
+  waiting_certificate; a unique index allows one per deal).
+- **Progress** of the deal's newest request, re-read every 4 seconds while the popup is open
+  (`coiProgressLines`), and **Cancel this request** while it is pending or waiting for the
+  certificate (the only update managers may make).
+- **Mark COI sent** and its Undo, unchanged: one `deals` update of `coi_sent_at` plus `updated_at`
+  (`buildCoiSentPatch`), never `stage`; clearing asks for confirmation.
+
+The Dell `coi-worker` (withers-ventures-home `agent-chrome/`) takes each pending request as the
+database owner, submits Hartford's form with delivery to admin@ only, waits for the certificate
+in the catering mailbox (days, if Hartford reviews custom wording), and IMAP-appends a reply draft
+on the deal's thread with the PDF attached. Nothing is sent to the customer by the app or the
+worker. Until crm/015 is applied the popup says requesting is not switched on yet; the fields and
+Mark COI sent still work.
 
 ## Reschedule event and Cancel event (deal drawer)
 Two buttons on deals at Booked Unpaid, Booked Paid or Closed Marketing Event. The dialog reads
@@ -343,6 +378,12 @@ sequences (crm/013) or of the loop's tables is said in a notice at the top, neve
 Which lane a mailbox belongs to is decided only in `console/mailboxLanes.ts`: `handLane` for the
 mailbox panels, `loopLane` for the loop sender's own mailboxes.
 
+The Limits panel lists who unsubscribed after a loop email in the last 7 days (`unsubscribedAfter` in
+`console/loopLive.ts`): of the loop's sends in those days, those whose person unsubscribed after the send. An
+unsubscribe with no loop send before it (an Apollo sequence, a hand-run lane) is not counted. It is information
+only: an unsubscribe never stops the loop, because mailbox health depends on spam complaints and bounces, which the
+mailbox health governor watches (Catering-Manager #181).
+
 A draft's `assigned_by` is `baseline_quota`, `thompson` or `human` (a human try: a person scheduled it by hand on a
 date she chose, in her approved words); `buildLoopLive` words the "why this email" pick from it, and any other value reads as
 drawn. `EmailBody` shows the draft body with the sender-time token `{sender_first}` replaced by "(the coordinator who
@@ -405,7 +446,10 @@ whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salari
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
 `labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
 `marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
-hourly taxes and comp rate in force on the day. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
+hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**
+(Alina, 2026-12-09): the salaried pay for a day under a closed `store_hours_exceptions` row or a "Business closed"
+annotation is still paid, so it stays out of that week's bar and is added back into the card's totals (dollars and
+hours) and into weekly LER; "Show numbers" lists it as salary on closed days. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
 budget with no sales of its own): punches on a Marketing shift or on any shift of a marketing deal (event type starting
 "Marketing", or stage Closed Marketing Event), the part of a punch with no shift that overlaps the same person's
 unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;
@@ -436,8 +480,8 @@ is in-store except where it overlaps the same person's unpunched catering or mar
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
 house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
-back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (form, email,
-phone, referral, other); a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
+back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (web form, ad
+instant form, email, phone, referral, other); an ad instant form is `deals.source = 'ad_form'`; a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
 `deals.source`. Tests: `npm test` in `time-app/` includes
 `lib/metrics/*.test.ts`.
 
@@ -561,6 +605,11 @@ It adds the `staff_lifecycle` records and steps behind the Team page's Add emplo
 Offboard forms, five `profiles` columns, and `revoke_user_sessions`. Until it is applied those
 actions fail. Never delete a Withers-time user: `time_entries` cascades from `profiles`. Steps,
 API and worker contract: `time-app/docs/staffing.md`.
+
+Deactivating someone (Team page On schedule box, Archive, or the offboarding step `mark_inactive`)
+turns their upcoming shifts into open shifts and tells the manager which days (`time-app/lib/inactiveShifts.ts`,
+withers-ventures-home #331). Past shifts stay with who worked them. A shift still assigned to an inactive
+person shows on the schedule grid in a flagged row for them, and the coverage check and shift reminders treat it as open.
 
 ## Control board: the Targets tab (Withers Time, bj-finance #693)
 `/payroll/targets` on the finance host is the control board: the targets the business runs to
@@ -726,7 +775,11 @@ availability answers 503 with a message.
   own availability (`/api/availability` POST and DELETE, `week`, `copy-week`, `recurring`) puts
   an in-app row on each scheduler's bell and queues the dates or weekdays whose blocks changed in
   `availability_notices`. The same 8pm cron claims the day's queue once
-  (`claim_availability_digest`) and emails each scheduler one list, by person. Schedulers: every
+  (`claim_availability_digest`, whose DELETE migration 55 qualifies with `where exists (select 1
+  from fresh)`: the service-role connection's safe-update guard rejects a DELETE with no WHERE,
+  bj-finance #834; apply `time-app/supabase/migration_55.sql` by hand after migration 54, with
+  `_verify.sql` and `_down.sql` beside it) and emails each scheduler one list, by person, leaving out any changed date before the email's own
+  New York day (weekday changes always stay). Schedulers: every
   owner plus every active manager, not archived or banned. Off with
   notif_prefs `availability_change` or `email`. Time-off requests, a scheduler's own changes and a
   manager's edits to someone else's rows are left out.
