@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS public.pool_jobs (
 CREATE UNIQUE INDEX IF NOT EXISTS pool_jobs_one_per_slot
   ON public.pool_jobs (job, due_at) WHERE requested_by = 'schedule';
 
--- A worker's poll: its own queued rows, oldest due first.
+-- A worker's poll: its own open rows (wanted, queued, running), oldest due first.
 CREATE INDEX IF NOT EXISTS pool_jobs_open
   ON public.pool_jobs (machine, status, due_at) WHERE status IN ('wanted','queued','running');
 
