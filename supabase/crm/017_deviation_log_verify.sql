@@ -159,13 +159,17 @@ BEGIN
      IS DISTINCT FROM t0 + interval '15 minutes' THEN
     RAISE EXCEPTION 'deviation_cleared did not clear % at the time passed', idi1;
   END IF;
+  -- Seen at 20 and 25 minutes, then a clear dated 22: between its first and
+  -- last sighting, so it is the last sighting that holds it open.
   idi2 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
                                  'import', 'i2', '{}', NULL, NULL, t0 + interval '20 minutes');
-  IF public.deviation_cleared(q || ':imported', t0) IS DISTINCT FROM idi2 THEN
+  PERFORM public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+                                  'import', 'i3', '{}', NULL, NULL, t0 + interval '25 minutes');
+  IF public.deviation_cleared(q || ':imported', t0 + interval '22 minutes') IS DISTINCT FROM idi2 THEN
     RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi2;
   END IF;
   IF (SELECT cleared_at FROM public.deviations WHERE id = idi2)
-     IS DISTINCT FROM t0 + interval '20 minutes' THEN
+     IS DISTINCT FROM t0 + interval '25 minutes' THEN
     RAISE EXCEPTION 'a clear dated before the last sighting moved cleared_at before it on %', idi2;
   END IF;
   -- A moment is written once and is over when it happens: the source reading
