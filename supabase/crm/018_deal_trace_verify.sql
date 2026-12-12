@@ -19,7 +19,8 @@
 --   3. An UPDATE that changes nothing, or only updated_at, writes no row.
 --   4. UPDATE: only the changed columns and id, before and after.
 --   5. A tag set with set_config('bj.actor', ..., true) lands in actor_tag,
---      and app_name is the connection's application_name.
+--      and app_name is the application_name in force (set here, transaction-
+--      local, to verify-018).
 --   6. A signed-in manager through PostgREST (role authenticated, JWT claims):
 --      actor_uid is the person, actor_role and db_role are authenticated, and
 --      an X-Bj-Actor header is ignored.
@@ -102,6 +103,7 @@ BEGIN
 
   -- 4 and 5. a catering-helper style write, tagged --------------------------------
   PERFORM set_config('bj.actor', 'verify-018', true);
+  PERFORM set_config('application_name', 'verify-018', true);
   UPDATE public.deals
      SET stage = 'Quote Review', notes = 'second', updated_at = '2026-01-03T00:00:00', guest_count = NULL
    WHERE id = d;
@@ -119,8 +121,8 @@ BEGIN
   IF rec.actor_tag IS DISTINCT FROM 'verify-018' THEN
     RAISE EXCEPTION 'bj.actor was not recorded (actor_tag %)', rec.actor_tag;
   END IF;
-  IF rec.app_name IS DISTINCT FROM nullif(current_setting('application_name'), '') THEN
-    RAISE EXCEPTION 'app_name % is not this connection''s %', rec.app_name, current_setting('application_name');
+  IF rec.app_name IS DISTINCT FROM 'verify-018' THEN
+    RAISE EXCEPTION 'app_name % is not the application_name in force, verify-018', rec.app_name;
   END IF;
   IF rec.actor_uid IS NOT NULL OR rec.actor_role IS NOT NULL THEN
     RAISE EXCEPTION 'a write with no JWT named a person: % %', rec.actor_uid, rec.actor_role;
