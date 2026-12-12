@@ -172,6 +172,10 @@ Apply by hand after time-app migration 25; check with `018_deal_trace_verify.sql
 (writes a test deal inside a transaction it rolls back); undo with
 `018_deal_trace_down.sql`, which keeps the trace rows and drops `app_name` and
 `actor_tag`.
+`supabase/crm/local/verify_018.sh` runs up, verify, down and up again on a
+throwaway local Postgres, and also checks what the verify file cannot on live: a
+refused trace insert never stops the deal write, and the down restores the schema
+exactly and keeps the trace rows.
 
 ## Filtering
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
