@@ -92,12 +92,13 @@
 --
 -- COST
 -- ----
--- Time: about 0.12 ms of server time per deal row written, no-op writes
--- included (the diff is what costs), measured on a throwaway Postgres with the
--- live deals columns and 10,000 deals larger than the live average. The live
--- deal writes take 0.2–16 ms of server time each (pg_stat_statements) plus a
--- network round trip of milliseconds, and write one row at a time. A backfill
--- of every deal in one statement goes from ~0.1 s to ~1.2 s.
+-- Time: 0.12–0.33 ms of server time per deal row written, no-op writes
+-- included (the diff is what costs), measured on throwaway Postgres 14 (Mac)
+-- and 17 (the Dell) with the live deals columns and 10,000 deals larger than
+-- the live average. The live deal writes take 0.2–16 ms of server time each
+-- (pg_stat_statements) plus a network round trip of milliseconds, and write
+-- one row at a time. A backfill of every deal in one statement goes from
+-- ~0.1 s to 1.2–2.4 s.
 --
 -- Space: ~300–350 bytes per UPDATE row, ~1.7 kB per INSERT or DELETE row
 -- (the whole row, compressed).
