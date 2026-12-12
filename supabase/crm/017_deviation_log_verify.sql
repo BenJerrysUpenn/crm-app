@@ -9,9 +9,9 @@
 -- transaction it rolls back: nothing it writes is kept (the id sequence moves
 -- on by a few numbers). Its rows use a queue and fingerprints made up for the
 -- run, so they never meet a real one. It checks that a lasting condition seen
--- again stays one row, that a late sighting does not move it back, that a
--- cleared condition that recurs opens a new row, that a moment is written once,
--- and what deviation_queues counts.
+-- again stays one row, that a late sighting moves neither end of it and an
+-- earlier one moves its start back, that a cleared condition that recurs opens
+-- a new row, that a moment is written once, and what deviation_queues counts.
 BEGIN READ ONLY;
 DO $$
 DECLARE r text;
@@ -120,12 +120,15 @@ BEGIN
      IS DISTINCT FROM (2, 's2', 'r1', t0, t0 + interval '10 minutes', NULL::timestamptz) THEN
     RAISE EXCEPTION 'a lasting condition seen twice reads %', r;
   END IF;
-  -- A sighting that arrives late counts but does not move last_seen_at back.
+  -- A sighting that arrives late, between the first and the last, counts but
+  -- moves neither end: last_seen_at does not go back, first_seen_at not forward.
   PERFORM public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's3',
                                   '{}', NULL, NULL, t0 + interval '5 minutes');
   SELECT * INTO r FROM public.deviations WHERE id = id1;
-  IF (r.seen_count, r.last_seen_at) IS DISTINCT FROM (3, t0 + interval '10 minutes') THEN
-    RAISE EXCEPTION 'a late sighting left seen_count %, last_seen_at %', r.seen_count, r.last_seen_at;
+  IF (r.seen_count, r.first_seen_at, r.last_seen_at)
+     IS DISTINCT FROM (3, t0, t0 + interval '10 minutes') THEN
+    RAISE EXCEPTION 'a late sighting left seen_count %, first_seen_at %, last_seen_at %',
+                    r.seen_count, r.first_seen_at, r.last_seen_at;
   END IF;
   -- Clearing closes the open row once; a second clear finds nothing open.
   IF public.deviation_cleared(fl) IS DISTINCT FROM id1 THEN
