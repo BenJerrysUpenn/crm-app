@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient, crmActor } from "@/lib/supabase/admin";
 import { parseCalledAt } from "@/lib/callLog";
 
 // PATCH /api/deals/:id/calls/:callId
@@ -54,7 +54,7 @@ export async function PATCH(
   if (Object.keys(updates).length === 0)
     return NextResponse.json({ error: "no fields to update" }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createAdminClient(crmActor(user.email));
   const { data, error } = await admin
     .from("call_logs")
     .update(updates)
@@ -86,7 +86,7 @@ export async function DELETE(
   if (!Number.isFinite(dealId) || !Number.isFinite(callId))
     return NextResponse.json({ error: "Bad id" }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createAdminClient(crmActor(user.email));
   const { error } = await admin
     .from("call_logs")
     .delete()

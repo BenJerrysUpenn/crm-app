@@ -26,9 +26,16 @@ vi.mock("@/lib/supabase/server", async () => {
   return { createClient: () => fakeClient(h.sessionDb, () => h.user) };
 });
 
-vi.mock("@/lib/supabase/admin", async () => {
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@/lib/supabase/admin", async (importOriginal) => {
   const { fakeClient } = await import("./support/fakeSupabase");
-  return { createAdminClient: () => fakeClient(h.adminDb, () => null) };
+  return {
+    ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
+    createAdminClient: (actor?: string) => {
+      adminActors.push(actor);
+      return fakeClient(h.adminDb, () => null);
+    },
+  };
 });
 
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -83,6 +90,7 @@ describe("/enquiries", () => {
   it("lists the waiting candidates, oldest first, under the active Enquiries tab", async () => {
     const html = await renderPage();
     expect(html).toContain("2 enquiries waiting");
+    expect(adminActors.at(-1)).toBe("crm:mgr@example.com");
     expect(html).not.toContain("Already a deal");
     expect(html).not.toContain("Newsletter");
     const office = html.indexOf("Office social");

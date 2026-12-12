@@ -166,8 +166,11 @@ const db = vi.hoisted(() => {
   return { state, client };
 });
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => {
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@/lib/supabase/admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
+  createAdminClient: (actor?: string) => {
+    adminActors.push(actor);
     db.state.adminClients += 1;
     return db.client;
   },
@@ -365,6 +368,12 @@ describe("POST /api/deals/:id/booked-shifts", () => {
       "there is no unique or exclusion constraint matching the ON CONFLICT specification",
     );
     expect(db.state.shifts).toEqual([]);
+  });
+
+  it("names the signed-in person to the deal trace, crm:unknown when the session has no email", async () => {
+    adminActors.length = 0;
+    await post(DEAL.id);
+    expect(adminActors).toEqual(["crm:unknown"]);
   });
 
   it("still requires a signed-in user", async () => {

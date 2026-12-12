@@ -67,7 +67,14 @@ const db = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => db.auth }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.admin }));
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@/lib/supabase/admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
+  createAdminClient: (actor?: string) => {
+    adminActors.push(actor);
+    return db.admin;
+  },
+}));
 
 const { POST } = await import("@/app/api/deals/[id]/calls/route");
 const { PATCH } = await import("@/app/api/deals/[id]/calls/[callId]/route");
@@ -134,6 +141,15 @@ for (const zone of ["UTC", "America/New_York"]) {
         db.state.inserts.length = 0;
         await logCall("2026-10-22T15:11:00-04:00");
         expect(db.state.inserts[0].called_at).toBe("2026-10-22T19:11:00");
+      });
+
+      it("writes the deal's notes as the signed-in caller, for the deal trace", async () => {
+        adminActors.length = 0;
+        await logCall("2026-10-22T15:11");
+        expect(adminActors).toEqual(["crm:caller1@example.com"]);
+        adminActors.length = 0;
+        await editCall({ called_at: "2026-10-22T15:30" });
+        expect(adminActors).toEqual(["crm:caller1@example.com"]);
       });
 
       it("refuses a date that does not exist", async () => {

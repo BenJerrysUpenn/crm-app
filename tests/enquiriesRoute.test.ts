@@ -21,9 +21,16 @@ vi.mock("@/lib/supabase/server", async () => {
   return { createClient: () => fakeClient(h.sessionDb, () => h.user) };
 });
 
-vi.mock("@/lib/supabase/admin", async () => {
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@/lib/supabase/admin", async (importOriginal) => {
   const { fakeClient } = await import("./support/fakeSupabase");
-  return { createAdminClient: () => fakeClient(h.adminDb, () => null) };
+  return {
+    ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
+    createAdminClient: (actor?: string) => {
+      adminActors.push(actor);
+      return fakeClient(h.adminDb, () => null);
+    },
+  };
 });
 
 const { makeFakeDb } = await import("./support/fakeSupabase");
@@ -86,6 +93,7 @@ describe("POST /api/enquiries/:id/dismiss", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, id: 7, changed: true });
     expect(statusOf(h.adminDb, 7)).toBe("dismissed");
+    expect(adminActors.at(-1)).toBe("crm:mgr@example.com");
     // The session client's view of the table is untouched.
     expect(statusOf(h.sessionDb, 7)).toBe("new");
   });

@@ -43,7 +43,10 @@ const db = vi.hoisted(() => {
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => db.auth }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.admin }));
+vi.mock("@/lib/supabase/admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
+  createAdminClient: () => db.admin,
+}));
 
 const { PATCH } = await import("@/app/api/deals/[id]/calls/[callId]/route");
 
