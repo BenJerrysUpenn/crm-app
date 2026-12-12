@@ -33,17 +33,18 @@ export function wants(prefs: NotifPrefs, key: string): boolean {
 // The outbound channels a send can go out on, and fail on.
 type Channel = "email" | "sms";
 
-function smsConfigured(): boolean {
-  return Boolean(
-    process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER,
-  );
-}
-
-async function sendSms(to: string, body: string) {
+// Twilio's account, token and sending number, or null when any is unset.
+function twilioConfig(): { sid: string; token: string; from: string } | null {
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   const from = process.env.TWILIO_FROM_NUMBER;
-  if (!sid || !token || !from) return false;
+  return sid && token && from ? { sid, token, from } : null;
+}
+
+async function sendSms(to: string, body: string) {
+  const twilio = twilioConfig();
+  if (!twilio) return false;
+  const { sid, token, from } = twilio;
   try {
     const res = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
@@ -83,7 +84,7 @@ export async function sendOnChannels(args: {
   // the person, or has no address is not a failure: nothing was meant to go.
   const failed: Channel[] = [];
   if (toEmail && emailConfigured() && !sent_email) failed.push("email");
-  if (toPhone && smsConfigured() && !sent_sms) failed.push("sms");
+  if (toPhone && twilioConfig() && !sent_sms) failed.push("sms");
   return { sent_email, sent_sms, failed };
 }
 
