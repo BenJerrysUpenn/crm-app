@@ -11,8 +11,11 @@
 -- run, so they never meet a real one. It checks that a lasting condition seen
 -- again stays one row, that a late sighting moves neither end of it and an
 -- earlier one moves its start back, that a cleared condition that recurs opens
--- a new row, that a moment is written once, what a source and deviation
--- triage are refused, and what deviation_queues counts.
+-- a new row, that a clear takes the time passed but never before the last
+-- sighting and closes nothing dated before the row started, that imports and
+-- live sources keep to their own fingerprints, that a moment is written once,
+-- what a source and deviation triage are refused, and what deviation_queues
+-- counts.
 BEGIN READ ONLY;
 DO $$
 DECLARE r text;
