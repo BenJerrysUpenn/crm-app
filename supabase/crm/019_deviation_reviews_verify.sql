@@ -1,6 +1,7 @@
 -- Verify crm/019: the verdicts table exists with row security on and no
--- policy, and anon and authenticated can reach none of the table, its sequence
--- or its function. Read only; raises on the first gap.
+-- policy, anon and authenticated can reach none of the table, its sequence or
+-- its function, and the next review id is past every 'review:<n>' fingerprint
+-- in the log. Read only; raises on the first gap.
 --
 -- Then it records verdicts the way the deviation review tab does, in a
 -- transaction it rolls back: nothing it writes is kept (the id sequences move
@@ -9,7 +10,7 @@
 -- one that disagrees becomes a report from a person in the queue it is about,
 -- pointing at the reviewed deviation, with fingerprint 'review:<id>', over the
 -- moment it was recorded; that a deviation can be reviewed again; and what a
--- verdict is refused.
+-- verdict is refused, including one whose fingerprint is already taken.
 BEGIN READ ONLY;
 DO $$
 BEGIN
@@ -37,6 +38,14 @@ BEGIN
      OR has_function_privilege('authenticated', 'public.deviation_review_record(bigint,text,text,text,text,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'anon or authenticated can run deviation_review_record';
   END IF;
+  -- The next review id is past every 'review:<n>' in the log, so a verdict
+  -- never lands on a fingerprint an earlier install's verdict left behind.
+  IF (SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END
+        FROM public.deviation_reviews_id_seq)
+     <= coalesce((SELECT max(substring(fingerprint FROM '^review:([0-9]+)$')::bigint)
+                    FROM public.deviations WHERE fingerprint ~ '^review:[0-9]+$'), 0) THEN
+    RAISE EXCEPTION 'deviation_reviews_id_seq is behind a review:<n> fingerprint in the log';
+  END IF;
 END $$;
 ROLLBACK;
 
@@ -45,7 +54,7 @@ DO $$
 DECLARE
   q  text := 'verify_' || replace(gen_random_uuid()::text, '-', '_');
   t0 timestamptz := date_trunc('second', now()) - interval '1 hour';
-  dev bigint; rv1 bigint; rv2 bigint; rv3 bigint; r record; n integer;
+  dev bigint; rv1 bigint; rv2 bigint; rv3 bigint; nxt bigint; r record; n integer;
 BEGIN
   -- A deviation triage fixed with issue 871, as the tab would show it.
   dev := public.deviation_report(q || ':stuck', q, '42', 'error', 'verify', 'process',
@@ -83,7 +92,7 @@ BEGIN
     RAISE EXCEPTION 'the deviation a verdict became reads %', r;
   END IF;
   IF r.detail IS DISTINCT FROM jsonb_build_object(
-       'review_id', rv2, 'deviation_id', dev, 'reviewed_queue', q, 'reviewed_kind', 'error',
+       'reviewed_queue', q, 'reviewed_kind', 'error',
        'triage_outcome', 'fixed', 'triage_severity', 'over_bar', 'issue', 871) THEN
     RAISE EXCEPTION 'the deviation a verdict became carries detail %', r.detail;
   END IF;
@@ -158,6 +167,23 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.deviations WHERE item_id IN (dev::text, '-1')) <> n THEN
     RAISE EXCEPTION 'a refused verdict wrote a deviation';
+  END IF;
+
+  -- A disagreement whose fingerprint is already taken (a deviation left by
+  -- an earlier install, here faked at the next review id) is refused whole:
+  -- never filed under the older deviation, and no verdict row kept.
+  SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END INTO nxt
+    FROM public.deviation_reviews_id_seq;
+  PERFORM public.deviation_report('review:' || nxt, 'deviation_triage', '1', 'report',
+                                  'verify', 'person', 'an older verdict', '{}', NULL, NULL, t0);
+  BEGIN
+    PERFORM public.deviation_review_record(dev, 'should_have_been', 'the fix broke it',
+                                           'afk_fix', 'o@example.com');
+    RAISE EXCEPTION 'a verdict was filed under the taken fingerprint review:%', nxt;
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  IF EXISTS (SELECT 1 FROM public.deviation_reviews WHERE note = 'the fix broke it') THEN
+    RAISE EXCEPTION 'a verdict refused for a taken fingerprint kept its row';
   END IF;
 END $$;
 ROLLBACK;

@@ -42,7 +42,14 @@
 --                     person, source the reviewer, queue = about, item_id the
 --                     reviewed deviation's id, fingerprint 'review:<review id>'.
 --                     That fingerprint is how a verdict finds the deviation it
---                     became, so no column repeats it.
+--                     became, and item_id the deviation it was about, so the
+--                     new deviation's detail holds only what the verdict saw
+--                     (the reviewed queue and kind, triage's outcome and
+--                     severity, the issue). Review ids never repeat a
+--                     'review:<n>' already in the log: the up starts them past
+--                     the highest one (019 down keeps those deviations), and
+--                     the function raises rather than file a verdict under a
+--                     fingerprint some other verdict already holds.
 --
 -- WHO MAY DO WHAT
 -- ---------------
@@ -87,14 +94,16 @@ BEGIN
           btrim(p_reviewer), p_at)
   RETURNING id INTO v_id;
   IF p_verdict = 'should_have_been' THEN
+    IF EXISTS (SELECT 1 FROM public.deviations WHERE fingerprint = 'review:' || v_id) THEN
+      RAISE EXCEPTION 'review:% is already in the deviation log; deviation_reviews_id_seq is behind it', v_id
+        USING ERRCODE = 'unique_violation';
+    END IF;
     SELECT * INTO v_dev FROM public.deviations WHERE id = p_deviation_id;
     PERFORM public.deviation_report(
       'review:' || v_id, p_about, p_deviation_id::text, 'report',
       btrim(p_reviewer), 'person',
       'Deviation ' || p_deviation_id || ' should have been: ' || btrim(p_note),
-      jsonb_build_object('review_id', v_id,
-                         'deviation_id', p_deviation_id,
-                         'reviewed_queue', v_dev.queue,
+      jsonb_build_object('reviewed_queue', v_dev.queue,
                          'reviewed_kind', v_dev.kind,
                          'triage_outcome', v_dev.outcome,
                          'triage_severity', v_dev.severity,
@@ -102,6 +111,21 @@ BEGIN
       NULL, NULL, p_at);
   END IF;
   RETURN v_id;
+END $$;
+
+-- Review ids start past every 'review:<n>' already in the log and every
+-- review already here, so a reinstall never reuses a fingerprint.
+DO $$
+DECLARE v_top bigint;
+BEGIN
+  SELECT greatest(
+           (SELECT max(substring(fingerprint FROM '^review:([0-9]+)$')::bigint)
+              FROM public.deviations WHERE fingerprint ~ '^review:[0-9]+$'),
+           (SELECT max(id) FROM public.deviation_reviews))
+    INTO v_top;
+  IF v_top IS NOT NULL THEN
+    PERFORM setval('public.deviation_reviews_id_seq', v_top, true);
+  END IF;
 END $$;
 
 ALTER TABLE public.deviation_reviews ENABLE ROW LEVEL SECURITY;
