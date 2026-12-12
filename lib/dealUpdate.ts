@@ -19,10 +19,11 @@ type DealEventRow = {
   source: string;
 };
 
+// What writeStageChange and writePaymentStatus return.
 export type StageChangeResult = {
-  /** The move did not happen. */
+  /** The write did not happen. */
   error: { message: string } | null;
-  /** The move happened and its history did not. Show this to the person. */
+  /** The write happened and its history did not. Show this to the person. */
   historyError: string | null;
 };
 
