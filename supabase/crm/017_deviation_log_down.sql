@@ -4,8 +4,8 @@
 -- back, so stop them first.
 BEGIN;
 DROP VIEW IF EXISTS public.deviation_queues;
-DROP FUNCTION IF EXISTS public.deviation_happened(text,text,text,text,text,text,text,jsonb,text,text,timestamptz);
+DROP FUNCTION IF EXISTS public.deviation_report(text,text,text,text,text,text,text,jsonb,text,text,timestamptz);
 DROP FUNCTION IF EXISTS public.deviation_cleared(text);
-DROP FUNCTION IF EXISTS public.deviation_seen(text,text,text,text,text,text,text,jsonb,text,text);
 DROP TABLE IF EXISTS public.deviations;
+DROP FUNCTION IF EXISTS public.deviation_kind_lasts(text);
 COMMIT;

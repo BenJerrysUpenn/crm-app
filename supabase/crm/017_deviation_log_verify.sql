@@ -1,6 +1,6 @@
 -- Verify crm/017: the deviation log exists with row security on and no policy,
 -- its two one-row-per-fingerprint indexes are unique on fingerprint with their
--- WHERE, kind allows the eight kinds and lasting is the three lasting ones, its
+-- WHERE, kind allows the eight kinds and lasting comes from deviation_kind_lasts, true for exactly the three lasting ones, its
 -- view reads with the caller's rights, and anon and authenticated can reach
 -- none of the table, view, sequence or functions. Read only; raises on the
 -- first gap.
@@ -36,9 +36,9 @@ BEGIN
     RAISE EXCEPTION 'anon or authenticated can use deviations_id_seq';
   END IF;
   FOREACH r IN ARRAY ARRAY[
-    'public.deviation_seen(text,text,text,text,text,text,text,jsonb,text,text)',
-    'public.deviation_cleared(text)',
-    'public.deviation_happened(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)'] LOOP
+    'public.deviation_kind_lasts(text)',
+    'public.deviation_report(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)',
+    'public.deviation_cleared(text)'] LOOP
     IF to_regprocedure(r) IS NULL THEN
       RAISE EXCEPTION '% is missing', r;
     END IF;
@@ -78,10 +78,13 @@ BEGIN
         ON d.adrelid = a.attrelid AND d.adnum = a.attnum
      WHERE a.attrelid = 'public.deviations'::regclass AND a.attname = 'lasting'
        AND a.attgenerated = 's'
-       AND (SELECT array_agg(m[1] ORDER BY m[1])
-              FROM regexp_matches(pg_get_expr(d.adbin, d.adrelid), '''([^'']*)''', 'g') AS m)
-           = ARRAY['below_target', 'stopped', 'stuck']) THEN
-    RAISE EXCEPTION 'deviations.lasting is not generated from stuck, stopped and below_target';
+       AND pg_get_expr(d.adbin, d.adrelid) = 'deviation_kind_lasts(kind)') THEN
+    RAISE EXCEPTION 'deviations.lasting is not generated from deviation_kind_lasts(kind)';
+  END IF;
+  IF (SELECT array_agg(k ORDER BY k) FROM unnest(ARRAY['below_target','branch','error',
+        'hand_edit','report','stopped','stuck','trip_up']) AS k
+       WHERE public.deviation_kind_lasts(k)) IS DISTINCT FROM ARRAY['below_target','stopped','stuck'] THEN
+    RAISE EXCEPTION 'deviation_kind_lasts is not true for exactly stuck, stopped and below_target';
   END IF;
 END $$;
 ROLLBACK;

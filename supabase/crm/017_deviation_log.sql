@@ -31,8 +31,8 @@
 --   queue, item_id  which process it belongs to and which item, if any.
 --   kind            stuck | error | branch | stopped | below_target |
 --                   hand_edit | trip_up | report.
---   lasting         true for stuck, stopped and below_target: a condition that
---                   holds until it clears. One open row per fingerprint; each
+--   lasting         deviation_kind_lasts(kind), true for stuck, stopped and
+--                   below_target: a condition that holds until it clears. One open row per fingerprint; each
 --                   sighting bumps last_seen_at and seen_count instead of
 --                   adding a row, and cleared_at is set when it goes away.
 --                   Every other kind is a moment: written once per
@@ -46,9 +46,12 @@
 --   issue,          (for its group) | question (to a person); the home-repo
 --   triaged_at,     issue it is attached to or fixed by.
 --   triage_note
--- deviation_seen()     a source reports a lasting condition it sees now.
--- deviation_cleared()  a source reports that condition has gone.
--- deviation_happened() a source reports a moment; a repeat is ignored.
+-- deviation_kind_lasts()  the one list of lasting kinds; the column and
+--                         deviation_report() both read it.
+-- deviation_report()      how every source writes: a lasting condition seen
+--                         again updates its open row, a moment seen again is
+--                         ignored. A source names the kind and needs no list.
+-- deviation_cleared()     a source reports a lasting condition has gone.
 -- deviation_queues     per queue: open, untriaged and over-the-bar counts and
 --                      the oldest open one. The Queues page reads this.
 --
@@ -62,6 +65,13 @@
 
 BEGIN;
 
+-- The one list of lasting kinds. Immutable, so the generated column can use it.
+CREATE OR REPLACE FUNCTION public.deviation_kind_lasts(p_kind text)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT p_kind IN ('stuck','stopped','below_target')
+$$;
+
 CREATE TABLE IF NOT EXISTS public.deviations (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   fingerprint text NOT NULL CHECK (btrim(fingerprint) <> ''),
@@ -69,7 +79,7 @@ CREATE TABLE IF NOT EXISTS public.deviations (
   item_id text,
   kind text NOT NULL CHECK (kind IN ('stuck','error','branch','stopped',
                                      'below_target','hand_edit','trip_up','report')),
-  lasting boolean GENERATED ALWAYS AS (kind IN ('stuck','stopped','below_target')) STORED,
+  lasting boolean GENERATED ALWAYS AS (public.deviation_kind_lasts(kind)) STORED,
   source text NOT NULL CHECK (btrim(source) <> ''),
   source_kind text NOT NULL CHECK (source_kind IN ('check','process','person','agent','import')),
   summary text NOT NULL CHECK (btrim(summary) <> ''),
@@ -108,44 +118,7 @@ CREATE INDEX IF NOT EXISTS deviations_queue_seen
 CREATE INDEX IF NOT EXISTS deviations_untriaged
   ON public.deviations (first_seen_at) WHERE outcome IS NULL;
 
-CREATE OR REPLACE FUNCTION public.deviation_seen(
-  p_fingerprint text, p_queue text, p_item_id text, p_kind text,
-  p_source text, p_source_kind text, p_summary text,
-  p_detail jsonb DEFAULT '{}'::jsonb, p_revision text DEFAULT NULL,
-  p_machine text DEFAULT NULL
-) RETURNS bigint
-LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
-DECLARE v_id bigint;
-BEGIN
-  IF p_kind NOT IN ('stuck','stopped','below_target') THEN
-    RAISE EXCEPTION 'deviation_seen takes a lasting kind (stuck, stopped, below_target), not %; use deviation_happened', p_kind;
-  END IF;
-  INSERT INTO public.deviations AS d
-         (fingerprint, queue, item_id, kind, source, source_kind, summary,
-          detail, revision, machine)
-  VALUES (p_fingerprint, p_queue, p_item_id, p_kind, p_source, p_source_kind,
-          p_summary, coalesce(p_detail, '{}'::jsonb), p_revision, p_machine)
-  ON CONFLICT (fingerprint) WHERE lasting AND cleared_at IS NULL
-  DO UPDATE SET last_seen_at = greatest(now(), d.first_seen_at),
-                seen_count = d.seen_count + 1,
-                summary = excluded.summary,
-                detail = excluded.detail,
-                revision = coalesce(excluded.revision, d.revision),
-                machine = coalesce(excluded.machine, d.machine)
-  RETURNING d.id INTO v_id;
-  RETURN v_id;
-END $$;
-
-CREATE OR REPLACE FUNCTION public.deviation_cleared(p_fingerprint text)
-RETURNS bigint
-LANGUAGE sql SET search_path = public, pg_temp AS $$
-  UPDATE public.deviations
-     SET cleared_at = greatest(now(), first_seen_at)
-   WHERE fingerprint = p_fingerprint AND lasting AND cleared_at IS NULL
-  RETURNING id
-$$;
-
-CREATE OR REPLACE FUNCTION public.deviation_happened(
+CREATE OR REPLACE FUNCTION public.deviation_report(
   p_fingerprint text, p_queue text, p_item_id text, p_kind text,
   p_source text, p_source_kind text, p_summary text,
   p_detail jsonb DEFAULT '{}'::jsonb, p_revision text DEFAULT NULL,
@@ -154,23 +127,48 @@ CREATE OR REPLACE FUNCTION public.deviation_happened(
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE v_id bigint;
 BEGIN
-  IF p_kind IN ('stuck','stopped','below_target') THEN
-    RAISE EXCEPTION 'deviation_happened takes a moment, not the lasting kind %; use deviation_seen', p_kind;
-  END IF;
-  INSERT INTO public.deviations
-         (fingerprint, queue, item_id, kind, source, source_kind, summary,
-          detail, revision, machine, first_seen_at, last_seen_at, cleared_at)
-  VALUES (p_fingerprint, p_queue, p_item_id, p_kind, p_source, p_source_kind,
-          p_summary, coalesce(p_detail, '{}'::jsonb), p_revision, p_machine,
-          p_at, p_at, p_at)
-  ON CONFLICT (fingerprint) WHERE NOT lasting DO NOTHING
-  RETURNING id INTO v_id;
-  IF v_id IS NULL THEN
-    SELECT id INTO v_id FROM public.deviations
-     WHERE fingerprint = p_fingerprint AND NOT lasting;
+  IF public.deviation_kind_lasts(p_kind) THEN
+    -- A lasting condition: its open row, or a new one if none is open.
+    INSERT INTO public.deviations AS d
+           (fingerprint, queue, item_id, kind, source, source_kind, summary,
+            detail, revision, machine, first_seen_at, last_seen_at)
+    VALUES (p_fingerprint, p_queue, p_item_id, p_kind, p_source, p_source_kind,
+            p_summary, coalesce(p_detail, '{}'::jsonb), p_revision, p_machine,
+            p_at, p_at)
+    ON CONFLICT (fingerprint) WHERE lasting AND cleared_at IS NULL
+    DO UPDATE SET last_seen_at = greatest(excluded.last_seen_at, d.last_seen_at),
+                  seen_count = d.seen_count + 1,
+                  summary = excluded.summary,
+                  detail = excluded.detail,
+                  revision = coalesce(excluded.revision, d.revision),
+                  machine = coalesce(excluded.machine, d.machine)
+    RETURNING d.id INTO v_id;
+  ELSE
+    -- A moment: written once, over when it happens.
+    INSERT INTO public.deviations
+           (fingerprint, queue, item_id, kind, source, source_kind, summary,
+            detail, revision, machine, first_seen_at, last_seen_at, cleared_at)
+    VALUES (p_fingerprint, p_queue, p_item_id, p_kind, p_source, p_source_kind,
+            p_summary, coalesce(p_detail, '{}'::jsonb), p_revision, p_machine,
+            p_at, p_at, p_at)
+    ON CONFLICT (fingerprint) WHERE NOT lasting DO NOTHING
+    RETURNING id INTO v_id;
+    IF v_id IS NULL THEN
+      SELECT id INTO v_id FROM public.deviations
+       WHERE fingerprint = p_fingerprint AND NOT lasting;
+    END IF;
   END IF;
   RETURN v_id;
 END $$;
+
+CREATE OR REPLACE FUNCTION public.deviation_cleared(p_fingerprint text)
+RETURNS bigint
+LANGUAGE sql SET search_path = public, pg_temp AS $$
+  UPDATE public.deviations
+     SET cleared_at = greatest(now(), last_seen_at)
+   WHERE fingerprint = p_fingerprint AND lasting AND cleared_at IS NULL
+  RETURNING id
+$$;
 
 CREATE OR REPLACE VIEW public.deviation_queues
 WITH (security_invoker = true) AS
@@ -194,10 +192,8 @@ ALTER TABLE public.deviations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.deviations FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.deviation_queues FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.deviations_id_seq FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.deviation_seen(text,text,text,text,text,text,text,jsonb,text,text)
+REVOKE ALL ON FUNCTION public.deviation_kind_lasts(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.deviation_report(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.deviation_cleared(text) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.deviation_happened(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)
-  FROM PUBLIC, anon, authenticated;
-
 COMMIT;
