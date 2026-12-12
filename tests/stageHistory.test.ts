@@ -316,7 +316,7 @@ describe("every stage move goes through the seam", () => {
     expect(writers.map((w) => w.path).sort()).toEqual([
       "app/api/deals/[id]/calls/route.ts", // { notes }
       "components/CoiButton.tsx", // buildCoiSentPatch
-      "components/DealDetailDrawer.tsx", // the field editor's edits, below
+      "lib/dealUpdate.ts", // saveDealEdits: the drawer's field editor's edits, below
       "lib/dealUpdate.ts", // writePaymentStatus
       "lib/dealUpdate.ts", // writeStageChange
       "lib/eventChange.ts", // the event's date, times, note and calendar link; never the stage

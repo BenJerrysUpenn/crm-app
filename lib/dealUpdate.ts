@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isTerminal, type Stage } from "@/lib/stages";
 import { PAYMENT_STATUSES, type PaymentStatus } from "@/lib/menuOptions";
+import type { Deal } from "@/lib/types";
 
 export type StagePatch = {
   stage: Stage;
@@ -156,14 +157,74 @@ export async function writePaymentStatus(
   );
 }
 
-// The drawer saves every edited field in one update, except payment_status,
-// which goes through writePaymentStatus so it is logged. Returns the status to
-// write (undefined when it was not edited) and the rest of the edits.
-export function splitPaymentEdit<T extends object>(
-  edits: T,
-): { payment: PaymentStatus | undefined; rest: Omit<T, "payment_status"> } {
-  const { payment_status, ...rest } = edits as T & { payment_status?: string };
-  return { payment: payment_status as PaymentStatus | undefined, rest };
+export type SavedEdits = {
+  /** The deal as the view should now show it; null when nothing was saved. */
+  deal: Deal | null;
+  /** The edits still unsaved. */
+  edits: Partial<Deal>;
+  /** What to tell the person, or null when there is nothing to say. */
+  message: string | null;
+};
+
+// Save the drawer's edits. Payment status is written on its own, first, through
+// writePaymentStatus, so deal_events says who changed it (withers-ventures-home
+// #866); if it fails nothing else is saved. Every other edited field follows in
+// one update, with cart_service kept in step with the extras. If that update
+// fails after the payment landed, only the other fields stay unsaved.
+export async function saveDealEdits(
+  supabase: SupabaseClient,
+  deal: Deal,
+  edits: Partial<Deal>,
+): Promise<SavedEdits> {
+  const { payment_status, ...rest } = edits;
+  const payment = payment_status as PaymentStatus | undefined;
+  let historyNote: string | null = null;
+  if (payment !== undefined) {
+    const res = await writePaymentStatus(supabase, deal.id, payment);
+    if (res.error) return { deal: null, edits, message: res.error.message };
+    if (res.historyError) {
+      historyNote = `Payment status saved, but its history was not saved: ${res.historyError}`;
+    }
+    if (Object.keys(rest).length === 0) {
+      return {
+        deal: { ...deal, payment_status: payment, updated_at: new Date().toISOString() } as Deal,
+        edits: {},
+        message: historyNote,
+      };
+    }
+  }
+  const updates: Record<string, unknown> = {
+    ...rest,
+    updated_at: new Date().toISOString(),
+  };
+  // Keep cart_service column in sync with whether "Ice Cream Cart"
+  // is present in the extras list. They're stored separately but
+  // semantically the same signal; without this sync the staff math
+  // keeps forcing min 2 staff on a deal where the cart was removed.
+  if ("extras" in edits) {
+    const hasCart = /ice\s*cream\s*cart/i.test(edits.extras ?? "");
+    updates.cart_service = hasCart ? 1 : 0;
+  }
+  const { error } = await supabase
+    .from("deals")
+    .update(updates)
+    .eq("id", deal.id);
+  if (error) {
+    if (payment !== undefined) {
+      // The payment status landed; only the other fields are still unsaved.
+      return {
+        deal: { ...deal, payment_status: payment } as Deal,
+        edits: rest,
+        message: `Payment status saved. The other changes were not: ${error.message}`,
+      };
+    }
+    return { deal: null, edits, message: error.message };
+  }
+  return {
+    deal: { ...deal, ...edits, updated_at: String(updates.updated_at) } as Deal,
+    edits: {},
+    message: historyNote,
+  };
 }
 
 type EventChange = Omit<DealEventRow, "at" | "actor" | "source">;

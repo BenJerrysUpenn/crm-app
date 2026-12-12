@@ -9,7 +9,7 @@ import { join, relative, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildStagePatch, splitPaymentEdit, writePaymentStatus, writeStageChange } from "@/lib/dealUpdate";
+import { buildStagePatch, saveDealEdits, writePaymentStatus, writeStageChange } from "@/lib/dealUpdate";
 import {
   answerAsk,
   checkMove,
@@ -316,12 +316,75 @@ describe("writePaymentStatus", () => {
     expect(db.tables.deal_events).toEqual([]);
   });
 
-  it("the drawer's edits split the payment status from the rest", () => {
-    expect(splitPaymentEdit({ payment_status: "Paid in Full", amount_paid: 400 })).toEqual({
-      payment: "Paid in Full",
-      rest: { amount_paid: 400 },
+  it("the drawer saves the payment status through writePaymentStatus and the rest in one update", async () => {
+    const db = dbWith({ guest_count: 40, extras: "Ice Cream Cart" });
+    const saved = await saveDealEdits(client(db), deal(), { payment_status: "Paid in Full", guest_count: 50 });
+    expect(saved).toEqual({
+      deal: expect.objectContaining({ payment_status: "Paid in Full", guest_count: 50, updated_at: "2026-12-12T18:00:05.250Z" }),
+      edits: {},
+      message: null,
     });
-    expect(splitPaymentEdit({ guest_count: 50 })).toEqual({ payment: undefined, rest: { guest_count: 50 } });
+    expect(db.tables.deals[0]).toMatchObject({ payment_status: "Paid in Full", guest_count: 50 });
+    expect(db.tables.deals[0]).not.toHaveProperty("cart_service");
+    expect(events(db)).toEqual([["payment_status", "Deposit Paid", "Paid in Full", `crm:${EMAIL}`, "crm-app"]]);
+  });
+
+  it("a drawer save of the payment status alone writes nothing else", async () => {
+    const db = dbWith({});
+    const saved = await saveDealEdits(client(db), deal(), { payment_status: "Paid in Full" });
+    expect(saved).toEqual({
+      deal: expect.objectContaining({ payment_status: "Paid in Full", updated_at: "2026-12-12T18:00:05.250Z" }),
+      edits: {},
+      message: null,
+    });
+    expect(events(db)).toEqual([["payment_status", "Deposit Paid", "Paid in Full", `crm:${EMAIL}`, "crm-app"]]);
+  });
+
+  it("a drawer save without a payment edit logs nothing and keeps the cart in step with the extras", async () => {
+    const db = dbWith({ extras: "Ice Cream Cart", cart_service: 1 });
+    const saved = await saveDealEdits(client(db), deal(), { extras: "Toppings bar" });
+    expect(saved.message).toBeNull();
+    expect(saved.edits).toEqual({});
+    expect(db.tables.deals[0]).toMatchObject({ extras: "Toppings bar", cart_service: 0, payment_status: "Deposit Paid" });
+    expect(db.tables.deal_events).toEqual([]);
+    await saveDealEdits(client(db), deal(), { extras: "ice cream  cart" });
+    expect(db.tables.deals[0].cart_service).toBe(1);
+  });
+
+  it("a failed payment write in the drawer saves nothing", async () => {
+    const db = dbWith({ guest_count: 40 });
+    db.failWrites.deals = "permission denied";
+    const edits = { payment_status: "Paid in Full", guest_count: 50 };
+    expect(await saveDealEdits(client(db), deal(), edits)).toEqual({ deal: null, edits, message: "permission denied" });
+    expect(db.tables.deals[0]).toMatchObject({ payment_status: "Deposit Paid", guest_count: 40 });
+  });
+
+  it("when the other fields fail after the payment landed, only they stay unsaved", async () => {
+    const db = dbWith({});
+    db.missingColumns.deals = ["guest_count"];
+    const saved = await saveDealEdits(client(db), deal(), { payment_status: "Paid in Full", guest_count: 50 });
+    expect(saved.deal).toMatchObject({ payment_status: "Paid in Full" });
+    expect(saved.edits).toEqual({ guest_count: 50 });
+    expect(saved.message).toBe(
+      "Payment status saved. The other changes were not: Could not find the 'guest_count' column of 'deals' in the schema cache",
+    );
+    expect(db.tables.deals[0].payment_status).toBe("Paid in Full");
+  });
+
+  it("a failed drawer save with no payment edit keeps every edit", async () => {
+    const db = dbWith({});
+    db.failWrites.deals = "permission denied";
+    const edits = { guest_count: 50 };
+    expect(await saveDealEdits(client(db), deal(), edits)).toEqual({ deal: null, edits, message: "permission denied" });
+  });
+
+  it("a drawer save whose payment history fails says so after saving everything", async () => {
+    const db = dbWith({});
+    db.failInsertCodes = { deal_events: "42501" };
+    const saved = await saveDealEdits(client(db), deal(), { payment_status: "Paid in Full", guest_count: 50 });
+    expect(saved.edits).toEqual({});
+    expect(saved.message).toBe("Payment status saved, but its history was not saved: insert failed with 42501");
+    expect(db.tables.deals[0]).toMatchObject({ payment_status: "Paid in Full", guest_count: 50 });
   });
 });
 
@@ -415,8 +478,6 @@ describe("every way to Event Complete asks", () => {
     );
     expect(writers).toEqual(["lib/dealUpdate.ts"]);
     const drawer = files.find((f) => f.path === "components/DealDetailDrawer.tsx")!.text;
-    expect(drawer).toContain("splitPaymentEdit(edits)");
-    expect(drawer).toContain("writePaymentStatus(supabase, deal.id, payment)");
-    expect(drawer).toMatch(/const updates: Record<string, unknown> = \{\s*\.\.\.rest,/);
+    expect(drawer).toContain("saveDealEdits(supabase, deal, edits)");
   });
 });

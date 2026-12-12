@@ -11,7 +11,7 @@ import {
 } from "@/lib/dateFormat";
 import { calledAtFormValue, callEditBody } from "@/lib/callLog";
 import { createClient } from "@/lib/supabase/client";
-import { splitPaymentEdit, writePaymentStatus } from "@/lib/dealUpdate";
+import { saveDealEdits } from "@/lib/dealUpdate";
 import { lastPicklistFailure } from "@/lib/picklistJob";
 import {
   FLAVOR_NAMES,
@@ -298,62 +298,11 @@ export default function DealDetailDrawer({
     if (!hasChanges || saving) return;
     setError(null);
     setSaving(true);
-    // Payment status is written on its own, through writePaymentStatus, so
-    // deal_events says who changed it (withers-ventures-home #866). It goes
-    // first; if it fails nothing else is saved.
-    const { payment, rest } = splitPaymentEdit(edits);
-    let historyNote: string | null = null;
-    if (payment !== undefined) {
-      const res = await writePaymentStatus(supabase, deal.id, payment);
-      if (res.error) {
-        setSaving(false);
-        setError(res.error.message);
-        return;
-      }
-      if (res.historyError) {
-        historyNote = `Payment status saved, but its history was not saved: ${res.historyError}`;
-      }
-      if (Object.keys(rest).length === 0) {
-        setSaving(false);
-        setError(historyNote);
-        onDealUpdate?.({ ...deal, payment_status: payment, updated_at: new Date().toISOString() } as Deal);
-        setEdits({});
-        return;
-      }
-    }
-    const updates: Record<string, unknown> = {
-      ...rest,
-      updated_at: new Date().toISOString(),
-    };
-    // Keep cart_service column in sync with whether "Ice Cream Cart"
-    // is present in the extras list. They're stored separately but
-    // semantically the same signal; without this sync the staff math
-    // keeps forcing min 2 staff on a deal where the cart was removed.
-    if ("extras" in edits) {
-      const extrasStr =
-        typeof edits.extras === "string" ? edits.extras : current.extras ?? "";
-      const hasCart = /ice\s*cream\s*cart/i.test(extrasStr);
-      updates.cart_service = hasCart ? 1 : 0;
-    }
-    const { error } = await supabase
-      .from("deals")
-      .update(updates)
-      .eq("id", deal.id);
+    const saved = await saveDealEdits(supabase, deal, edits);
     setSaving(false);
-    if (error) {
-      if (payment !== undefined) {
-        // The payment status landed; only the other fields are still unsaved.
-        onDealUpdate?.({ ...deal, payment_status: payment } as Deal);
-        setEdits(rest as Partial<Deal>);
-        setError(`Payment status saved. The other changes were not: ${error.message}`);
-      } else {
-        setError(error.message);
-      }
-      return;
-    }
-    onDealUpdate?.({ ...deal, ...edits, updated_at: String(updates.updated_at) } as Deal);
-    setEdits({});
-    setError(historyNote);
+    if (saved.deal) onDealUpdate?.(saved.deal);
+    setEdits(saved.edits);
+    setError(saved.message);
   }
 
   function discard() {
