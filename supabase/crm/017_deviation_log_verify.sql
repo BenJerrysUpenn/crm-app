@@ -11,7 +11,8 @@
 -- run, so they never meet a real one. It checks that a lasting condition seen
 -- again stays one row, that a late sighting moves neither end of it and an
 -- earlier one moves its start back, that a cleared condition that recurs opens
--- a new row, that a moment is written once, and what deviation_queues counts.
+-- a new row, that a moment is written once, what a source and deviation
+-- triage are refused, and what deviation_queues counts.
 BEGIN READ ONLY;
 DO $$
 DECLARE r text;
@@ -106,18 +107,21 @@ DECLARE
   t0 timestamptz := date_trunc('second', now()) - interval '1 hour';
   id1 bigint; id2 bigint; id3 bigint; idi1 bigint; idi2 bigint; idm bigint; r record;
 BEGIN
-  -- A lasting condition seen twice is one row: the newer summary, the count,
-  -- and the revision it was first seen at when the second sighting names none.
+  -- A lasting condition seen twice is one row: the newer summary and detail,
+  -- the count, and the revision and machine it was first seen on when the
+  -- second sighting names none.
   id1 := public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's1',
-                                 '{}', 'r1', NULL, t0);
+                                 '{"n": 1}', 'r1', 'm1', t0);
   id2 := public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's2',
-                                 '{}', NULL, NULL, t0 + interval '10 minutes');
+                                 '{"n": 2}', NULL, NULL, t0 + interval '10 minutes');
   IF id1 IS NULL OR id2 IS DISTINCT FROM id1 THEN
     RAISE EXCEPTION 'a lasting condition seen again got a new row (% then %)', id1, id2;
   END IF;
   SELECT * INTO r FROM public.deviations WHERE id = id1;
-  IF (r.seen_count, r.summary, r.revision, r.first_seen_at, r.last_seen_at, r.cleared_at)
-     IS DISTINCT FROM (2, 's2', 'r1', t0, t0 + interval '10 minutes', NULL::timestamptz) THEN
+  IF (r.seen_count, r.summary, r.detail, r.revision, r.machine, r.first_seen_at,
+      r.last_seen_at, r.cleared_at)
+     IS DISTINCT FROM (2, 's2', '{"n": 2}'::jsonb, 'r1', 'm1', t0,
+                       t0 + interval '10 minutes', NULL::timestamptz) THEN
     RAISE EXCEPTION 'a lasting condition seen twice reads %', r;
   END IF;
   -- A sighting that arrives late, between the first and the last, counts but
@@ -205,15 +209,17 @@ BEGIN
   END IF;
   -- A moment is written once and is over when it happens: the source reading
   -- it again gets the same row back, unchanged, and there is nothing to clear.
+  -- A source that sends no detail gets an empty one.
   idm := public.deviation_report(fm, q, NULL, 'error', 'verify', 'process', 'e1',
-                                 '{}', NULL, NULL, t0);
+                                 NULL, NULL, NULL, t0);
   IF idm IS NULL OR public.deviation_report(fm, q, NULL, 'error', 'verify', 'process', 'e2',
                         '{}', NULL, NULL, t0 + interval '20 minutes') IS DISTINCT FROM idm THEN
     RAISE EXCEPTION 'a moment read again did not return its one row %', idm;
   END IF;
   SELECT * INTO r FROM public.deviations WHERE id = idm;
   IF (SELECT count(*) FROM public.deviations WHERE fingerprint = fm) <> 1
-     OR (r.summary, r.seen_count, r.cleared_at, r.last_seen_at) IS DISTINCT FROM ('e1', 1, t0, t0) THEN
+     OR (r.summary, r.detail, r.seen_count, r.cleared_at, r.last_seen_at)
+        IS DISTINCT FROM ('e1', '{}'::jsonb, 1, t0, t0) THEN
     RAISE EXCEPTION 'a moment read twice reads %', r;
   END IF;
   IF public.deviation_cleared(fm) IS NOT NULL THEN
@@ -225,11 +231,74 @@ BEGIN
     RAISE EXCEPTION 'deviation_report accepted the kind bogus';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  -- A source is refused a queue label that is not a lower-case name, a blank
+  -- fingerprint or summary, and a source kind outside the five.
+  BEGIN
+    PERFORM public.deviation_report(q || ':badq', 'Bad-Queue', NULL, 'error', 'verify', 'check', 'x');
+    RAISE EXCEPTION 'deviation_report accepted the queue label Bad-Queue';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.deviation_report(' ', q, NULL, 'error', 'verify', 'check', 'x');
+    RAISE EXCEPTION 'deviation_report accepted a blank fingerprint';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.deviation_report(q || ':blank', q, NULL, 'error', 'verify', 'check', ' ');
+    RAISE EXCEPTION 'deviation_report accepted a blank summary';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.deviation_report(q || ':sk', q, NULL, 'error', 'verify', 'robot', 'x');
+    RAISE EXCEPTION 'deviation_report accepted the source kind robot';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- Triage writes on the row and is refused a half-recorded decision: an
+  -- outcome without its time, fixed or attached with no issue, an issue that
+  -- is not a number above 0, or an outcome or severity outside its list. A
+  -- moment cannot be reopened.
+  BEGIN
+    UPDATE public.deviations SET outcome = 'noise' WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded an outcome with no triaged_at';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET outcome = 'fixed', triaged_at = now() WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded fixed with no issue';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET outcome = 'attached', triaged_at = now() WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded attached with no issue';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET outcome = 'fixed', triaged_at = now(), issue = 0 WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded issue 0';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET outcome = 'ignored', triaged_at = now() WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded the outcome ignored';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET severity = 'critical' WHERE id = idm;
+    RAISE EXCEPTION 'triage recorded the severity critical';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.deviations SET cleared_at = NULL WHERE id = idm;
+    RAISE EXCEPTION 'a moment was reopened';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   -- What the Queues page reads. A second condition opens after the cleared
   -- one and before the recurrence, so it is the oldest open. Triage: the
   -- recurrence fixed (still over the bar while it holds), one moment over the
-  -- bar called noise, one over the bar waiting; the first moment, the cleared
-  -- row and the second condition untriaged.
+  -- bar called noise, one over the bar waiting, one over the bar put as a
+  -- question; the first moment, the cleared row and the second condition
+  -- untriaged. Two old moments called noise, 20 and 30 days ago: only the
+  -- first is in the last 28 days.
   PERFORM public.deviation_report(q || ':below', q, NULL, 'below_target', 'verify', 'check', 'b',
                                   '{}', NULL, NULL, t0 + interval '20 minutes');
   UPDATE public.deviations SET severity = 'over_bar', outcome = 'fixed', issue = 1,
@@ -242,9 +311,19 @@ BEGIN
                                   '{}', NULL, NULL, t0 + interval '15 minutes');
   UPDATE public.deviations SET severity = 'over_bar', outcome = 'waiting', triaged_at = now()
    WHERE fingerprint = q || ':waiting';
+  PERFORM public.deviation_report(q || ':question', q, NULL, 'branch', 'verify', 'process', 'qn',
+                                  '{}', NULL, NULL, t0 + interval '15 minutes');
+  UPDATE public.deviations SET severity = 'over_bar', outcome = 'question', triaged_at = now()
+   WHERE fingerprint = q || ':question';
+  PERFORM public.deviation_report(q || ':old20', q, NULL, 'hand_edit', 'verify', 'person', 'o20',
+                                  '{}', NULL, NULL, now() - interval '20 days');
+  PERFORM public.deviation_report(q || ':old30', q, NULL, 'hand_edit', 'verify', 'person', 'o30',
+                                  '{}', NULL, NULL, now() - interval '30 days');
+  UPDATE public.deviations SET severity = 'under_bar', outcome = 'noise', triaged_at = now()
+   WHERE fingerprint IN (q || ':old20', q || ':old30');
   SELECT * INTO r FROM public.deviation_queues WHERE queue = q;
   IF (r.open, r.oldest_open_at, r.untriaged, r.over_bar_open, r.last_28_days, r.last_seen_at)
-     IS DISTINCT FROM (2::bigint, t0 + interval '20 minutes', 3::bigint, 2::bigint, 6::bigint,
+     IS DISTINCT FROM (2::bigint, t0 + interval '20 minutes', 3::bigint, 3::bigint, 8::bigint,
                        t0 + interval '30 minutes') THEN
     RAISE EXCEPTION 'deviation_queues reads % for the verify queue', r;
   END IF;
