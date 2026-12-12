@@ -151,6 +151,13 @@ BEGIN
   -- own queue, so the deviation_queues counts below stay as they are.
   idi1 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
                                  'import', 'i1', '{}', NULL, NULL, t0);
+  -- A sighting older than the open row's first moves its start back.
+  PERFORM public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+                                  'import', 'i0', '{}', NULL, NULL, t0 - interval '10 minutes');
+  IF (SELECT (first_seen_at, last_seen_at) FROM public.deviations WHERE id = idi1)
+     IS DISTINCT FROM (t0 - interval '10 minutes', t0) THEN
+    RAISE EXCEPTION 'an earlier sighting did not move first_seen_at back on %', idi1;
+  END IF;
   -- Clear first, read after: one statement would not see its own update.
   IF public.deviation_cleared(q || ':imported', t0 + interval '15 minutes') IS DISTINCT FROM idi1 THEN
     RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi1;

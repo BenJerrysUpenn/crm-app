@@ -138,7 +138,10 @@ BEGIN
             p_summary, coalesce(p_detail, '{}'::jsonb), p_revision, p_machine,
             p_at, p_at)
     ON CONFLICT (fingerprint) WHERE lasting AND cleared_at IS NULL
-    DO UPDATE SET last_seen_at = greatest(excluded.last_seen_at, d.last_seen_at),
+    -- Sightings can arrive out of order (an import, a skewed clock): the open
+    -- row spans the earliest and the latest of them.
+    DO UPDATE SET first_seen_at = least(excluded.first_seen_at, d.first_seen_at),
+                  last_seen_at = greatest(excluded.last_seen_at, d.last_seen_at),
                   seen_count = d.seen_count + 1,
                   summary = excluded.summary,
                   detail = excluded.detail,
