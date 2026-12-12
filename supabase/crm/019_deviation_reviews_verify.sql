@@ -53,15 +53,17 @@ BEGIN
   UPDATE public.deviations SET severity = 'over_bar', outcome = 'fixed', issue = 871,
          triaged_at = t0 WHERE id = dev;
 
-  -- It went right: one verdict row, no new deviation.
-  SELECT count(*) INTO n FROM public.deviations;
+  -- It went right: one verdict row, no new deviation. Counts look only at
+  -- deviations pointing at this one, so a source writing to the live log
+  -- meanwhile cannot fail the check.
+  SELECT count(*) INTO n FROM public.deviations WHERE item_id = dev::text;
   rv1 := public.deviation_review_record(dev, 'went_right', NULL, NULL, ' owner@example.com ', t0);
   SELECT * INTO r FROM public.deviation_reviews WHERE id = rv1;
   IF (r.deviation_id, r.verdict, r.note, r.about, r.reviewer, r.reviewed_at)
      IS DISTINCT FROM (dev, 'went_right', NULL::text, NULL::text, 'owner@example.com', t0) THEN
     RAISE EXCEPTION 'a went-right verdict reads %', r;
   END IF;
-  IF (SELECT count(*) FROM public.deviations) <> n THEN
+  IF (SELECT count(*) FROM public.deviations WHERE item_id = dev::text) <> n THEN
     RAISE EXCEPTION 'a went-right verdict added a deviation';
   END IF;
 
@@ -108,7 +110,7 @@ BEGIN
   -- about; a went-right verdict with a note or a step; a verdict outside the
   -- two; a step outside the two queues; a blank reviewer; a deviation that
   -- does not exist. A refused verdict writes no deviation.
-  SELECT count(*) INTO n FROM public.deviations;
+  SELECT count(*) INTO n FROM public.deviations WHERE item_id IN (dev::text, '-1');
   BEGIN
     PERFORM public.deviation_review_record(dev, 'should_have_been', NULL, 'deviation_triage', 'o@example.com');
     RAISE EXCEPTION 'a disagreement with no note was recorded';
@@ -154,7 +156,7 @@ BEGIN
     RAISE EXCEPTION 'a verdict on a deviation that does not exist was recorded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.deviations) <> n THEN
+  IF (SELECT count(*) FROM public.deviations WHERE item_id IN (dev::text, '-1')) <> n THEN
     RAISE EXCEPTION 'a refused verdict wrote a deviation';
   END IF;
 END $$;
