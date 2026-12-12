@@ -26,13 +26,19 @@ vi.mock("@/lib/supabase/server", async () => {
   return { createClient: () => fakeClient(h.sessionDb, () => h.user) };
 });
 
+// The admin client is the real lib/supabase/admin; only supabase-js (the
+// database boundary) is replaced. Each client built records the X-Bj-Actor
+// header it would send, so a test reads who the deal trace would name.
 const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
-vi.mock("@/lib/supabase/admin", async (importOriginal) => {
+vi.mock("@supabase/supabase-js", async () => {
   const { fakeClient } = await import("./support/fakeSupabase");
   return {
-    ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
-    createAdminClient: (actor?: string) => {
-      adminActors.push(actor);
+    createClient: (
+      _url: string,
+      _key: string,
+      options?: { global?: { headers?: Record<string, string> } },
+    ) => {
+      adminActors.push(options?.global?.headers?.["X-Bj-Actor"]);
       return fakeClient(h.adminDb, () => null);
     },
   };
@@ -90,7 +96,6 @@ describe("/enquiries", () => {
   it("lists the waiting candidates, oldest first, under the active Enquiries tab", async () => {
     const html = await renderPage();
     expect(html).toContain("2 enquiries waiting");
-    expect(adminActors.at(-1)).toBe("crm:mgr@example.com");
     expect(html).not.toContain("Already a deal");
     expect(html).not.toContain("Newsletter");
     const office = html.indexOf("Office social");
@@ -98,6 +103,12 @@ describe("/enquiries", () => {
     expect(office).toBeGreaterThan(-1);
     expect(party).toBeGreaterThan(office);
     expect(html).toMatch(/<a class="[^"]*bg-slate-800[^"]*" href="\/enquiries">Enquiries<\/a>/);
+  });
+
+  it("reads the queue through an admin client that names the signed-in person (withers-ventures-home #875)", async () => {
+    adminActors.length = 0;
+    expect(await renderPage()).toContain("2 enquiries waiting");
+    expect([...new Set(adminActors)]).toEqual(["crm:mgr@example.com"]);
   });
 
   it("says the read failed instead of showing an empty queue", async () => {

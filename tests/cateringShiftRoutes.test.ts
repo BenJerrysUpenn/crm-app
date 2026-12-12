@@ -166,11 +166,17 @@ const db = vi.hoisted(() => {
   return { state, client };
 });
 
+// The admin client is the real lib/supabase/admin; only supabase-js (the
+// database boundary) is replaced. Each client built records the X-Bj-Actor
+// header it would send, so a test reads who the deal trace would name.
 const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
-vi.mock("@/lib/supabase/admin", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/supabase/admin")>()),
-  createAdminClient: (actor?: string) => {
-    adminActors.push(actor);
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: (
+    _url: string,
+    _key: string,
+    options?: { global?: { headers?: Record<string, string> } },
+  ) => {
+    adminActors.push(options?.global?.headers?.["X-Bj-Actor"]);
     db.state.adminClients += 1;
     return db.client;
   },
@@ -372,8 +378,8 @@ describe("POST /api/deals/:id/booked-shifts", () => {
 
   it("names the signed-in person to the deal trace, crm:unknown when the session has no email", async () => {
     adminActors.length = 0;
-    await post(DEAL.id);
-    expect(adminActors).toEqual(["crm:unknown"]);
+    expect((await post(DEAL.id)).status).toBe(200);
+    expect([...new Set(adminActors)]).toEqual(["crm:unknown"]);
   });
 
   it("still requires a signed-in user", async () => {
