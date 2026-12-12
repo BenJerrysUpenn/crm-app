@@ -38,7 +38,9 @@
 --                   Every other kind is a moment: written once per
 --                   fingerprint, cleared the moment it happens.
 --   source,         what wrote it: a check, a process, a person, an agent, or
---   source_kind     an import of past history.
+--   source_kind     an import of past history. An import's fingerprints start
+--                   with 'import:', so a replayed episode never shares a row
+--                   with a condition a live source holds open.
 --   revision,       the code revision and machine it came from, for the lenses.
 --   machine
 --   severity,       what deviation triage decided: over or under the severity
@@ -84,6 +86,8 @@ CREATE TABLE IF NOT EXISTS public.deviations (
   lasting boolean GENERATED ALWAYS AS (public.deviation_kind_lasts(kind)) STORED,
   source text NOT NULL CHECK (btrim(source) <> ''),
   source_kind text NOT NULL CHECK (source_kind IN ('check','process','person','agent','import')),
+  -- Imported history keeps to its own fingerprints (see the header).
+  CHECK ((source_kind = 'import') = (fingerprint LIKE 'import:%')),
   summary text NOT NULL CHECK (btrim(summary) <> ''),
   detail jsonb NOT NULL DEFAULT '{}'::jsonb,
   revision text,
@@ -167,7 +171,8 @@ BEGIN
 END $$;
 
 -- p_at is when the condition went away: now() for a live source, the past
--- time for an import replaying history. Never before its last sighting.
+-- time for an import replaying history. Never before its last sighting, and
+-- a clear dated before the open row started closes nothing.
 CREATE OR REPLACE FUNCTION public.deviation_cleared(p_fingerprint text,
                                                     p_at timestamptz DEFAULT now())
 RETURNS bigint
@@ -175,6 +180,7 @@ LANGUAGE sql SET search_path = public, pg_temp AS $$
   UPDATE public.deviations
      SET cleared_at = greatest(p_at, last_seen_at)
    WHERE fingerprint = p_fingerprint AND lasting AND cleared_at IS NULL
+     AND first_seen_at <= p_at
   RETURNING id
 $$;
 

@@ -152,17 +152,17 @@ BEGIN
   -- An import clears at the past time it passes, never before the last
   -- sighting: replayed history does not stay open until the import runs. Its
   -- own queue, so the deviation_queues counts below stay as they are.
-  idi1 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+  idi1 := public.deviation_report('import:' || q, q || '_import', '7', 'stuck', 'verify',
                                  'import', 'i1', '{}', NULL, NULL, t0);
   -- A sighting older than the open row's first moves its start back.
-  PERFORM public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+  PERFORM public.deviation_report('import:' || q, q || '_import', '7', 'stuck', 'verify',
                                   'import', 'i0', '{}', NULL, NULL, t0 - interval '10 minutes');
   IF (SELECT (first_seen_at, last_seen_at) FROM public.deviations WHERE id = idi1)
      IS DISTINCT FROM (t0 - interval '10 minutes', t0) THEN
     RAISE EXCEPTION 'an earlier sighting did not move first_seen_at back on %', idi1;
   END IF;
   -- Clear first, read after: one statement would not see its own update.
-  IF public.deviation_cleared(q || ':imported', t0 + interval '15 minutes') IS DISTINCT FROM idi1 THEN
+  IF public.deviation_cleared('import:' || q, t0 + interval '15 minutes') IS DISTINCT FROM idi1 THEN
     RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi1;
   END IF;
   IF (SELECT cleared_at FROM public.deviations WHERE id = idi1)
@@ -171,16 +171,37 @@ BEGIN
   END IF;
   -- Seen at 20 and 25 minutes, then a clear dated 22: between its first and
   -- last sighting, so it is the last sighting that holds it open.
-  idi2 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+  idi2 := public.deviation_report('import:' || q, q || '_import', '7', 'stuck', 'verify',
                                  'import', 'i2', '{}', NULL, NULL, t0 + interval '20 minutes');
-  PERFORM public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+  PERFORM public.deviation_report('import:' || q, q || '_import', '7', 'stuck', 'verify',
                                   'import', 'i3', '{}', NULL, NULL, t0 + interval '25 minutes');
-  IF public.deviation_cleared(q || ':imported', t0 + interval '22 minutes') IS DISTINCT FROM idi2 THEN
+  IF public.deviation_cleared('import:' || q, t0 + interval '22 minutes') IS DISTINCT FROM idi2 THEN
     RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi2;
   END IF;
   IF (SELECT cleared_at FROM public.deviations WHERE id = idi2)
      IS DISTINCT FROM t0 + interval '25 minutes' THEN
     RAISE EXCEPTION 'a clear dated before the last sighting moved cleared_at before it on %', idi2;
+  END IF;
+  -- An import keeps to 'import:' fingerprints, and a live source may not use
+  -- one: a replayed episode can never merge into a live open row.
+  BEGIN
+    PERFORM public.deviation_report(fl, q, '42', 'stuck', 'verify', 'import', 'x');
+    RAISE EXCEPTION 'an import wrote to the live fingerprint %', fl;
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.deviation_report('import:' || q || ':live', q, '42', 'stuck', 'verify', 'check', 'x');
+    RAISE EXCEPTION 'a live check wrote to an import: fingerprint';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- A clear dated before the open row started closes nothing.
+  PERFORM public.deviation_report('import:' || q || ':late', q || '_import', '8', 'stuck', 'verify',
+                                  'import', 'l1', '{}', NULL, NULL, t0 + interval '30 minutes');
+  IF public.deviation_cleared('import:' || q || ':late', t0) IS NOT NULL THEN
+    RAISE EXCEPTION 'a clear dated before its row started closed it';
+  END IF;
+  IF public.deviation_cleared('import:' || q || ':late', t0 + interval '35 minutes') IS NULL THEN
+    RAISE EXCEPTION 'a clear inside the episode did not close it';
   END IF;
   -- A moment is written once and is over when it happens: the source reading
   -- it again gets the same row back, unchanged, and there is nothing to clear.
