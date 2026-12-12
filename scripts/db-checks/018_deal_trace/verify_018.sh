@@ -6,7 +6,7 @@
 # Nothing touches a real project: the cluster lives in a temp directory and is
 # deleted on exit.
 #
-#   supabase/crm/local/verify_018.sh     (needs initdb, pg_ctl, psql, pg_dump
+#   scripts/db-checks/018_deal_trace/verify_018.sh     (needs initdb, pg_ctl, psql, pg_dump
 #                                         on PATH; brew install postgresql@14)
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -34,7 +34,7 @@ step() {
   fi
 }
 
-"${PSQL[@]}" -f supabase/crm/local/stub.sql >/dev/null
+"${PSQL[@]}" -f scripts/db-checks/018_deal_trace/stub.sql >/dev/null
 if ! "${PSQL[@]}" -f time-app/supabase/migration_25.sql >/dev/null 2>"$TMP/err"; then
   cat "$TMP/err"; echo "FAILED applying time-app/supabase/migration_25.sql"; exit 1
 fi
@@ -45,7 +45,7 @@ schema >"$TMP/before.sql"
 step "018 up"            "${PSQL[@]}" -f supabase/crm/018_deal_trace.sql
 step "018 up again"      "${PSQL[@]}" -f supabase/crm/018_deal_trace.sql
 step "018 verify"        "${PSQL[@]}" -f supabase/crm/018_deal_trace_verify.sql
-step "018 local checks"  "${PSQL[@]}" -f supabase/crm/local/018_deal_trace_local.sql
+step "018 local checks"  "${PSQL[@]}" -f scripts/db-checks/018_deal_trace/018_deal_trace_local.sql
 step "018 down"          "${PSQL[@]}" -f supabase/crm/018_deal_trace_down.sql
 step "018 down again"    "${PSQL[@]}" -f supabase/crm/018_deal_trace_down.sql
 
