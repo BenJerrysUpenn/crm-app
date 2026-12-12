@@ -5,6 +5,8 @@
 --      row_audit refused, the deal UPDATE still lands and no trace row is
 --      written.
 --   2. actor_tag is trimmed and capped at 200 characters.
+--   3. JWT claims or request headers the trigger cannot read never break the
+--      deal write, and the write is still traced as the role it ran as.
 -- Then it COMMITS a short history, as a pooled automation would write it, so
 -- verify_018.sh can check the down keeps those rows.
 
@@ -48,6 +50,45 @@ BEGIN
    WHERE table_name = 'deals' AND row_id = d AND after_image ->> 'stage' = 'Sent Quote';
   IF got IS DISTINCT FROM repeat('x', 200) THEN
     RAISE EXCEPTION 'bj.actor was not capped at 200 characters (got %)', length(got);
+  END IF;
+END $$;
+ROLLBACK;
+
+-- 3. A JWT whose sub is not a uuid, then headers that are not JSON on a
+--    service-role request: both writes land and both are traced.
+BEGIN;
+INSERT INTO public.deals (id, stage) VALUES (900019, 'Open');
+SELECT set_config('request.jwt.claims', '{"sub":"not-a-uuid","role":"authenticated"}', true);
+UPDATE public.deals SET stage = 'Quote Review' WHERE id = 900019;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+SELECT set_config('request.headers', '{not json', true);
+SET LOCAL ROLE service_role;
+UPDATE public.deals SET stage = 'Sent Quote' WHERE id = 900019;
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '', true);
+SELECT set_config('request.headers', '', true);
+
+DO $$
+DECLARE rec public.row_audit%ROWTYPE;
+BEGIN
+  IF (SELECT stage FROM public.deals WHERE id = 900019) IS DISTINCT FROM 'Sent Quote' THEN
+    RAISE EXCEPTION 'a deal write under unreadable claims or headers did not land';
+  END IF;
+  SELECT * INTO rec FROM public.row_audit
+   WHERE table_name = 'deals' AND row_id = 900019 AND after_image ->> 'stage' = 'Quote Review';
+  IF rec.id IS NULL THEN
+    RAISE EXCEPTION 'a write whose JWT sub is not a uuid was not traced';
+  END IF;
+  IF rec.actor_uid IS NOT NULL OR rec.db_role IS DISTINCT FROM 'postgres' THEN
+    RAISE EXCEPTION 'unreadable JWT write recorded as uid % db_role %', rec.actor_uid, rec.db_role;
+  END IF;
+  SELECT * INTO rec FROM public.row_audit
+   WHERE table_name = 'deals' AND row_id = 900019 AND after_image ->> 'stage' = 'Sent Quote';
+  IF rec.id IS NULL THEN
+    RAISE EXCEPTION 'a service-role write with unparseable headers was not traced';
+  END IF;
+  IF rec.actor_tag IS NOT NULL OR rec.db_role IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'unparseable-headers write recorded as tag % db_role %', rec.actor_tag, rec.db_role;
   END IF;
 END $$;
 ROLLBACK;
