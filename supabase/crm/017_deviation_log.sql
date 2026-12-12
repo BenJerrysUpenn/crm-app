@@ -51,7 +51,8 @@
 -- deviation_report()      how every source writes: a lasting condition seen
 --                         again updates its open row, a moment seen again is
 --                         ignored. A source names the kind and needs no list.
--- deviation_cleared()     a source reports a lasting condition has gone.
+-- deviation_cleared()     a source reports a lasting condition has gone, and
+--                         when (an import passes the past time).
 -- deviation_queues     per queue: open, untriaged and over-the-bar counts, the
 --                      oldest open one, the count first seen in the last 28
 --                      days and the last sighting. The Queues page reads this.
@@ -162,11 +163,14 @@ BEGIN
   RETURN v_id;
 END $$;
 
-CREATE OR REPLACE FUNCTION public.deviation_cleared(p_fingerprint text)
+-- p_at is when the condition went away: now() for a live source, the past
+-- time for an import replaying history. Never before its last sighting.
+CREATE OR REPLACE FUNCTION public.deviation_cleared(p_fingerprint text,
+                                                    p_at timestamptz DEFAULT now())
 RETURNS bigint
 LANGUAGE sql SET search_path = public, pg_temp AS $$
   UPDATE public.deviations
-     SET cleared_at = greatest(now(), last_seen_at)
+     SET cleared_at = greatest(p_at, last_seen_at)
    WHERE fingerprint = p_fingerprint AND lasting AND cleared_at IS NULL
   RETURNING id
 $$;
@@ -196,5 +200,5 @@ REVOKE ALL ON SEQUENCE public.deviations_id_seq FROM PUBLIC, anon, authenticated
 REVOKE ALL ON FUNCTION public.deviation_kind_lasts(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.deviation_report(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.deviation_cleared(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.deviation_cleared(text,timestamptz) FROM PUBLIC, anon, authenticated;
 COMMIT;

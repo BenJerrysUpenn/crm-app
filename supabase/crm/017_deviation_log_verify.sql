@@ -46,7 +46,7 @@ BEGIN
   FOREACH r IN ARRAY ARRAY[
     'public.deviation_kind_lasts(text)',
     'public.deviation_report(text,text,text,text,text,text,text,jsonb,text,text,timestamptz)',
-    'public.deviation_cleared(text)'] LOOP
+    'public.deviation_cleared(text,timestamptz)'] LOOP
     IF to_regprocedure(r) IS NULL THEN
       RAISE EXCEPTION '% is missing', r;
     END IF;
@@ -104,7 +104,7 @@ DECLARE
   fl text := q || ':lasting';
   fm text := q || ':moment';
   t0 timestamptz := date_trunc('second', now()) - interval '1 hour';
-  id1 bigint; id2 bigint; id3 bigint; idm bigint; r record;
+  id1 bigint; id2 bigint; id3 bigint; idi1 bigint; idi2 bigint; idm bigint; r record;
 BEGIN
   -- A lasting condition seen twice is one row: the newer summary, the count,
   -- and the revision it was first seen at when the second sighting names none.
@@ -145,6 +145,28 @@ BEGIN
      OR (SELECT seen_count FROM public.deviations WHERE id = id3) IS DISTINCT FROM 1
      OR (SELECT seen_count FROM public.deviations WHERE id = id1) IS DISTINCT FROM 3 THEN
     RAISE EXCEPTION 'a recurrence did not open a new row of its own (% after %)', id3, id1;
+  END IF;
+  -- An import clears at the past time it passes, never before the last
+  -- sighting: replayed history does not stay open until the import runs. Its
+  -- own queue, so the deviation_queues counts below stay as they are.
+  idi1 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+                                 'import', 'i1', '{}', NULL, NULL, t0);
+  -- Clear first, read after: one statement would not see its own update.
+  IF public.deviation_cleared(q || ':imported', t0 + interval '15 minutes') IS DISTINCT FROM idi1 THEN
+    RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi1;
+  END IF;
+  IF (SELECT cleared_at FROM public.deviations WHERE id = idi1)
+     IS DISTINCT FROM t0 + interval '15 minutes' THEN
+    RAISE EXCEPTION 'deviation_cleared did not clear % at the time passed', idi1;
+  END IF;
+  idi2 := public.deviation_report(q || ':imported', q || '_import', '7', 'stuck', 'verify',
+                                 'import', 'i2', '{}', NULL, NULL, t0 + interval '20 minutes');
+  IF public.deviation_cleared(q || ':imported', t0) IS DISTINCT FROM idi2 THEN
+    RAISE EXCEPTION 'deviation_cleared did not clear the imported row %', idi2;
+  END IF;
+  IF (SELECT cleared_at FROM public.deviations WHERE id = idi2)
+     IS DISTINCT FROM t0 + interval '20 minutes' THEN
+    RAISE EXCEPTION 'a clear dated before the last sighting moved cleared_at before it on %', idi2;
   END IF;
   -- A moment is written once and is over when it happens: the source reading
   -- it again gets the same row back, unchanged, and there is nothing to clear.
