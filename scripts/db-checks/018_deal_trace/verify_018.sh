@@ -46,6 +46,13 @@ step "018 up"            "${PSQL[@]}" -f supabase/crm/018_deal_trace.sql
 step "018 up again"      "${PSQL[@]}" -f supabase/crm/018_deal_trace.sql
 step "018 verify"        "${PSQL[@]}" -f supabase/crm/018_deal_trace_verify.sql
 step "018 local checks"  "${PSQL[@]}" -f scripts/db-checks/018_deal_trace/018_deal_trace_local.sql
+# The local checks commit a short trace history and check its size; the down
+# must keep every row of it.
+deal_rows() { "${PSQL[@]}" -A -t -c "select count(*) from public.row_audit where table_name = 'deals'"; }
+committed=$(deal_rows)
+if [ "$committed" = 0 ]; then
+  echo "FAIL  no trace rows were committed, so the down's keep check proves nothing"; exit 1
+fi
 step "018 down"          "${PSQL[@]}" -f supabase/crm/018_deal_trace_down.sql
 step "018 down again"    "${PSQL[@]}" -f supabase/crm/018_deal_trace_down.sql
 
@@ -54,11 +61,11 @@ if ! diff -u "$TMP/before.sql" "$TMP/after.sql"; then
   echo "FAIL  the schema after the down is not the schema before the up"; exit 1
 fi
 echo "ok    schema after down == schema before up"
-kept=$("${PSQL[@]}" -A -t -c "select count(*) from public.row_audit where table_name = 'deals' and row_id = 900018")
-if [ "$kept" != 2 ]; then
-  echo "FAIL  the down kept $kept of the 2 committed trace rows"; exit 1
+kept=$(deal_rows)
+if [ "$kept" != "$committed" ]; then
+  echo "FAIL  the down kept $kept of the $committed committed trace rows"; exit 1
 fi
-echo "ok    down kept the 2 committed trace rows"
+echo "ok    down kept the $committed committed trace rows"
 
 step "018 up after down" "${PSQL[@]}" -f supabase/crm/018_deal_trace.sql
 step "018 verify"        "${PSQL[@]}" -f supabase/crm/018_deal_trace_verify.sql
