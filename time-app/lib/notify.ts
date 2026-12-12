@@ -8,7 +8,7 @@
 // changes do the same for the schedulers: the bell at save time, the email at
 // 8pm (lib/availabilityNotice.ts).
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmail } from "@/lib/email";
+import { emailConfigured, sendEmail } from "@/lib/email";
 import { MANAGER_ROLES } from "@/lib/roles";
 
 type NotifyArgs = {
@@ -30,11 +30,21 @@ export function wants(prefs: NotifPrefs, key: string): boolean {
   return prefs[key] !== false;
 }
 
-async function sendSms(to: string, body: string) {
+// The outbound channels a send can go out on, and fail on.
+type Channel = "email" | "sms";
+
+// Twilio's account, token and sending number, or null when any is unset.
+function twilioConfig(): { sid: string; token: string; from: string } | null {
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   const from = process.env.TWILIO_FROM_NUMBER;
-  if (!sid || !token || !from) return false;
+  return sid && token && from ? { sid, token, from } : null;
+}
+
+async function sendSms(to: string, body: string) {
+  const twilio = twilioConfig();
+  if (!twilio) return false;
+  const { sid, token, from } = twilio;
   try {
     const res = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
@@ -60,12 +70,22 @@ export async function sendOnChannels(args: {
   body?: string;
   email?: string | null;
   phone?: string | null;
-}): Promise<{ sent_email: boolean; sent_sms: boolean }> {
+}): Promise<{ sent_email: boolean; sent_sms: boolean; failed: Channel[] }> {
   const { prefs, title, body, email, phone } = args;
   const text = body ? `${title}\n\n${body}` : title;
-  const sent_email = email && wants(prefs, "email") ? await sendEmail(email, title, text) : false;
-  const sent_sms = phone && wants(prefs, "sms") ? await sendSms(phone, text) : false;
-  return { sent_email, sent_sms };
+  // The address each channel is meant to reach: null when the person has no
+  // address on it or has switched it off.
+  const toEmail = email && wants(prefs, "email") ? email : null;
+  const toPhone = phone && wants(prefs, "sms") ? phone : null;
+  const sent_email = toEmail ? await sendEmail(toEmail, title, text) : false;
+  const sent_sms = toPhone ? await sendSms(toPhone, text) : false;
+  // A channel "failed" when a send was attempted on a configured provider and
+  // it was refused or errored. A channel that is unconfigured, switched off by
+  // the person, or has no address is not a failure: nothing was meant to go.
+  const failed: Channel[] = [];
+  if (toEmail && emailConfigured() && !sent_email) failed.push("email");
+  if (toPhone && twilioConfig() && !sent_sms) failed.push("sms");
+  return { sent_email, sent_sms, failed };
 }
 
 export async function notify(args: NotifyArgs) {
@@ -87,7 +107,7 @@ export async function notify(args: NotifyArgs) {
   }
   // If this alert type is switched off, send nothing at all.
   if (!wants(prefs, type)) {
-    return { sent_email: false, sent_sms: false, skipped: true };
+    return { sent_email: false, sent_sms: false, failed: [] as Channel[], skipped: true };
   }
 
   // Dedupe: skip if an identical alert reached this person in the last 90s
@@ -103,13 +123,13 @@ export async function notify(args: NotifyArgs) {
       .gte("created_at", new Date(Date.now() - 90_000).toISOString())
       .limit(1)
       .maybeSingle();
-    if (dup) return { sent_email: false, sent_sms: false, deduped: true };
+    if (dup) return { sent_email: false, sent_sms: false, failed: [] as Channel[], deduped: true };
   } catch {
     // ignore dedupe failures and proceed
   }
 
-  const { sent_email, sent_sms } = inAppOnly
-    ? { sent_email: false, sent_sms: false }
+  const { sent_email, sent_sms, failed } = inAppOnly
+    ? { sent_email: false, sent_sms: false, failed: [] as Channel[] }
     : await sendOnChannels({ prefs, title, body, email, phone });
 
   await supabase.from("notifications").insert({
@@ -121,7 +141,7 @@ export async function notify(args: NotifyArgs) {
     sent_sms,
   });
 
-  return { sent_email, sent_sms };
+  return { sent_email, sent_sms, failed };
 }
 
 // Notify every manager and owner, on or off the roster (respecting each one's preferences).

@@ -272,6 +272,8 @@ The app always shows notifications in the in-app bell (the little bell in the to
 3. In the Vercel **time** project, **Settings → Environment Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
 4. Make sure each employee's phone number is filled in on the Team page.
 
+If Twilio or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
+
 ### Email (Resend)
 
 1. Make a [resend.com](https://resend.com) account, verify your domain (or use their test sender to start).
