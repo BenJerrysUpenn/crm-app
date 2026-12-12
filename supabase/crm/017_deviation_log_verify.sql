@@ -1,7 +1,9 @@
 -- Verify crm/017: the deviation log exists with row security on and no policy,
--- its two one-row-per-fingerprint indexes are unique, its view reads with the
--- caller's rights, and anon and authenticated can reach none of the table,
--- view, sequence or functions. Read only; raises on the first gap.
+-- its two one-row-per-fingerprint indexes are unique on fingerprint with their
+-- WHERE, kind allows the eight kinds and lasting is the three lasting ones, its
+-- view reads with the caller's rights, and anon and authenticated can reach
+-- none of the table, view, sequence or functions. Read only; raises on the
+-- first gap.
 BEGIN READ ONLY;
 DO $$
 DECLARE r text;
@@ -45,12 +47,41 @@ BEGIN
       RAISE EXCEPTION 'anon or authenticated can run %', r;
     END IF;
   END LOOP;
-  FOREACH r IN ARRAY ARRAY['deviations_one_open', 'deviations_one_moment'] LOOP
-    IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-                    WHERE c.relname = r AND c.relnamespace = 'public'::regnamespace
-                      AND i.indisunique) THEN
-      RAISE EXCEPTION 'unique index % is missing', r;
-    END IF;
-  END LOOP;
+  -- The two indexes are the one-row rules, so their column and their WHERE
+  -- are checked whole: one_open without its WHERE would fold a recurrence into
+  -- the cleared row, and one_moment on more columns would let a moment repeat.
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public'
+                    AND indexname = 'deviations_one_open'
+                    AND indexdef = 'CREATE UNIQUE INDEX deviations_one_open ON public.deviations USING btree (fingerprint) WHERE (lasting AND (cleared_at IS NULL))') THEN
+    RAISE EXCEPTION 'unique index deviations_one_open is missing or not one open row per fingerprint';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public'
+                    AND indexname = 'deviations_one_moment'
+                    AND indexdef = 'CREATE UNIQUE INDEX deviations_one_moment ON public.deviations USING btree (fingerprint) WHERE (NOT lasting)') THEN
+    RAISE EXCEPTION 'unique index deviations_one_moment is missing or not one row per moment fingerprint';
+  END IF;
+  -- The kind check's quoted literals, sorted, must be the eight kinds and no
+  -- more; lasting must be generated from exactly the three lasting kinds.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+     WHERE c.conrelid = 'public.deviations'::regclass AND c.contype = 'c'
+       AND pg_get_constraintdef(c.oid) LIKE '%kind = ANY%'
+       AND pg_get_constraintdef(c.oid) NOT LIKE '%source_kind%'
+       AND (SELECT array_agg(m[1] ORDER BY m[1])
+              FROM regexp_matches(pg_get_constraintdef(c.oid), '''([^'']*)''', 'g') AS m)
+           = ARRAY['below_target', 'branch', 'error', 'hand_edit', 'report',
+                   'stopped', 'stuck', 'trip_up']) THEN
+    RAISE EXCEPTION 'deviations.kind does not allow exactly the eight kinds';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_attribute a JOIN pg_attrdef d
+        ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+     WHERE a.attrelid = 'public.deviations'::regclass AND a.attname = 'lasting'
+       AND a.attgenerated = 's'
+       AND (SELECT array_agg(m[1] ORDER BY m[1])
+              FROM regexp_matches(pg_get_expr(d.adbin, d.adrelid), '''([^'']*)''', 'g') AS m)
+           = ARRAY['below_target', 'stopped', 'stuck']) THEN
+    RAISE EXCEPTION 'deviations.lasting is not generated from stuck, stopped and below_target';
+  END IF;
 END $$;
 ROLLBACK;
