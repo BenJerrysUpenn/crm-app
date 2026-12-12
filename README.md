@@ -140,8 +140,7 @@ drawer saves Payment status on its own, first; its other fields follow in one up
 
 ### Moving a deal to Event Complete asks first (withers-ventures-home #866)
 Once a deal is at Event Complete nothing chases its balance, so a move there of a
-deal that is not Paid in Full asks before it moves (the owner's ruling,
-2026-12-12). The ask reads the deal's payment status from the row, then offers:
+deal that is not Paid in Full asks before it moves. The ask reads the deal's payment status from the row, then offers:
 
 1. **It's paid in full**: marks it Paid in Full (`writePaymentStatus`), then moves
    it to Event Complete (`writeStageChange`). If the payment write fails, nothing moves.
