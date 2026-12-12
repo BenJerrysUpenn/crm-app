@@ -72,14 +72,18 @@ export async function sendOnChannels(args: {
 }): Promise<{ sent_email: boolean; sent_sms: boolean; failed: Channel[] }> {
   const { prefs, title, body, email, phone } = args;
   const text = body ? `${title}\n\n${body}` : title;
-  const sent_email = email && wants(prefs, "email") ? await sendEmail(email, title, text) : false;
-  const sent_sms = phone && wants(prefs, "sms") ? await sendSms(phone, text) : false;
+  // The address each channel is meant to reach: null when the person has no
+  // address on it or has switched it off.
+  const toEmail = email && wants(prefs, "email") ? email : null;
+  const toPhone = phone && wants(prefs, "sms") ? phone : null;
+  const sent_email = toEmail ? await sendEmail(toEmail, title, text) : false;
+  const sent_sms = toPhone ? await sendSms(toPhone, text) : false;
   // A channel "failed" when a send was attempted on a configured provider and
   // it was refused or errored. A channel that is unconfigured, switched off by
   // the person, or has no address is not a failure: nothing was meant to go.
   const failed: Channel[] = [];
-  if (email && wants(prefs, "email") && emailConfigured() && !sent_email) failed.push("email");
-  if (phone && wants(prefs, "sms") && smsConfigured() && !sent_sms) failed.push("sms");
+  if (toEmail && emailConfigured() && !sent_email) failed.push("email");
+  if (toPhone && smsConfigured() && !sent_sms) failed.push("sms");
   return { sent_email, sent_sms, failed };
 }
 
