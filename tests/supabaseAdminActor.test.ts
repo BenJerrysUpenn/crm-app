@@ -47,7 +47,7 @@ describe("createAdminClient", () => {
     }
   });
 
-  it("sends no X-Bj-Actor without one, as before", async () => {
+  it("sends no X-Bj-Actor when built without a signed-in person", async () => {
     await createAdminClient().from("deals").select("id");
     expect(sent).toHaveLength(1);
     expect(sent[0].get("X-Bj-Actor")).toBeNull();
