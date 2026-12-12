@@ -35,7 +35,9 @@ step() {
 }
 
 "${PSQL[@]}" -f supabase/crm/local/stub.sql >/dev/null
-"${PSQL[@]}" -f time-app/supabase/migration_25.sql >/dev/null 2>&1
+if ! "${PSQL[@]}" -f time-app/supabase/migration_25.sql >/dev/null 2>"$TMP/err"; then
+  cat "$TMP/err"; echo "FAILED applying time-app/supabase/migration_25.sql"; exit 1
+fi
 # pg_dump 16.10+ wraps a dump in \restrict lines with a random key; drop them.
 schema() { pg_dump -s "${CONN[@]}" | grep -v -e '^\\restrict ' -e '^\\unrestrict '; }
 schema >"$TMP/before.sql"
