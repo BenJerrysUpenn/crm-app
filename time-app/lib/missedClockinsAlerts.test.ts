@@ -100,13 +100,31 @@ test("a refused email on the nudge and the manager escalation are named in alert
   assert.match(out.alertError, /manager escalation shift #1: email not sent/);
 });
 
-test("notify names a refused text, and an email that went out is not named", async () => {
+test("notify names each refused channel, and not one that went out", async () => {
   providerStatus = { resend: 200, twilio: 500 };
   const both = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", email: "sam@example.test", phone: SAM_PHONE });
   assert.deepEqual(both.failed, ["sms"]);
+  providerStatus = { resend: 500, twilio: 200 };
+  const textWent = await notify({ userId: SAM, type: "missed_clockin", title: "t1", body: "b", email: "sam@example.test", phone: SAM_PHONE });
+  assert.deepEqual(textWent.failed, ["email"]);
   providerStatus = { resend: 500, twilio: 500 };
   const again = await notify({ userId: SAM, type: "missed_clockin", title: "t2", body: "b", email: "sam@example.test", phone: SAM_PHONE });
   assert.deepEqual(again.failed, ["email", "sms"]);
+});
+
+// The route's tests above reach notify with no phone (the shift's profile is
+// not embedded), so the text channel's "not a failure" cases are pinned here.
+test("notify does not name a text when Twilio is not set up or the person turned texts off", async () => {
+  providerStatus = { resend: 200, twilio: 500 };
+  delete process.env.TWILIO_FROM_NUMBER;
+  const unset = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", phone: SAM_PHONE });
+  assert.deepEqual(unset.failed, []);
+
+  process.env.TWILIO_FROM_NUMBER = "+12155550100";
+  db.tables.profiles.find((p) => p.id === SAM)!.notif_prefs = { sms: false };
+  const off = await notify({ userId: SAM, type: "missed_clockin", title: "t2", body: "b", phone: SAM_PHONE });
+  assert.deepEqual(off.failed, []);
+  assert.deepEqual(calls, []);
 });
 
 test("a failed pre-shift reminder is named in alertError", async () => {
