@@ -132,7 +132,28 @@ update (`buildStagePatch` in `lib/dealUpdate.ts`):
 3. `updated_at` = current ISO timestamp
 
 A stage move does not change `payment_status`. A person records payment with the
-card's deposit/paid pill or the drawer.
+card's deposit/paid pill or the drawer. Both go through `writePaymentStatus`
+(`lib/dealUpdate.ts`), which writes the status and a `payment_status` row in
+`deal_events` under the same rules as a stage move below (old value read from the
+row, update guarded on it, a status the deal already has writes nothing). The
+drawer saves Payment status on its own, first; its other fields follow in one update.
+
+### Moving a deal to Event Complete asks first (withers-ventures-home #866)
+Once a deal is at Event Complete nothing chases its balance, so a move there of a
+deal that is not Paid in Full asks before it moves (the owner's ruling,
+2026-12-12). The ask reads the deal's payment status from the row, then offers:
+
+1. **It's paid in full**: marks it Paid in Full (`writePaymentStatus`), then moves
+   it to Event Complete (`writeStageChange`). If the payment write fails, nothing moves.
+2. **Marketing event or comp**: moves it to Closed Marketing Event instead. No payment is recorded.
+3. **Cancel**: the deal stays where it was.
+
+Both writes land in `deal_events` under the signed-in person. Every move a person
+makes goes through the ask: the board's drag and drawer stage list
+(`KanbanBoard`), and the calendar's drawer (`CalendarView`), each through
+`useEventCompleteAsk` (`components/EventCompleteAsk.tsx`; rules in
+`lib/eventCompleteAsk.ts`). No server route moves a deal to Event Complete
+(`tests/eventCompleteAsk.test.ts` checks all three).
 
 `writeStageChange` also appends `deal_events` rows for the move (`stage`, plus
 `is_active` when it changed), in the shape Catering-Manager's `db.update_deal`

@@ -317,8 +317,8 @@ describe("every stage move goes through the seam", () => {
       "app/api/deals/[id]/calls/route.ts", // { notes }
       "components/CoiButton.tsx", // buildCoiSentPatch
       "components/DealDetailDrawer.tsx", // the field editor's edits, below
-      "components/KanbanBoard.tsx", // the payment pill
-      "lib/dealUpdate.ts",
+      "lib/dealUpdate.ts", // writePaymentStatus
+      "lib/dealUpdate.ts", // writeStageChange
       "lib/eventChange.ts", // the event's date, times, note and calendar link; never the stage
     ]);
     for (const { path, arg } of writers) {
