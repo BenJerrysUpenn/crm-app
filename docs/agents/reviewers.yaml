@@ -146,7 +146,7 @@ documentation_map:
     docs: [README.md]
   - paths: ["lib/coi.ts", "lib/coiRequests.ts", "components/CoiButton.tsx", "supabase/crm/015_coi_requests*.sql"]
     docs: [README.md]
-  - paths: ["supabase/crm/018_deal_trace*.sql"]
+  - paths: ["supabase/crm/018_deal_trace*.sql", "supabase/crm/local/**"]
     docs: [README.md]
   - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx"]
     docs: [README.md, docs/call-desk.md]
