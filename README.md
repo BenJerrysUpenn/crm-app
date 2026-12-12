@@ -138,6 +138,18 @@ card's deposit/paid pill or the drawer. Both end in `writePaymentStatus`
 row, update guarded on it, a status the deal already has writes nothing). The
 drawer's Payment status is saved on its own, first; its other fields follow in one update.
 
+### Who a server route writes as (withers-ventures-home #875)
+A route that writes with the service-role admin client after its sign-in check
+builds it as `createAdminClient({ signedInAs: user.email })` (`lib/supabase/admin.ts`).
+That sends `X-Bj-Actor: crm:<email>` on every request, which crm/018's deal
+trace stores as `row_audit.actor_tag`, so a deal change the route makes for a
+person is told apart from the catering automations and from raw SQL. The
+drawer, board and calendar write with the person's own session, which the trace
+names by `actor_uid`. withers-ventures-home's `pool/jobs/hand_edits.py` reads
+both as a person: a person's change to a field an automation owns (amount
+paid, quote totals, a payment status the Square ingest set, picklist values)
+becomes a `hand_edit` row in the deviation log; a stage move does not.
+
 ### Moving a deal to Event Complete asks first (withers-ventures-home #866)
 Once a deal is at Event Complete nothing chases its balance, so a move there of a
 deal that is not Paid in Full asks before it moves. The ask reads the deal's payment status from the row, then offers:

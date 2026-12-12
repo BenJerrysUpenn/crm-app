@@ -16,9 +16,23 @@ const h = vi.hoisted(() => ({
   user: { id: "manager-1", email: "manager@example.com" } as { id: string; email?: string } | null,
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => fakeClient(h.db, () => h.user),
-}));
+// The admin client is the real lib/supabase/admin; only supabase-js (the
+// database boundary) is replaced. Each client built records the X-Bj-Actor
+// header it would send, so a test reads who the deal trace would name.
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@supabase/supabase-js", async () => {
+  const { fakeClient } = await import("./support/fakeSupabase");
+  return {
+    createClient: (
+      _url: string,
+      _key: string,
+      options?: { global?: { headers?: Record<string, string> } },
+    ) => {
+      adminActors.push(options?.global?.headers?.["X-Bj-Actor"]);
+      return fakeClient(h.db, () => h.user);
+    },
+  };
+});
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => fakeClient(h.db, () => h.user),
 }));
@@ -92,6 +106,13 @@ beforeEach(() => {
 });
 
 describe("GET: what the dialog shows", () => {
+  it("reads through an admin client that names the signed-in person", async () => {
+    adminActors.length = 0;
+    const res = await GET(new Request("https://crm.test"), { params: { id: String(DEAL_ID) } });
+    expect(res.status).toBe(200);
+    expect([...new Set(adminActors)]).toEqual(["crm:manager@example.com"]);
+  });
+
   it("returns the event, the amount paid and every crew shift with the person's name", async () => {
     const res = await GET(new Request("https://crm.test"), { params: { id: String(DEAL_ID) } });
     expect(res.status).toBe(200);
@@ -393,6 +414,12 @@ describe("POST reschedule to a new date", () => {
     event_end_time: "14:30",
     staffed_shift_ids: [602],
   };
+
+  it("writes the deal through an admin client that names the signed-in person, for the deal trace", async () => {
+    adminActors.length = 0;
+    expect((await post(body)).status).toBe(200);
+    expect([...new Set(adminActors)]).toEqual(["crm:manager@example.com"]);
+  });
 
   it("writes the deal, moves the deal's shifts, queues the old event's delete and supersedes stale calendar writes", async () => {
     const res = await post(body);

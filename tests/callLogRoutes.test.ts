@@ -38,9 +38,12 @@ const db = vi.hoisted(() => {
             row = u;
             return b;
           },
+          delete: () => b,
           eq: () => b,
           select: () => b,
+          order: async () => ({ data: [], error: null }),
           single: async () => ({ data: { id: 7, ...row }, error: null }),
+          then: (done: (r: { error: null }) => unknown) => done({ error: null }),
         };
         return b;
       }
@@ -67,10 +70,23 @@ const db = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => db.auth }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.admin }));
+// The admin client is the real lib/supabase/admin; only supabase-js (the
+// database boundary) is replaced. Each client built records the X-Bj-Actor
+// header it would send, so a test reads who the deal trace would name.
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: (
+    _url: string,
+    _key: string,
+    options?: { global?: { headers?: Record<string, string> } },
+  ) => {
+    adminActors.push(options?.global?.headers?.["X-Bj-Actor"]);
+    return db.admin;
+  },
+}));
 
-const { POST } = await import("@/app/api/deals/[id]/calls/route");
-const { PATCH } = await import("@/app/api/deals/[id]/calls/[callId]/route");
+const { GET, POST } = await import("@/app/api/deals/[id]/calls/route");
+const { PATCH, DELETE } = await import("@/app/api/deals/[id]/calls/[callId]/route");
 
 function req(body: unknown): Request {
   return new Request("http://crm.test/api/deals/25440/calls", {
@@ -191,3 +207,40 @@ for (const zone of ["UTC", "America/New_York"]) {
     });
   });
 }
+
+// crm/018's deal trace stores the admin client's X-Bj-Actor header; every
+// call-log route acts for the signed-in caller (withers-ventures-home #875).
+describe("the deal trace names the signed-in caller", () => {
+  const CALLER = ["crm:caller1@example.com"];
+  // The distinct actors of every admin client the request built: one name,
+  // and never a client without it.
+  const actorsSent = () => [...new Set(adminActors)];
+
+  beforeEach(() => {
+    adminActors.length = 0;
+  });
+
+  it("on logging a call, which also writes the deal's notes", async () => {
+    expect((await logCall("2026-10-22T15:11")).status).toBe(200);
+    expect(actorsSent()).toEqual(CALLER);
+  });
+
+  it("on editing a call", async () => {
+    expect((await editCall({ called_at: "2026-10-22T15:30" })).status).toBe(200);
+    expect(actorsSent()).toEqual(CALLER);
+  });
+
+  it("on deleting a call", async () => {
+    const res = await DELETE(new Request("http://crm.test", { method: "DELETE" }), {
+      params: { id: "25440", callId: "165" },
+    });
+    expect(res.status).toBe(200);
+    expect(actorsSent()).toEqual(CALLER);
+  });
+
+  it("on listing a deal's calls", async () => {
+    const res = await GET(new Request("http://crm.test"), { params: { id: "25440" } });
+    expect(await res.json()).toEqual({ calls: [] });
+    expect(actorsSent()).toEqual(CALLER);
+  });
+});
