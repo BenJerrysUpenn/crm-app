@@ -4,6 +4,14 @@
 -- view reads with the caller's rights, and anon and authenticated can reach
 -- none of the table, view, sequence or functions. Read only; raises on the
 -- first gap.
+--
+-- Then it drives the log the way a source and the Queues page do, in a
+-- transaction it rolls back: nothing it writes is kept (the id sequence moves
+-- on by a few numbers). Its rows use a queue and fingerprints made up for the
+-- run, so they never meet a real one. It checks that a lasting condition seen
+-- again stays one row, that a late sighting does not move it back, that a
+-- cleared condition that recurs opens a new row, that a moment is written once,
+-- and what deviation_queues counts.
 BEGIN READ ONLY;
 DO $$
 DECLARE r text;
@@ -85,6 +93,103 @@ BEGIN
         'hand_edit','report','stopped','stuck','trip_up']) AS k
        WHERE public.deviation_kind_lasts(k)) IS DISTINCT FROM ARRAY['below_target','stopped','stuck'] THEN
     RAISE EXCEPTION 'deviation_kind_lasts is not true for exactly stuck, stopped and below_target';
+  END IF;
+END $$;
+ROLLBACK;
+
+BEGIN;
+DO $$
+DECLARE
+  q  text := 'verify_' || replace(gen_random_uuid()::text, '-', '_');
+  fl text := q || ':lasting';
+  fm text := q || ':moment';
+  t0 timestamptz := date_trunc('second', now()) - interval '1 hour';
+  id1 bigint; id2 bigint; id3 bigint; idm bigint; r record;
+BEGIN
+  -- A lasting condition seen twice is one row: the newer summary, the count,
+  -- and the revision it was first seen at when the second sighting names none.
+  id1 := public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's1',
+                                 '{}', 'r1', NULL, t0);
+  id2 := public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's2',
+                                 '{}', NULL, NULL, t0 + interval '10 minutes');
+  IF id1 IS NULL OR id2 IS DISTINCT FROM id1 THEN
+    RAISE EXCEPTION 'a lasting condition seen again got a new row (% then %)', id1, id2;
+  END IF;
+  SELECT * INTO r FROM public.deviations WHERE id = id1;
+  IF (r.seen_count, r.summary, r.revision, r.first_seen_at, r.last_seen_at, r.cleared_at)
+     IS DISTINCT FROM (2, 's2', 'r1', t0, t0 + interval '10 minutes', NULL::timestamptz) THEN
+    RAISE EXCEPTION 'a lasting condition seen twice reads %', r;
+  END IF;
+  -- A sighting that arrives late counts but does not move last_seen_at back.
+  PERFORM public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's3',
+                                  '{}', NULL, NULL, t0 + interval '5 minutes');
+  SELECT * INTO r FROM public.deviations WHERE id = id1;
+  IF (r.seen_count, r.last_seen_at) IS DISTINCT FROM (3, t0 + interval '10 minutes') THEN
+    RAISE EXCEPTION 'a late sighting left seen_count %, last_seen_at %', r.seen_count, r.last_seen_at;
+  END IF;
+  -- Clearing closes the open row once; a second clear finds nothing open.
+  IF public.deviation_cleared(fl) IS DISTINCT FROM id1 THEN
+    RAISE EXCEPTION 'deviation_cleared did not clear the open row %', id1;
+  END IF;
+  IF (SELECT cleared_at FROM public.deviations WHERE id = id1) IS DISTINCT FROM now() THEN
+    RAISE EXCEPTION 'a cleared condition was not cleared at the time it was reported gone';
+  END IF;
+  IF public.deviation_cleared(fl) IS NOT NULL THEN
+    RAISE EXCEPTION 'a second deviation_cleared cleared something';
+  END IF;
+  -- The same condition again is a recurrence: a new open row, counted afresh,
+  -- and the cleared row keeps its count.
+  id3 := public.deviation_report(fl, q, '42', 'stuck', 'verify', 'check', 's4',
+                                 '{}', NULL, NULL, t0 + interval '30 minutes');
+  IF id3 IS NULL OR id3 = id1
+     OR (SELECT seen_count FROM public.deviations WHERE id = id3) IS DISTINCT FROM 1
+     OR (SELECT seen_count FROM public.deviations WHERE id = id1) IS DISTINCT FROM 3 THEN
+    RAISE EXCEPTION 'a recurrence did not open a new row of its own (% after %)', id3, id1;
+  END IF;
+  -- A moment is written once and is over when it happens: the source reading
+  -- it again gets the same row back, unchanged, and there is nothing to clear.
+  idm := public.deviation_report(fm, q, NULL, 'error', 'verify', 'process', 'e1',
+                                 '{}', NULL, NULL, t0);
+  IF idm IS NULL OR public.deviation_report(fm, q, NULL, 'error', 'verify', 'process', 'e2',
+                        '{}', NULL, NULL, t0 + interval '20 minutes') IS DISTINCT FROM idm THEN
+    RAISE EXCEPTION 'a moment read again did not return its one row %', idm;
+  END IF;
+  SELECT * INTO r FROM public.deviations WHERE id = idm;
+  IF (SELECT count(*) FROM public.deviations WHERE fingerprint = fm) <> 1
+     OR (r.summary, r.seen_count, r.cleared_at, r.last_seen_at) IS DISTINCT FROM ('e1', 1, t0, t0) THEN
+    RAISE EXCEPTION 'a moment read twice reads %', r;
+  END IF;
+  IF public.deviation_cleared(fm) IS NOT NULL THEN
+    RAISE EXCEPTION 'deviation_cleared cleared a moment';
+  END IF;
+  -- A kind outside the eight is refused.
+  BEGIN
+    PERFORM public.deviation_report(q || ':bogus', q, NULL, 'bogus', 'verify', 'check', 'x');
+    RAISE EXCEPTION 'deviation_report accepted the kind bogus';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- What the Queues page reads. A second condition opens after the cleared
+  -- one and before the recurrence, so it is the oldest open. Triage: the
+  -- recurrence fixed (still over the bar while it holds), one moment over the
+  -- bar called noise, one over the bar waiting; the first moment, the cleared
+  -- row and the second condition untriaged.
+  PERFORM public.deviation_report(q || ':below', q, NULL, 'below_target', 'verify', 'check', 'b',
+                                  '{}', NULL, NULL, t0 + interval '20 minutes');
+  UPDATE public.deviations SET severity = 'over_bar', outcome = 'fixed', issue = 1,
+         triaged_at = now() WHERE id = id3;
+  PERFORM public.deviation_report(q || ':noise', q, NULL, 'report', 'verify', 'person', 'n',
+                                  '{}', NULL, NULL, t0 + interval '15 minutes');
+  UPDATE public.deviations SET severity = 'over_bar', outcome = 'noise', triaged_at = now()
+   WHERE fingerprint = q || ':noise';
+  PERFORM public.deviation_report(q || ':waiting', q, NULL, 'trip_up', 'verify', 'agent', 'w',
+                                  '{}', NULL, NULL, t0 + interval '15 minutes');
+  UPDATE public.deviations SET severity = 'over_bar', outcome = 'waiting', triaged_at = now()
+   WHERE fingerprint = q || ':waiting';
+  SELECT * INTO r FROM public.deviation_queues WHERE queue = q;
+  IF (r.open, r.oldest_open_at, r.untriaged, r.over_bar_open, r.last_28_days, r.last_seen_at)
+     IS DISTINCT FROM (2::bigint, t0 + interval '20 minutes', 3::bigint, 2::bigint, 6::bigint,
+                       t0 + interval '30 minutes') THEN
+    RAISE EXCEPTION 'deviation_queues reads % for the verify queue', r;
   END IF;
 END $$;
 ROLLBACK;
