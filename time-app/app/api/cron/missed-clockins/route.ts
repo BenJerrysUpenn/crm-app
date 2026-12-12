@@ -76,6 +76,21 @@ async function alreadySent(
   return !!data;
 }
 
+// notify() never throws on a refused email or text: it reports the channels
+// that failed. The route answers 200 either way, so every failure is collected
+// here and named in `alertError` (a key ending in "Error", which bj-clockin-cron
+// reads as a failed run). A dead Resend key or Twilio account is no longer a
+// quiet day.
+type Alert = Parameters<typeof notify>[0];
+async function sendAlert(failures: string[], label: string, ref: string, args: Alert) {
+  try {
+    const res = await notify(args);
+    if (res.failed.length) failures.push(`${label} ${ref}: ${res.failed.join(" and ")} not sent`);
+  } catch (e) {
+    failures.push(`${label} ${ref}: ${e}`);
+  }
+}
+
 async function withoutInactive<T extends { employee_id: unknown }>(
   supabase: ReturnType<typeof createAdminClient>,
   rows: T[],
@@ -117,6 +132,7 @@ export async function GET(request: Request) {
   // Shifts we couldn't check because a read failed. Nobody is alerted for
   // these; they show up in the cron log so a broken read is visible.
   const unreadable: number[] = [];
+  const alertFailures: string[] = [];
 
   // Managers (loaded once).
   const { data: managers } = await supabase
@@ -148,14 +164,14 @@ export async function GET(request: Request) {
       !(await alreadySent(supabase, "missed_clockin", s.employee_id as string, s.id as number, sinceISO))
     ) {
       const email = await emailForUser(s.employee_id as string);
-      await notify({
+      await sendAlert(alertFailures, "missed clock-in nudge", `shift #${s.id}`, {
         userId: s.employee_id as string,
         type: "missed_clockin",
         title: "You're not clocked in",
         body: `Your ${fmtTime(s.starts_at)} shift started and you haven't clocked in. (shift #${s.id})`,
         phone: prof?.phone ?? null,
         email,
-      }).catch(() => {});
+      });
       flaggedEmp.push(s.id as number);
     }
 
@@ -165,14 +181,14 @@ export async function GET(request: Request) {
       for (const m of managers ?? []) {
         if (await alreadySent(supabase, "missed_clockin", m.id, s.id as number, sinceISO)) continue;
         const mEmail = await emailForUser(m.id);
-        await notify({
+        await sendAlert(alertFailures, "manager escalation", `shift #${s.id}`, {
           userId: m.id,
           type: "missed_clockin",
           title: "Missed clock-in",
           body: `${name} hasn't clocked in for the ${fmtTime(s.starts_at)} shift. (shift #${s.id})`,
           phone: m.phone ?? null,
           email: mEmail,
-        }).catch(() => {});
+        });
         told = true;
       }
       if (told) flaggedMgr.push(s.id as number);
@@ -193,14 +209,14 @@ export async function GET(request: Request) {
     if (await alreadySent(supabase, "shift_reminder", s.employee_id as string, s.id as number, sinceISO)) continue;
     const prof = (s as any).profiles;
     const email = await emailForUser(s.employee_id as string);
-    await notify({
+    await sendAlert(alertFailures, "pre-shift reminder", `shift #${s.id}`, {
       userId: s.employee_id as string,
       type: "shift_reminder",
       title: "Shift starting soon",
       body: `Your ${fmtTime(s.starts_at)} shift${s.position ? " (" + s.position + ")" : ""} starts soon. Don't forget to clock in. (shift #${s.id})`,
       phone: prof?.phone ?? null,
       email,
-    }).catch(() => {});
+    });
     reminded.push(s.id as number);
   }
 
@@ -233,14 +249,14 @@ export async function GET(request: Request) {
 
     const prof = (raw as any).profiles;
     const email = await emailForUser(entry.employee_id);
-    await notify({
+    await sendAlert(alertFailures, "clock-out reminder", `entry #${entry.id}`, {
       userId: entry.employee_id,
       type: "clockout_reminder",
       title: "Still clocked in?",
       body: `Your shift ended at ${fmtTime(shiftEndsAt)} and you're still clocked in. If you've left, open Withers Time and clock out. (entry #${entry.id})`,
       phone: prof?.phone ?? null,
       email,
-    }).catch(() => {});
+    });
     await supabase
       .from("time_entries")
       .update({ clockout_reminder_sent_at: new Date(now).toISOString() })
@@ -275,6 +291,12 @@ export async function GET(request: Request) {
   return NextResponse.json({
     checked: shifts.length,
     unreadable,
+    // Keys ending in "Error" are what bj-clockin-cron (droplet/clockin_cron.sh)
+    // treats as a failed run, so these two make the journal say so.
+    ...(alertFailures.length ? { alertError: alertFailures.join("; ") } : {}),
+    ...(unreadable.length
+      ? { unreadableError: `could not read time entries for shift ${unreadable.map((n) => "#" + n).join(", ")}` }
+      : {}),
     flaggedEmployee: flaggedEmp,
     flaggedManager: flaggedMgr,
     reminded,
