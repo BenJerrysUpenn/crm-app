@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient, crmActor } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { parseCalledAt } from "@/lib/callLog";
 import { easternInputValue } from "@/lib/dateFormat";
 
@@ -23,7 +23,7 @@ export async function GET(
   if (!Number.isFinite(dealId))
     return NextResponse.json({ error: "Bad deal id" }, { status: 400 });
 
-  const admin = createAdminClient(crmActor(user.email));
+  const admin = createAdminClient({ signedInAs: user.email });
   const { data, error } = await admin
     .from("call_logs")
     .select("id, called_at, notes, created_by, created_at")
@@ -85,7 +85,7 @@ export async function POST(
       { status: 400 },
     );
 
-  const admin = createAdminClient(crmActor(user.email));
+  const admin = createAdminClient({ signedInAs: user.email });
 
   // 1. Insert structured row.
   const { data: inserted, error: insErr } = await admin

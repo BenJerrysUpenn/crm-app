@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient, crmActor } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
 import TopBar from "@/components/TopBar";
 import EnquiryQueue from "@/components/EnquiryQueue";
@@ -24,7 +24,7 @@ export default async function EnquiriesPage() {
     redirect("/login");
   }
 
-  const { candidates, error } = await loadNewCandidates(createAdminClient(crmActor(user.email)));
+  const { candidates, error } = await loadNewCandidates(createAdminClient({ signedInAs: user.email }));
 
   return (
     <div className="min-h-screen flex flex-col">

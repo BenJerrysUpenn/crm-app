@@ -140,7 +140,7 @@ drawer's Payment status is saved on its own, first; its other fields follow in o
 
 ### Who a server route writes as (withers-ventures-home #875)
 A route that writes with the service-role admin client after its sign-in check
-builds it as `createAdminClient(crmActor(user.email))` (`lib/supabase/admin.ts`).
+builds it as `createAdminClient({ signedInAs: user.email })` (`lib/supabase/admin.ts`).
 That sends `X-Bj-Actor: crm:<email>` on every request, which crm/018's deal
 trace stores as `row_audit.actor_tag`, so a deal change the route makes for a
 person is told apart from the catering automations and from raw SQL. The

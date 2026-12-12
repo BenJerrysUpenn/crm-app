@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient, crmActor } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { dismissCandidate } from "@/lib/nonFormCandidates";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function POST(
   if (!Number.isInteger(id) || id <= 0)
     return NextResponse.json({ error: "Bad candidate id" }, { status: 400 });
 
-  const admin = createAdminClient(crmActor(user.email));
+  const admin = createAdminClient({ signedInAs: user.email });
   const result = await dismissCandidate(admin, id);
   if (!result.ok)
     return NextResponse.json({ error: result.error }, { status: 500 });

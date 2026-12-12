@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient, crmActor } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   applyEventChange,
   parseEventChangeBody,
@@ -49,7 +49,7 @@ export async function GET(
   const { dealId } = caller;
 
   const store = supabaseEventChangeStore(
-    createAdminClient(crmActor(caller.email)),
+    createAdminClient({ signedInAs: caller.email }),
     createClient(),
   );
   try {
@@ -83,7 +83,7 @@ export async function POST(
 
   try {
     const result = await applyEventChange(
-      supabaseEventChangeStore(createAdminClient(crmActor(email)), createClient()),
+      supabaseEventChangeStore(createAdminClient({ signedInAs: email }), createClient()),
       dealId,
       parsed,
       { now: new Date(), actor: email ?? "unknown" },
