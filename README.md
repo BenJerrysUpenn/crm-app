@@ -150,6 +150,29 @@ fail. Nothing in the app reads it either (bj-finance #466).
 Updates are optimistic: the card moves immediately, and rolls back with a toast
 if the write fails.
 
+## Deal change trace (crm/018)
+`supabase/crm/018_deal_trace.sql` (withers-ventures-home #874) puts a trigger on
+`deals` that writes every change to `public.row_audit`, the table time-app
+migration 25 keeps for shifts and time entries: `table_name = 'deals'`, the whole
+row on INSERT and DELETE, and on UPDATE only the columns that changed (plus `id`),
+before and after. A write that changes nothing, or only `updated_at`, writes no
+row. `deal_events` stays as it is: it holds what code chose to log; the trace holds
+every write, including SQL typed straight into the database.
+
+Each row says who wrote it as far as the database can tell: `actor_uid` and
+`actor_role` from the JWT (a person's own session names them), `db_role` (the role
+the statement ran as), `app_name` (the connection's `application_name`), and
+`actor_tag`, a name the writer gives itself with
+`select set_config('bj.actor', '<name>', true)` inside its transaction, or with an
+`X-Bj-Actor` header on a service-role PostgREST request. Never set it with a session
+`SET` on the pooler. Nothing sets a tag yet, so writes through the Supabase pooler
+(the catering automations, and anyone's psql) all read `postgres` / `Supavisor`.
+
+Apply by hand after time-app migration 25; check with `018_deal_trace_verify.sql`
+(writes a test deal inside a transaction it rolls back); undo with
+`018_deal_trace_down.sql`, which keeps the trace rows and drops `app_name` and
+`actor_tag`.
+
 ## Filtering
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
 stay hidden. Within each column, cards sort by `event_date` ascending.
