@@ -11,6 +11,7 @@ import {
 import type { Deal } from "@/lib/types";
 import DealDetailDrawer from "./DealDetailDrawer";
 import { buildStagePatch, writeStageChange } from "@/lib/dealUpdate";
+import { useEventCompleteAsk } from "./EventCompleteAsk";
 import { requestBookedShifts } from "@/lib/bookedShiftsClient";
 
 // Calendar uses the venue's local interpretation for grouping. event_date
@@ -148,7 +149,7 @@ export default function CalendarView() {
 
   // Same handler shape as KanbanBoard's moveDealToStage so the drawer's
   // stage dropdown works identically here. Optimistic update with
-  // rollback on error.
+  // rollback on error. The drawer reaches it through requestMove below.
   async function moveDealToStage(deal: Deal, newStage: Stage) {
     if (deal.stage === newStage) return;
     if (!(STAGES as readonly string[]).includes(newStage)) return;
@@ -195,6 +196,18 @@ export default function CalendarView() {
       setError(`Deal moved, but its history was not saved: ${historyError}`);
     }
   }
+
+  // A move to Event Complete of a deal that is not Paid in Full asks first
+  // (withers-ventures-home #866); every other move goes straight through.
+  const { request: requestMove, dialog: eventCompleteAsk } = useEventCompleteAsk({
+    supabase,
+    move: moveDealToStage,
+    setPayment: (dealId, status) =>
+      setDeals((prev) =>
+        prev.map((d) => (d.id === dealId ? { ...d, payment_status: status } : d)),
+      ),
+    report: setError,
+  });
 
   function toggleStage(stage: Stage) {
     setVisibleStages((prev) => {
@@ -433,7 +446,7 @@ export default function CalendarView() {
           key={selectedDeal.id}
           deal={selectedDeal}
           onClose={() => setSelectedDealId(null)}
-          onStageChange={moveDealToStage}
+          onStageChange={requestMove}
           onDealUpdate={(updated) =>
             setDeals((prev) =>
               prev.map((d) => (d.id === updated.id ? updated : d)),
@@ -441,6 +454,7 @@ export default function CalendarView() {
           }
         />
       )}
+      {eventCompleteAsk}
     </div>
   );
 }
