@@ -52,8 +52,9 @@
 --                         again updates its open row, a moment seen again is
 --                         ignored. A source names the kind and needs no list.
 -- deviation_cleared()     a source reports a lasting condition has gone.
--- deviation_queues     per queue: open, untriaged and over-the-bar counts and
---                      the oldest open one. The Queues page reads this.
+-- deviation_queues     per queue: open, untriaged and over-the-bar counts, the
+--                      oldest open one, the count first seen in the last 28
+--                      days and the last sighting. The Queues page reads this.
 --
 -- WHO MAY DO WHAT
 -- ---------------
