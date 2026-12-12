@@ -132,11 +132,11 @@ update (`buildStagePatch` in `lib/dealUpdate.ts`):
 3. `updated_at` = current ISO timestamp
 
 A stage move does not change `payment_status`. A person records payment with the
-card's deposit/paid pill or the drawer. Both go through `writePaymentStatus`
-(`lib/dealUpdate.ts`), which writes the status and a `payment_status` row in
+card's deposit/paid pill or the drawer. Both end in `writePaymentStatus`
+(`lib/dealUpdate.ts`; the drawer through `saveDealEdits`), which writes the status and a `payment_status` row in
 `deal_events` under the same rules as a stage move below (old value read from the
 row, update guarded on it, a status the deal already has writes nothing). The
-drawer saves Payment status on its own, first; its other fields follow in one update.
+drawer's Payment status is saved on its own, first; its other fields follow in one update.
 
 ### Moving a deal to Event Complete asks first (withers-ventures-home #866)
 Once a deal is at Event Complete nothing chases its balance, so a move there of a
