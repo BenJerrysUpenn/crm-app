@@ -86,6 +86,22 @@ describe("which moves ask", () => {
     expect(await checkMove(client(db), 7, "Event Complete")).toEqual({ ask: false });
   });
 
+  it("a Paid in Full deal is moved to Event Complete straight away", async () => {
+    const db = dbWith({ payment_status: "Paid in Full" });
+    const { deps, shown } = view(db);
+    expect(await requestMove(deps, deal({ payment_status: "Paid in Full" }), "Event Complete")).toBeNull();
+    expect(db.tables.deals[0]).toMatchObject({ stage: "Event Complete", is_active: 0, payment_status: "Paid in Full" });
+    expect(shown.reports).toEqual([]);
+  });
+
+  it("a move to the stage the deal is already in does nothing", async () => {
+    const db = dbWith({ stage: "Event Complete", payment_status: "None" });
+    const { deps, shown } = view(db);
+    expect(await requestMove(deps, deal({ stage: "Event Complete", payment_status: "None" }), "Event Complete")).toBeNull();
+    expect(shown.moves).toEqual([]);
+    expect(db.tables.deal_events).toEqual([]);
+  });
+
   it("reads the status from the row, not from what the screen thought", async () => {
     const db = dbWith({ payment_status: "Deposit Paid" });
     const { deps, shown } = view(db);
@@ -181,6 +197,25 @@ describe("the three answers", () => {
     expect(shown.moves).toEqual([]);
     expect(shown.reports).toEqual(["Could not mark it Paid in Full, so the deal did not move: permission denied"]);
   });
+
+  it("paid in full whose history insert fails: still marked and moved, and the person is told", async () => {
+    const db = dbWith({});
+    db.failInsertCodes = { deal_events: "42501" };
+    const { deps, shown } = view(db);
+    await answerAsk(deps, deal(), "paid");
+    expect(db.tables.deals[0]).toMatchObject({ stage: "Event Complete", payment_status: "Paid in Full" });
+    expect(shown.payments).toEqual([[7, "Paid in Full"]]);
+    expect(shown.reports).toEqual(["Marked Paid in Full, but its history was not saved: insert failed with 42501"]);
+  });
+
+  it("paid in full on a deal the sweep marked paid meanwhile: moves it and logs no second payment", async () => {
+    const db = dbWith({ payment_status: "Paid in Full" });
+    const { deps, shown } = view(db);
+    await answerAsk(deps, deal(), "paid");
+    expect(db.tables.deals[0]).toMatchObject({ stage: "Event Complete", payment_status: "Paid in Full" });
+    expect(events(db).map(([field]) => field)).toEqual(["stage", "is_active"]);
+    expect(shown.reports).toEqual([]);
+  });
 });
 
 describe("writePaymentStatus", () => {
@@ -255,6 +290,32 @@ describe("writePaymentStatus", () => {
     expect(db.tables.deals[0].payment_status).toBe("Deposit Paid");
   });
 
+  it("a failed read writes nothing and returns the error", async () => {
+    const db = dbWith({});
+    db.failReads.deals = "network down";
+    const res = await writePaymentStatus(client(db), 7, "Paid in Full");
+    expect(res).toEqual({ error: { message: "network down" }, historyError: null });
+    expect(db.tables.deals[0].payment_status).toBe("Deposit Paid");
+    expect(db.tables.deal_events).toEqual([]);
+  });
+
+  it("a deal that is not there is not written", async () => {
+    const db = dbWith({});
+    db.tables.deals = [];
+    const res = await writePaymentStatus(client(db), 7, "Paid in Full");
+    expect(res.error).toEqual({ message: "Deal 7 was not found." });
+    expect(db.tables.deal_events).toEqual([]);
+  });
+
+  it("a refused update logs nothing and returns the error", async () => {
+    const db = dbWith({});
+    db.failWrites.deals = "permission denied";
+    const res = await writePaymentStatus(client(db), 7, "Paid in Full");
+    expect(res).toEqual({ error: { message: "permission denied" }, historyError: null });
+    expect(db.tables.deals[0].payment_status).toBe("Deposit Paid");
+    expect(db.tables.deal_events).toEqual([]);
+  });
+
   it("the drawer's edits split the payment status from the rest", () => {
     expect(splitPaymentEdit({ payment_status: "Paid in Full", amount_paid: 400 })).toEqual({
       payment: "Paid in Full",
@@ -290,6 +351,10 @@ describe("the ask's words", () => {
     expect(paymentInWords("None")).toBe("no payment");
     expect(paymentInWords(null)).toBe("no payment");
     expect(html("None")).toContain("shows no payment.");
+  });
+
+  it("names any other status as it is", () => {
+    expect(html("Refunded")).toContain("Synthetic Co shows payment status Refunded.");
   });
 
   it("falls back from company to contact to the deal number", () => {
