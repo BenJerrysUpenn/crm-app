@@ -1,8 +1,9 @@
-// The Labor Hours Planning local preview (bj-finance #742) has no sign-in, so
-// it must open only on a developer's machine: NODE_ENV=development (`next
-// dev`; every production build is "production") AND LOCAL_PREVIEW=1. These
-// drive its two doors, the middleware's sign-in gate and the inputs editor's
-// POST route, with each condition missing and with both set. The inputs file
+// The Labor Hours Planning local preview (bj-finance #742) and the queue tiles
+// preview (withers-ventures-home #881) have no sign-in, so they must open only
+// on a developer's machine: NODE_ENV=development (`next dev`; every production
+// build is "production") AND LOCAL_PREVIEW=1. These drive the doors, the
+// middleware's sign-in gate and the inputs editor's POST route, with each
+// condition missing and with both set. The inputs file
 // is a temporary one; invented names, dates and figures only.
 //
 //   npm test        (node --test; Node runs TypeScript directly)
@@ -70,7 +71,7 @@ const NOT_BOTH: [string, string | undefined, string | undefined][] = [
 for (const [when, nodeEnv, localPreview] of NOT_BOTH) {
   test(`${when}: the preview pages send nobody-signed-in to sign in`, async () => {
     setEnv(nodeEnv, localPreview);
-    for (const path of ["/dev/labor-hours-planning", "/api/dev/labor-planning-inputs"]) {
+    for (const path of ["/dev/labor-hours-planning", "/api/dev/labor-planning-inputs", "/dev/queue-tiles"]) {
       const res = await middleware(visit(path));
       assert.equal(res.status, 307, path);
       assert.equal(new URL(res.headers.get("location")!).pathname, "/login", path);
@@ -87,12 +88,12 @@ for (const [when, nodeEnv, localPreview] of NOT_BOTH) {
 
 test("on the dev server with LOCAL_PREVIEW=1 the preview pages need no sign-in", async () => {
   setEnv("development", "1");
-  for (const path of ["/dev/labor-hours-planning", "/api/dev/labor-planning-inputs"]) {
+  for (const path of ["/dev/labor-hours-planning", "/api/dev/labor-planning-inputs", "/dev/queue-tiles"]) {
     const res = await middleware(visit(path));
     assert.equal(res.headers.get("location"), null, path);
     assert.equal(res.headers.get("x-middleware-next"), "1", path);
   }
-  // Only those two paths: every other page still asks for sign-in.
+  // Only those paths: every other page still asks for sign-in.
   assert.equal((await middleware(visit("/dev/something-else"))).status, 307);
 });
 
