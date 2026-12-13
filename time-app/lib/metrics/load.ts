@@ -32,6 +32,7 @@ import { laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
 import { nyMidnight, paged } from "./supabaseReads";
 import { loadLaborPlanningRows, planningInputsFrom, type LaborPlanningRows } from "./laborPlanningLoad";
 import { PASS_RUN_COLUMNS, parsePassRun, type PassRun } from "./passHistory.ts";
+import { queueDaysFrom, type QueueDayRow } from "./queueQuality.ts";
 
 /** What the page's data spans on `today`: the weeks and months behind it, and the days from the first of those months to the end of the last month ahead. */
 function metricsWindow(today: string): { weeks: string[]; months: string[]; from: string; to: string } {
@@ -65,8 +66,23 @@ export type MetricsInputs = {
   feed: FeedInputs;
   /** The bookkeeping pass history (bj-finance #937, migration 56). */
   passRuns: PassRunsData;
+  /** The queue tiles' counts (withers-ventures-home #881, crm/020). */
+  queueDays: QueueDaysData;
   problems: string[];
 };
+
+/**
+ * public.metric_queue_days (crm/020) as read: not set up yet, unreadable, or
+ * its rows from `from` on. The longest period the card offers, 90 days, is
+ * read once; a card set to 30 days slices it.
+ */
+export type QueueDaysData =
+  | { status: "not_enabled" }
+  | { status: "unreadable"; message: string }
+  | { status: "ok"; from: string; rows: QueueDayRow[] };
+
+/** The longest period the queue card offers: what the page reads. */
+export const QUEUE_DAYS_PERIOD = 90;
 
 /** public.bookkeeping_pass_runs as read: not set up yet, unreadable, or the runs of the last few months. */
 export type PassRunsData =
@@ -125,6 +141,7 @@ export type MetricsData = {
   laborPlanning: LaborPlanning | null;
   feed: FeedData;
   passRuns: PassRunsData;
+  queueDays: QueueDaysData;
   problems: string[];
 };
 
@@ -145,7 +162,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
     }
   }
 
-  const [byEvent, byCreated, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns] = await Promise.all([
+  const [byEvent, byCreated, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, queueDays] = await Promise.all([
     attempt("catering deals", () =>
       paged<DealRow>(() =>
         supabase.from("deals").select(DEAL_COLUMNS).gte("event_date", dealsFrom(today)).lte("event_date", `${lastDay}T23:59:59`).order("id"),
@@ -199,6 +216,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
     attempt("labor hours planning", () => loadLaborPlanningRows(supabase, today)),
     loadFeed(supabase, addDays(today, -95), addMonths(today, -13)),
     loadPassRuns(supabase, addDays(today, -95)),
+    loadQueueDays(supabase, queueDaysFrom(today, QUEUE_DAYS_PERIOD)),
   ]);
 
   let deals: DealRow[] | null = null;
@@ -210,7 +228,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
 
   if (laborPlanning) problems.push(...laborPlanning.problems);
 
-  return { today, deals, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, problems };
+  return { today, deals, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, queueDays, problems };
 }
 
 /**
@@ -314,6 +332,46 @@ export async function loadPassRuns(supabase: SupabaseClient, from: string): Prom
   }
 }
 
+/**
+ * The queue tiles' counts (withers-ventures-home #881): public.metric_queue_days
+ * (crm/020), which a manager may call and which reads the closed deviation log
+ * for them. Until crm/020 is applied PostgREST answers that there is no such
+ * function, and the card says it is not set up yet.
+ */
+export async function loadQueueDays(supabase: SupabaseClient, from: string): Promise<QueueDaysData> {
+  try {
+    const { data, error } = await supabase.rpc("metric_queue_days", { p_from: from });
+    if (error) {
+      if (isMissingFunction(error)) return { status: "not_enabled" };
+      return { status: "unreadable", message: error.message };
+    }
+    return { status: "ok", from, rows: parseQueueDayRows(data) };
+  } catch (e) {
+    return { status: "unreadable", message: (e as Error).message };
+  }
+}
+
+/** PostgREST's "no such function" (PGRST202), or Postgres's own (42883). */
+export function isMissingFunction(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+/** The function's rows, keeping only well-formed ones. */
+export function parseQueueDayRows(data: unknown): QueueDayRow[] {
+  if (!Array.isArray(data)) return [];
+  const out: QueueDayRow[] = [];
+  for (const r of data as Record<string, unknown>[]) {
+    const part = r?.part;
+    if (part !== "misses" && part !== "items" && part !== "over_bar") continue;
+    const n = Number(r.n);
+    if (typeof r.name !== "string" || !Number.isFinite(n)) continue;
+    const day = typeof r.day === "string" ? r.day.slice(0, 10) : null;
+    if (part !== "over_bar" && !day) continue;
+    out.push({ part, name: r.name, day, n });
+  }
+  return out;
+}
+
 export function buildFeed(f: FeedInputs): FeedData {
   if (f.status !== "read") return f;
   if (!f.latestDaily && f.closedMonths.length === 0) return { status: "empty" };
@@ -407,6 +465,7 @@ export function buildMetricsData(inputs: MetricsInputs): MetricsData {
     laborPlanning: inputs.laborPlanning ? laborHoursPlanning(planningInputsFrom(inputs.laborPlanning)) : null,
     feed: buildFeed(inputs.feed),
     passRuns: inputs.passRuns,
+    queueDays: inputs.queueDays,
     problems: inputs.problems,
   };
 }

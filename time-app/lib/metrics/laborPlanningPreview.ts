@@ -235,6 +235,7 @@ export async function loadPreviewData(now: Date = new Date()): Promise<PreviewDa
     laborPlanning: laborHoursPlanning(planningInputsFrom(rows)),
     feed: { status: "not_enabled" },
     passRuns: { status: "not_enabled" },
+    queueDays: { status: "not_enabled" },
     problems,
   };
   return {

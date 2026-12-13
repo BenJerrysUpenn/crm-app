@@ -105,7 +105,7 @@ function metricsData(over: Partial<MetricsData> = {}): MetricsData {
   return {
     today: TODAY, targets: [], catering: null, ar: null, labour: LABOUR, forward: null, leads: null, outreach: null, quotes: null,
     laborTarget: { weeks: LT_WEEKS, defaultRange: { from: "2030-10-13", to: "2030-10-27" } }, laborPlanning: null, feed: FEED,
-    passRuns: { status: "not_enabled" }, problems: [], ...over,
+    passRuns: { status: "not_enabled" }, queueDays: { status: "not_enabled" }, problems: [], ...over,
   } as MetricsData;
 }
 

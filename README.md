@@ -556,6 +556,28 @@ import the old run logs. Verify with `migration_56_verify.sql`; roll back with `
 (it drops every run row; the backfill can import the old logs again, rows the passes wrote since cannot
 be recovered).
 
+The queue tiles card, "How each queue is doing" (withers-ventures-home #881; #134 decisions 10 and 29;
+`lib/metrics/queueQuality.ts`, `components/metrics/QueueQualityWidget.tsx`), draws one tile per queue in
+the deviation log (`supabase/crm/017`). A miss is a deviation first seen that day that deviation triage
+has not called noise. Each tile's line is the share of the queue's items with no miss over each day's
+last 28 days, on a "nines" scale (0%, 90%, 99%, 99.9% and 100% evenly spaced) so 99% and 100% stay far
+apart. A queue's target is its own misses per 1,000 over its first 28 days of being watched (from the
+day its source started writing, `watchedFrom` in `QUEUE_DEFS`), fixed once set. Green is at or better
+than target, amber worse, red while a deviation over the severity bar is open (`severity = 'over_bar'`,
+the `deviation_queues` view's rule; nothing is red until deviation triage, #880, writes severity). Which
+item source each queue is counted against is `QUEUE_DEFS`; queues with no item count (the alert kit's
+processes, agents and code, bug reports by area) show misses a day and no target. A tile opens a drawer
+with the larger chart and every day's numbers. The counts come from `public.metric_queue_days(p_from)`
+(`supabase/crm/020_queue_metrics.sql`): a manager-only SECURITY DEFINER function that returns counts per
+day and never a deviation row, since the log stays closed to the app's users. Its query is
+`lib/metrics/queueDaysSql.ts` word for word (a test checks). Apply crm/020 by hand in the Supabase SQL
+editor (needs crm/017 and time-app migration 42); verify with `020_queue_metrics_verify.sql`, undo with
+`020_queue_metrics_down.sql` (it holds no data). Until it is applied the card says it is not set up yet.
+The card is not on the default views; add it with Customize. Local preview: `LOCAL_PREVIEW=1 next dev`
+with `DIRECT_DATABASE_URL` set serves `/dev/queue-tiles`, which runs the same query against the live
+database in a `BEGIN READ ONLY` transaction it rolls back; `?invented=1` draws invented figures so every
+state shows.
+
 ## Travel Reimbursements (Withers Time)
 Staff log mileage, tolls and parking in `time-app/` at `/reimbursements`; Approvers decide
 them under `/payroll/reimbursements` on the finance host. Words: `GLOSSARY.md`. Decisions:
