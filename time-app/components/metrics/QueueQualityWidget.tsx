@@ -90,6 +90,9 @@ function targetText(t: QueueTarget): string {
 
 // ---- The 0-to-1 line ----------------------------------------------------------
 
+/** The room left of the plot for the share labels: the drawer's full set, a tile's compact one. */
+const LABEL_GUTTER = { full: 44, compact: 34 } as const;
+
 /** Where a share sits, from the top, as a fraction of the plot's height. */
 const yOf = (share: number) => 1 - nines(share) / NINES_TOP;
 
@@ -133,7 +136,7 @@ function ShareLine({
   // A tile names 100%, 99% and 90%; the drawer every step down to 0%.
   const ticks = labels === "full" ? SHARE_TICKS : SHARE_TICKS.filter((t) => t.at === 4 || t.at === 2 || t.at === 1);
   return (
-    <div className="relative" style={{ height, paddingLeft: labels === "full" ? 44 : 34 }}>
+    <div className="relative" style={{ height, paddingLeft: LABEL_GUTTER[labels] }}>
       {ticks.map((t) => (
         <span
           key={t.at}
@@ -330,8 +333,9 @@ function QueueDrawer({ tile, periodDays, onClose }: { tile: QueueTile; periodDay
 
   function pick(e: React.PointerEvent<HTMLDivElement>) {
     const box = e.currentTarget.getBoundingClientRect();
-    const plot = box.width - (counted ? 44 : 0);
-    const x = e.clientX - box.left - (counted ? 44 : 0);
+    const gutter = counted ? LABEL_GUTTER.full : 0;
+    const plot = box.width - gutter;
+    const x = e.clientX - box.left - gutter;
     setActive(Math.max(0, Math.min(n - 1, Math.round((x / Math.max(1, plot)) * (n - 1)))));
   }
   function onKey(e: React.KeyboardEvent) {
@@ -404,7 +408,7 @@ function QueueDrawer({ tile, periodDays, onClose }: { tile: QueueTile; periodDay
             ) : (
               <MissColumns days={tile.days} height={120} active={active} />
             )}
-            <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1" style={{ paddingLeft: counted ? 44 : 0 }} aria-hidden="true">
+            <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1" style={{ paddingLeft: counted ? LABEL_GUTTER.full : 0 }} aria-hidden="true">
               <span>{shortDay(tile.days[0].day)}</span>
               <span>{shortDay(tile.days[n - 1].day)}</span>
             </div>
