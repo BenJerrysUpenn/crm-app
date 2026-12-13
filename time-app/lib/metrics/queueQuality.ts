@@ -104,6 +104,8 @@ export type QueueDay = {
   /** Over the trailing 28 days (from the day it was first watched, if later). */
   misses28: number;
   items28: number | null;
+  /** Misses per 1,000 items over the same days; null with nothing to divide by. */
+  perThousand: number | null;
   /** 1 - misses28 / items28, never below 0; null with no items in the window, before the queue was watched, or with items not counted. */
   share: number | null;
 };
@@ -122,8 +124,6 @@ export type QueueTile = {
   days: QueueDay[];
   /** The last day's trailing 28 days. */
   now: QueueDay;
-  /** Misses per 1,000 items over the trailing 28 days; null when there is nothing to divide by. */
-  perThousand: number | null;
   target: QueueTarget;
   /** Deviations over the severity bar still open. */
   overBar: number;
@@ -156,6 +156,11 @@ export function windowStart(def: QueueDef, day: string): string {
   return later(addDays(day, -(WINDOW_DAYS - 1)), def.watchedFrom);
 }
 
+/** Misses per 1,000 items; null with no items to divide by. */
+export function perThousand(misses: number, items: number | null): number | null {
+  return items ? (misses / items) * 1000 : null;
+}
+
 /** The share of items with no miss: 1 - misses / items, never below 0. */
 export function shareRight(misses: number, items: number): number | null {
   if (items <= 0) return null;
@@ -171,7 +176,7 @@ export function targetFor(def: QueueDef, items: Map<string, number>, misses: Map
   const n = sumOver(items, from, to);
   if (n === 0) return { status: "no_items", from, to };
   const m = sumOver(misses, from, to);
-  return { status: "set", from, to, misses: m, items: n, perThousand: (m / n) * 1000, share: shareRight(m, n)! };
+  return { status: "set", from, to, misses: m, items: n, perThousand: perThousand(m, n)!, share: shareRight(m, n)! };
 }
 
 function stateOf(overBar: number, def: QueueDef, now: QueueDay, target: QueueTarget): QueueState {
@@ -221,6 +226,7 @@ export function queueTiles(rows: QueueDayRow[], today: string, periodDays: numbe
         items: qItems ? qItems.get(day) ?? 0 : null,
         misses28,
         items28,
+        perThousand: perThousand(misses28, items28),
         share: items28 == null ? null : shareRight(misses28, items28),
       };
     });
@@ -231,7 +237,6 @@ export function queueTiles(rows: QueueDayRow[], today: string, periodDays: numbe
       def,
       days,
       now,
-      perThousand: now.items28 ? (now.misses28 / now.items28) * 1000 : null,
       target,
       overBar: ob,
       state: stateOf(ob, def, now, target),

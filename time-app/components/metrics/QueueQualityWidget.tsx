@@ -239,7 +239,7 @@ function Tile({ tile, onOpen }: { tile: QueueTile; onOpen: (button: HTMLButtonEl
         <span className="text-xs text-slate-600 dark:text-slate-400">
           {counted
             ? now.items28
-              ? `${formatPerThousand(tile.perThousand)} per 1,000${tile.target.status === "none" ? "" : ` · ${targetText(tile.target)}`}`
+              ? `${formatPerThousand(tile.now.perThousand)} per 1,000${tile.target.status === "none" ? "" : ` · ${targetText(tile.target)}`}`
               : `no ${tile.def.items!.noun} ${sinceText(tile)}`
             : `${now.misses28 === 1 ? "miss" : "misses"} in ${WINDOW_DAYS} days`}
         </span>
@@ -284,7 +284,7 @@ function DayTable({ tile }: { tile: QueueTile }) {
               {counted && <td className={td}>{count(d.items)}</td>}
               <td className={td}>{count(d.misses28)}</td>
               {counted && <td className={td}>{count(d.items28)}</td>}
-              {counted && <td className={td}>{d.items28 ? formatPerThousand((d.misses28 / d.items28) * 1000) : "–"}</td>}
+              {counted && <td className={td}>{formatPerThousand(d.perThousand)}</td>}
               {counted && <td className={td}>{formatShare(d.share)}</td>}
             </tr>
           ))}
@@ -418,7 +418,7 @@ function QueueDrawer({ tile, periodDays, onClose }: { tile: QueueTile; periodDay
           {counted ? (
             <>
               <Fact label={`Right, last ${WINDOW_DAYS} days`}>{formatShare(tile.now.share)}</Fact>
-              <Fact label="Misses per 1,000">{formatPerThousand(tile.perThousand)}</Fact>
+              <Fact label="Misses per 1,000">{formatPerThousand(tile.now.perThousand)}</Fact>
               <Fact label="Target per 1,000">
                 {t.status === "set" ? formatPerThousand(t.perThousand) : t.status === "pending" ? `set ${shortDay(t.setOn)}` : "none"}
               </Fact>
@@ -495,7 +495,7 @@ export function QueueNumbersTable({ tiles }: { tiles: QueueTile[] }) {
               <th scope="row" className="py-1 pr-3 text-left font-normal text-slate-700 dark:text-slate-200">{t.def.name}</th>
               <td className={td}>{t.def.items ? count(t.now.items28) : "not counted"}</td>
               <td className={td}>{count(t.now.misses28)}</td>
-              <td className={td}>{formatPerThousand(t.perThousand)}</td>
+              <td className={td}>{formatPerThousand(t.now.perThousand)}</td>
               <td className={td}>
                 {t.target.status === "set" ? formatPerThousand(t.target.perThousand) : t.target.status === "pending" ? `from ${shortDay(t.target.setOn)}` : "–"}
               </td>

@@ -72,7 +72,7 @@ test("misses per 1,000 run over the trailing 28 days, from the day the queue was
   assert.equal(t.now.misses28, 2);
   assert.equal(t.now.items28, 280);
   // 2 misses in 280 items: 7.142857... per 1,000.
-  assert.ok(Math.abs(t.perThousand! - 7.142857) < 1e-6);
+  assert.ok(Math.abs(t.now.perThousand! - 7.142857) < 1e-6);
 });
 
 test("the target is the queue's first 28 watched days, set the day after the 28th", () => {
