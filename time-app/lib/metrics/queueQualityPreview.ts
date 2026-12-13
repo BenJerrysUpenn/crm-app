@@ -1,9 +1,9 @@
 // LOCAL PREVIEW ONLY (withers-ventures-home #881): the queue tiles before
-// crm/020 is applied. Never reachable in a production build: previewEnabled()
+// crm/021 is applied. Never reachable in a production build: previewEnabled()
 // is false unless NODE_ENV is "development" and LOCAL_PREVIEW=1.
 //
 // Two sources, chosen by the page:
-//   * the production database, read-only. QUEUE_DAYS_SQL (the body crm/020
+//   * the production database, read-only. QUEUE_DAYS_SQL (the body crm/021
 //     will hold) runs as one psql session: BEGIN READ ONLY, the SELECT,
 //     ROLLBACK, so Postgres refuses any write and no setting outlives the
 //     transaction (the DSN is the pooler; never a session-level SET). The DSN
@@ -97,7 +97,7 @@ export function inventedQueueDays(today = INVENTED_TODAY): QueueDayRow[] {
   };
   items("quote_jobs", 9);
   items("calendar_actions", 3);
-  items("events_done", 1.2);
+  items("deals_completed", 1.2);
   items("deals_booked", 0.8);
   items("invoices_sent", 1.5);
   items("deals_changed", 14);

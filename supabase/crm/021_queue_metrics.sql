@@ -1,13 +1,14 @@
 -- ============================================================================
--- Withers CRM — migration crm/020: what the queue tiles on the Metrics page read
+-- Withers CRM — migration crm/021: what the queue tiles on the Metrics page read
 --
 -- Run once in the Supabase SQL editor, or:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/crm/020_queue_metrics.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/crm/021_queue_metrics.sql
 -- then check it with:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/crm/020_queue_metrics_verify.sql
--- Undo: supabase/crm/020_queue_metrics_down.sql (drops the function; no table,
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/crm/021_queue_metrics_verify.sql
+-- Undo: supabase/crm/021_queue_metrics_down.sql (drops the function; no table,
 -- no row and no data goes with it).
--- Idempotent: safe to re-run. Needs crm/017 (the deviation log), the time
+-- Idempotent: safe to re-run. Needs nothing from crm/020 (deviation triage
+-- predictions, withers-ventures-home #879). Needs crm/017 (the deviation log), the time
 -- app's migration 42 (is_manager() true for owners) and the working tables it
 -- counts, all already in production. Apply it whenever: until it is applied the
 -- Metrics page's queue card says it is not set up yet.
@@ -29,12 +30,12 @@
 --     misses    name = a queue; n = deviations first seen that day, leaving
 --               out the ones deviation triage called noise.
 --     items     name = an item source; n = distinct items that went through
---               it that day: quote_jobs, calendar_actions, events_done (deals
---               at Event Complete, by event date), deals_booked (deals moved
+--               it that day: quote_jobs, calendar_actions, deals_completed
+--               (deals moved to Event Complete), deals_booked (deals moved
 --               to Booked Paid), invoices_sent, availability_digests,
 --               shift_digests, coi_requests, payroll_sheets,
 --               cash_count_reminders (posted), deals_changed (deals with any
---               traced change), and pool:<job> (pool runs due that day).
+--               traced change; a deal counts once a day), and pool:<job> (pool runs due that day).
 --     over_bar  name = a queue; day null; n = deviations over the severity
 --               bar still open, by the deviation_queues view's rule.
 --   Which queue is measured against which item source is the app's
@@ -73,10 +74,10 @@ BEGIN
       SELECT 'calendar_actions', id::text, NULL, enqueued_at AT TIME ZONE 'UTC', NULL
         FROM public.pending_calendar_actions
       UNION ALL
-      SELECT 'events_done', id::text, NULL, NULL, left(event_date, 10)::date
-        FROM public.deals
-       WHERE stage = 'Event Complete' AND archived = 0
-         AND event_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+      SELECT 'deals_completed', deal_id::text, at, NULL, NULL
+        FROM public.deal_events
+       WHERE field = 'stage' AND new_value = 'Event Complete'
+         AND at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
       UNION ALL
       SELECT 'deals_booked', deal_id::text, at, NULL, NULL
         FROM public.deal_events

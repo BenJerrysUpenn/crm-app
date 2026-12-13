@@ -67,13 +67,13 @@ export type MetricsInputs = {
   feed: FeedInputs;
   /** The bookkeeping pass history (bj-finance #937, migration 56). */
   passRuns: PassRunsData;
-  /** The queue tiles' counts (withers-ventures-home #881, crm/020). */
+  /** The queue tiles' counts (withers-ventures-home #881, crm/021). */
   queueDays: QueueDaysData;
   problems: string[];
 };
 
 /**
- * public.metric_queue_days (crm/020) as read: not set up yet, unreadable, or
+ * public.metric_queue_days (crm/021) as read: not set up yet, unreadable, or
  * its rows from `from` on. The longest period the card offers, 90 days, is
  * read once; a card set to 30 days slices it.
  */
@@ -335,8 +335,8 @@ export async function loadPassRuns(supabase: SupabaseClient, from: string): Prom
 
 /**
  * The queue tiles' counts (withers-ventures-home #881): public.metric_queue_days
- * (crm/020), which a manager may call and which reads the closed deviation log
- * for them. Until crm/020 is applied PostgREST answers that there is no such
+ * (crm/021), which a manager may call and which reads the closed deviation log
+ * for them. Until crm/021 is applied PostgREST answers that there is no such
  * function, and the card says it is not set up yet.
  */
 export async function loadQueueDays(supabase: SupabaseClient, from: string): Promise<QueueDaysData> {

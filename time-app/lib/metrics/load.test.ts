@@ -515,15 +515,15 @@ test("a pass history read that is refused is unreadable and says why, never an e
 });
 
 // The queue tiles (withers-ventures-home #881) read public.metric_queue_days
-// (crm/020). Invented counts.
+// (crm/021). Invented counts.
 
-test("before crm/020 the queue tiles are not set up, which is not a problem to report", async () => {
+test("before crm/021 the queue tiles are not set up, which is not a problem to report", async () => {
   const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
   assert.deepEqual(data.queueDays, { status: "not_enabled" });
   assert.deepEqual(data.problems, []);
 });
 
-test("the queue tiles get crm/020's counts from early enough for a 90-day chart's first 28-day window", async () => {
+test("the queue tiles get crm/021's counts from early enough for a 90-day chart's first 28-day window", async () => {
   const asked: unknown[] = [];
   db.rpc.metric_queue_days = (args) => {
     asked.push(args);

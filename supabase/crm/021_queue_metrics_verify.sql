@@ -1,4 +1,4 @@
--- Verify crm/020: metric_queue_days(date) exists, runs as its owner with a
+-- Verify crm/021: metric_queue_days(date) exists, runs as its owner with a
 -- fixed search_path, returns (part, name, day, n), refuses a caller who is not a
 -- manager, and only authenticated may execute it (anon and PUBLIC may not).
 -- Read only; raises on the first gap.
@@ -32,6 +32,6 @@ BEGIN
               WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') THEN
     RAISE EXCEPTION 'PUBLIC can execute metric_queue_days';
   END IF;
-  RAISE NOTICE 'crm/020 verified';
+  RAISE NOTICE 'crm/021 verified';
 END $$;
 ROLLBACK;

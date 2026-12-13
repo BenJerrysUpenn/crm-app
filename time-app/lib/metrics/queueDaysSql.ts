@@ -1,6 +1,6 @@
 // The one query behind the queue tiles (withers-ventures-home #881). It is the
 // body of public.metric_queue_days(p_from date), crm-app migration
-// supabase/crm/020_queue_metrics.sql, word for word: queueDaysSql.test.ts
+// supabase/crm/021_queue_metrics.sql, word for word: queueDaysSql.test.ts
 // checks the two match. The local preview (queueQualityPreview.ts) runs this
 // text itself, read-only, because production does not have the function yet.
 //
@@ -24,10 +24,10 @@ WITH stamps AS (
   SELECT 'calendar_actions', id::text, NULL, enqueued_at AT TIME ZONE 'UTC', NULL
     FROM public.pending_calendar_actions
   UNION ALL
-  SELECT 'events_done', id::text, NULL, NULL, left(event_date, 10)::date
-    FROM public.deals
-   WHERE stage = 'Event Complete' AND archived = 0
-     AND event_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+  SELECT 'deals_completed', deal_id::text, at, NULL, NULL
+    FROM public.deal_events
+   WHERE field = 'stage' AND new_value = 'Event Complete'
+     AND at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
   UNION ALL
   SELECT 'deals_booked', deal_id::text, at, NULL, NULL
     FROM public.deal_events

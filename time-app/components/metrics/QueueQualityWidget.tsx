@@ -526,7 +526,7 @@ export function QueueQualityWidget({ data, settings }: { data: MetricsData; sett
     <>
       <p>
         Each queue in the deviation log gets a tile. A miss is a deviation in that queue, counted on the day it was first seen; one that
-        deviation triage called noise is left out. The line is the share of the queue&rsquo;s items with no miss over each day&rsquo;s last{" "}
+        deviation triage called noise is left out. An item stuck again after it cleared counts as a second miss. The line is the share of the queue&rsquo;s items with no miss over each day&rsquo;s last{" "}
         {WINDOW_DAYS} days: 1 less misses over items.
       </p>
       <p>
@@ -546,7 +546,7 @@ export function QueueQualityWidget({ data, settings }: { data: MetricsData; sett
   if (qd.status === "not_enabled")
     return (
       <div>
-        <Empty>The queue tiles are not set up yet: they wait on migration crm/020.</Empty>
+        <Empty>The queue tiles are not set up yet: they wait on migration crm/021.</Empty>
         <Method>{method}</Method>
       </div>
     );

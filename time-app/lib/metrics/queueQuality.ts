@@ -16,7 +16,7 @@
 //                 worse. A queue whose items are not counted, or that has no
 //                 target yet, or no items lately, has no colour.
 //
-// Pure: the rows come from public.metric_queue_days (crm/020, queueDaysSql.ts).
+// Pure: the rows come from public.metric_queue_days (crm/021, queueDaysSql.ts).
 
 import { addDays } from "./dates.ts";
 
@@ -44,7 +44,7 @@ export type QueueDef = {
   area: QueueArea;
   /** What writes this queue's deviations. */
   writtenBy: string;
-  /** The item source its misses are counted against (crm/020), and what one item is called. */
+  /** The item source its misses are counted against (crm/021), and what one item is called. */
   items?: { source: string; noun: string };
   /** The first day its source wrote to the log (YYYY-MM-DD, New York). */
   watchedFrom?: string;
@@ -62,9 +62,9 @@ export const QUEUE_DEFS: QueueDef[] = [
   { queue: "quote_jobs", name: "Quote job errors", area: "catering", writtenBy: "the error observer, every 30 minutes (#873)", items: { source: "quote_jobs", noun: "quote jobs" }, watchedFrom: LIVE },
   { queue: "calendar_writes", name: "Calendar updates not made", area: "catering", writtenBy: CHECKS, items: { source: "calendar_actions", noun: "calendar updates" }, watchedFrom: LIVE },
   { queue: "deals_booked_no_date", name: "Booked Paid with no event date", area: "catering", writtenBy: CHECKS, items: { source: "deals_booked", noun: "deals booked" }, watchedFrom: LIVE },
-  { queue: "deals_unpaid_after_event", name: "Event done, not paid in full", area: "catering", writtenBy: CHECKS, items: { source: "events_done", noun: "events done" }, watchedFrom: LIVE },
+  { queue: "deals_unpaid_after_event", name: "Event done, not paid in full", area: "catering", writtenBy: CHECKS, items: { source: "deals_completed", noun: "deals completed" }, watchedFrom: LIVE },
   { queue: "invoices_unpaid_after_event", name: "Invoices unpaid after the event", area: "catering", writtenBy: CHECKS, items: { source: "invoices_sent", noun: "invoices sent" }, watchedFrom: LIVE },
-  { queue: "catering_deals", name: "Deals fixed by hand", area: "catering", writtenBy: "the hand-edit check, every 15 minutes (#875)", items: { source: "deals_changed", noun: "deals changed" }, watchedFrom: LIVE },
+  { queue: "catering_deals", name: "Deals fixed by hand", area: "catering", writtenBy: "the hand-edit check, every 15 minutes (#875)", items: { source: "deals_changed", noun: "daily deal changes" }, watchedFrom: LIVE },
   { queue: "availability_emails", name: "Availability changes not emailed", area: "staff", writtenBy: CHECKS, items: { source: "availability_digests", noun: "nightly emails" }, watchedFrom: LIVE },
   { queue: "shift_change_emails", name: "Shift changes not emailed", area: "staff", writtenBy: CHECKS, items: { source: "shift_digests", noun: "shift summaries" }, watchedFrom: LIVE },
   { queue: "coi_requests_failed", name: "Insurance certificate requests failed", area: "staff", writtenBy: CHECKS, items: { source: "coi_requests", noun: "requests" }, watchedFrom: LIVE },

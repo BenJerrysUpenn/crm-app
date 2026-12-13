@@ -148,7 +148,7 @@ documentation_map:
     docs: [README.md]
   - paths: ["supabase/crm/018_deal_trace*.sql", "scripts/db-checks/verify_018.sh"]
     docs: [README.md]
-  - paths: ["supabase/crm/020_queue_metrics*.sql"]
+  - paths: ["supabase/crm/021_queue_metrics*.sql"]
     docs: [README.md]
   - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx", "lib/eventCompleteAsk.ts", "components/EventCompleteAsk.tsx"]
     docs: [README.md, docs/call-desk.md]

@@ -137,8 +137,8 @@ test("a tile opens a drawer with its line, its target window and its numbers", a
   assert.match(page, /Close/);
 });
 
-test("before crm/020 the card says it is not set up yet; a failed read says so, never zeros", () => {
-  assert.match(text(render({ status: "not_enabled" })), /The queue tiles are not set up yet: they wait on migration crm\/020\./);
+test("before crm/021 the card says it is not set up yet; a failed read says so, never zeros", () => {
+  assert.match(text(render({ status: "not_enabled" })), /The queue tiles are not set up yet: they wait on migration crm\/021\./);
   assert.match(text(render({ status: "unreadable", message: "boom" })), /Could not load the queue tiles\./);
 });
 
