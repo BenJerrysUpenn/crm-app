@@ -38,6 +38,7 @@ export const METRIC_IDS = [
   "outreach",
   "quote_to_booking",
   "pass_history",
+  "queue_quality",
 ] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
 
@@ -193,6 +194,16 @@ export const METRICS: Record<MetricId, MetricDef> = {
     defaultPeriod: "30d",
     streams: false,
     source: "mixed",
+  },
+  queue_quality: {
+    id: "queue_quality",
+    code: "Queues",
+    title: "How each queue is doing",
+    blurb: "One tile per queue in the deviation log: the share of its items with no miss over the last 28 days, against its own target. Green at or better, amber when worse, red while a deviation over the severity bar is open.",
+    periods: ["30d", "90d"],
+    defaultPeriod: "30d",
+    streams: false,
+    source: "crm",
   },
 };
 

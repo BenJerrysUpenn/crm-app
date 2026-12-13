@@ -63,7 +63,7 @@ const RUNS: PassRun[] = [
 function metricsData(passRuns: PassRunsData): MetricsData {
   return {
     today: "2030-11-05", targets: [], catering: null, ar: null, labour: null, forward: null, leads: null, outreach: null, quotes: null,
-    laborTarget: null, laborPlanning: null, feed: { status: "not_enabled" }, passRuns, problems: [],
+    laborTarget: null, laborPlanning: null, feed: { status: "not_enabled" }, passRuns, queueDays: { status: "not_enabled" }, problems: [],
   } as MetricsData;
 }
 

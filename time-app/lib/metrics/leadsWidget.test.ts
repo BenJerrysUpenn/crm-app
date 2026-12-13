@@ -35,7 +35,7 @@ const week = (w: string, over: Partial<LeadWeek> = {}): LeadWeek => {
 function render(leads: LeadWeek[] | null): string {
   const data = {
     today: TODAY, targets: [], catering: null, ar: null, labour: null, forward: null, leads, outreach: null, quotes: null,
-    laborTarget: null, laborPlanning: null, feed: { status: "not_enabled" }, passRuns: { status: "not_enabled" }, problems: [],
+    laborTarget: null, laborPlanning: null, feed: { status: "not_enabled" }, passRuns: { status: "not_enabled" }, queueDays: { status: "not_enabled" }, problems: [],
   } as unknown as MetricsData;
   const view = { id: "v1", name: "Funnel", position: 0, widgets: cleanWidgets([{ id: "w1", metric: "leads", settings: { period: "4w" } }]) };
   return renderToStaticMarkup(React.createElement(MetricsBoard, { data, initial: { mode: "server", views: [view], activeId: "v1" }, userId: "u1" }));
