@@ -20,7 +20,8 @@ import { arSummary, cateringByDay, suspectDeals, type ArSummary, type DealRow } 
 import { labourByWeek, type LabourWeek, type PersonRow, type PunchRow } from "./labour.ts";
 import { forwardCatering, type ForwardDay, type ShiftRow } from "./forward.ts";
 import { leadsByWeek, outreachByWeek, quoteToBooking, type LeadWeek, type OutreachEventRow, type OutreachWeek, type QuoteCohort } from "./funnel.ts";
-import { MONTHS, MONTHS_AHEAD, WEEKS } from "./series.ts";
+import { MONTHS, MONTHS_AHEAD, WEEKS, periodCount } from "./series.ts";
+import { METRICS } from "./widgets.ts";
 import type { SalesTargetRow } from "./targets.ts";
 import { parseCash, parseClosedMonth, parseDaily, type ClosedMonth, type DailySnapshot } from "./feed.ts";
 import { closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type LaborTargetWeek, type SalesDayRow } from "./laborTarget.ts";
@@ -82,7 +83,7 @@ export type QueueDaysData =
   | { status: "ok"; from: string; rows: QueueDayRow[] };
 
 /** The longest period the queue card offers: what the page reads. */
-export const QUEUE_DAYS_PERIOD = 90;
+export const QUEUE_DAYS_PERIOD = Math.max(...METRICS.queue_quality.periods.map(periodCount));
 
 /** public.bookkeeping_pass_runs as read: not set up yet, unreadable, or the runs of the last few months. */
 export type PassRunsData =
