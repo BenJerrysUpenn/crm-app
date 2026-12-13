@@ -573,7 +573,8 @@ with the larger chart and every day's numbers. The counts come from `public.metr
 day and never a deviation row, since the log stays closed to the app's users. Its query is
 `lib/metrics/queueDaysSql.ts` word for word (a test checks). Apply crm/021 by hand in the Supabase SQL
 editor (needs crm/017 and time-app migration 42); verify with `021_queue_metrics_verify.sql`, undo with
-`021_queue_metrics_down.sql` (it holds no data). Until it is applied the card says it is not set up yet.
+`021_queue_metrics_down.sql` (it holds no data); `scripts/db-checks/verify_021.sh` runs up, verify,
+invented counts, down and up again on a throwaway local Postgres. Until it is applied the card says it is not set up yet.
 The card is not on the default views; add it with Customize. Local preview: `LOCAL_PREVIEW=1 next dev`
 with `DIRECT_DATABASE_URL` set serves `/dev/queue-tiles`, which runs the same query against the live
 database in a `BEGIN READ ONLY` transaction it rolls back; `?invented=1` draws invented figures so every
