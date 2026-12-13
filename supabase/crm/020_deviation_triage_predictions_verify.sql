@@ -7,8 +7,10 @@
 -- on by a few numbers). Its deviation uses a queue and fingerprint made up for
 -- the run. It checks that a prediction is stored beside the deviation without
 -- touching the deviation's own triage columns, that one deviation holds one
--- prediction per run and a second run adds another, and what a prediction or
--- a run is refused, each by the check that guards it.
+-- prediction per run and a second run adds another, that every outcome, bar,
+-- reproduced answer and deciding step is stored (over the bar too, when it is
+-- attached) in a live run, and what a prediction or a run is refused, each by
+-- the check that guards it.
 BEGIN READ ONLY;
 DO $$
 DECLARE t text;
@@ -40,7 +42,7 @@ DO $$
 DECLARE
   q   text := 'verify_' || replace(gen_random_uuid()::text, '-', '_');
   t0  timestamptz := date_trunc('second', now()) - interval '1 hour';
-  dev bigint; run1 bigint; run2 bigint; run3 bigint; n integer; d record;
+  dev bigint; run1 bigint; run2 bigint; run3 bigint; run4 bigint; n integer; d record; ok record;
   bad text[];
   stmt text;
 BEGIN
@@ -74,6 +76,29 @@ BEGIN
   IF n <> 2 THEN
     RAISE EXCEPTION 'expected two predictions for the deviation, found %', n;
   END IF;
+
+  -- What a prediction may be: each of the five outcomes, every bar, every
+  -- reproduced answer and deciding step, and over the bar when it was
+  -- attached, all in a live run. Each on a deviation of its own.
+  INSERT INTO public.deviation_triage_runs (mode, started_at, transport)
+  VALUES ('live', t0 + interval '3 minutes', 'cli') RETURNING id INTO run4;
+  FOR ok IN SELECT * FROM (VALUES
+      ('over_bar',  'money',         'fixed',    NULL::text,                  'yes',     'reproduce'),
+      ('over_bar',  'filing',        'attached', 'crm-app#194',               NULL,      'severity'),
+      ('over_bar',  'payroll',       'fixed',    NULL,                        'unclear', 'severity'),
+      ('under_bar', 'tax',           'noise',    NULL,                        'no',      'reproduce'),
+      ('under_bar', 'customer_sees', 'waiting',  NULL,                        'unclear', 'severity'),
+      ('under_bar', 'lost_data',     'question', NULL,                        'no',      'reproduce'),
+      ('over_bar',  'fully_blocked', 'attached', 'withers-ventures-home#880', 'yes',     'reproduce'),
+      ('under_bar', 'none',          'attached', 'bj-finance#1',              NULL,      'fingerprint')
+    ) AS v(severity, bar, outcome, attached_to, reproduced, decided_by) LOOP
+    INSERT INTO public.deviation_triage_predictions
+           (run_id, deviation_id, severity, bar, outcome, attached_to, reproduced, note, decided_by)
+    VALUES (run4,
+            public.deviation_report(q || ':ok:' || ok.bar, q, ok.bar, 'error', 'verify', 'process',
+                                    'a quote job errored', '{}', NULL, NULL, t0),
+            ok.severity, ok.bar, ok.outcome, ok.attached_to, ok.reproduced, 'x', ok.decided_by);
+  END LOOP;
 
   -- The same deviation twice in one run is refused.
   BEGIN
