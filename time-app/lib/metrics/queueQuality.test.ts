@@ -71,7 +71,8 @@ test("misses per 1,000 run over the trailing 28 days, from the day the queue was
   const t = tile(rows, day(39));
   assert.equal(t.now.misses28, 2);
   assert.equal(t.now.items28, 280);
-  assert.ok(Math.abs(t.perThousand! - (2 / 280) * 1000) < 1e-9);
+  // 2 misses in 280 items: 7.142857... per 1,000.
+  assert.ok(Math.abs(t.perThousand! - 7.142857) < 1e-6);
 });
 
 test("the target is the queue's first 28 watched days, set the day after the 28th", () => {
@@ -83,7 +84,7 @@ test("the target is the queue's first 28 watched days, set the day after the 28t
   if (set.status !== "set") return;
   assert.equal(set.misses, 2, "day 28 is after the target window");
   assert.equal(set.items, 280);
-  assert.ok(Math.abs(set.perThousand - (2 / 280) * 1000) < 1e-9);
+  assert.ok(Math.abs(set.perThousand - 7.142857) < 1e-6);
   // Fixed once set: the same target sixty days on.
   const later = tile(rows, day(59)).target;
   assert.deepEqual(later, set);
@@ -133,7 +134,8 @@ test("a bug-report area with nothing in the period is left out; watched queues a
 });
 
 test("the read starts early enough for the chart's first trailing window and every target window", () => {
-  assert.equal(queueDaysFrom("2026-12-12", 30), addDays("2026-12-12", -29 - 27));
+  // A 30-day chart ending Dec 12 starts Nov 13; its first day's 28-day window starts Oct 17.
+  assert.equal(queueDaysFrom("2026-12-12", 30), "2026-10-17");
   assert.equal(queueDaysFrom("2027-06-01", 30), WATCHED);
   for (const d of QUEUE_DEFS) if (d.items) assert.ok(d.watchedFrom, `${d.queue} has a watched-from day`);
 });
