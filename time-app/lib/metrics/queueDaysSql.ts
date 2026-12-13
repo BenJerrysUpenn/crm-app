@@ -7,8 +7,9 @@
 // Three kinds of row, all from p_from ($1) on, days in New York time:
 //   misses    name = a deviation log queue; n = the deviations first seen
 //             that day, leaving out the ones deviation triage called noise.
-//   items     name = an item source (ITEM_SOURCES in queueQuality.ts); n =
-//             the items that went through that process that day.
+//   items     name = an item source (a QUEUE_DEFS items.source in
+//             queueQuality.ts); n = the items that went through that
+//             process that day.
 //   over_bar  name = a queue; day null; n = its deviations over the severity
 //             bar still open (the deviation_queues view's own rule).
 //
