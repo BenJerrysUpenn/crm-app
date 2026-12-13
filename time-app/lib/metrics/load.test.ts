@@ -513,3 +513,54 @@ test("a pass history read that is refused is unreadable and says why, never an e
   const data = buildMetricsData(await loadMetricsInputs(client, NOW));
   assert.deepEqual(data.passRuns, { status: "unreadable", message: "permission denied for table bookkeeping_pass_runs" });
 });
+
+// The queue tiles (withers-ventures-home #881) read public.metric_queue_days
+// (crm/020). Invented counts.
+
+test("before crm/020 the queue tiles are not set up, which is not a problem to report", async () => {
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  assert.deepEqual(data.queueDays, { status: "not_enabled" });
+  assert.deepEqual(data.problems, []);
+});
+
+test("the queue tiles get crm/020's counts from early enough for a 90-day chart's first 28-day window", async () => {
+  const asked: unknown[] = [];
+  db.rpc.metric_queue_days = (args) => {
+    asked.push(args);
+    return [
+      { part: "items", name: "quote_jobs", day: "2026-10-09", n: 12 },
+      { part: "misses", name: "quote_jobs_failed", day: "2026-10-09T00:00:00", n: "1" },
+      { part: "over_bar", name: "processes", day: null, n: 1 },
+    ];
+  };
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  // Oct 10 less 89 days for the chart, less 27 more for its first window.
+  assert.deepEqual(asked, [{ p_from: "2026-06-16" }]);
+  assert.deepEqual(data.queueDays, {
+    status: "ok",
+    from: "2026-06-16",
+    rows: [
+      { part: "items", name: "quote_jobs", day: "2026-10-09", n: 12 },
+      { part: "misses", name: "quote_jobs_failed", day: "2026-10-09", n: 1 },
+      { part: "over_bar", name: "processes", day: null, n: 1 },
+    ],
+  });
+});
+
+test("a queue tiles read refused to a non-manager is unreadable and says why, never zeros; the rest still draws", async () => {
+  const client = managerClient((url) =>
+    url.pathname.endsWith("/rpc/metric_queue_days") ? refusal(403, "42501", "metric_queue_days is for managers") : undefined,
+  );
+  const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+  assert.deepEqual(data.queueDays, { status: "unreadable", message: "metric_queue_days is for managers" });
+  assert.equal(data.catering?.byDay["2026-10-04"], 1000);
+});
+
+test("a queue tiles request that never completes is unreadable and says why", async () => {
+  const client = managerClient((url) => {
+    if (url.pathname.endsWith("/rpc/metric_queue_days")) throw new DOMException("The request was aborted", "AbortError");
+    return undefined;
+  });
+  const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+  assert.deepEqual(data.queueDays, { status: "unreadable", message: "AbortError: The request was aborted" });
+});
