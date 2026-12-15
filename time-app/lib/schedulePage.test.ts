@@ -225,6 +225,7 @@ test("weeks run Monday to Sunday: a Sunday link opens the week it ends, with Mon
   const board = findBoard(await SchedulePage({ searchParams: { week: "2026-11-08" } }));
   assert.ok(board, "the page renders the board");
   assert.equal(board.props.weekStart, "2026-11-02");
-  const page = html(board);
-  assert.ok(page.indexOf("Mon") < page.indexOf("Sun"), "Monday's column comes before Sunday's");
+  // The day headers, left to right: each names its own date, Monday first.
+  const headers = [...html(board).matchAll(/>((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) [A-Z][a-z]{2} \d+)</g)].map((m) => m[1]);
+  assert.deepEqual(headers, ["Mon Nov 2", "Tue Nov 3", "Wed Nov 4", "Thu Nov 5", "Fri Nov 6", "Sat Nov 7", "Sun Nov 8"]);
 });
