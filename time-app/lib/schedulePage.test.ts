@@ -106,7 +106,7 @@ function findBoard(node: ReactNode): ReactElement<Record<string, unknown>> | nul
 
 async function boardFor(userId: string) {
   db.signIn(userId);
-  const board = findBoard(await SchedulePage({ searchParams: { week: "2026-11-01" } }));
+  const board = findBoard(await SchedulePage({ searchParams: { week: "2026-11-02" } }));
   assert.ok(board, "the page renders the board");
   return board;
 }
@@ -218,4 +218,13 @@ test("a staff response carries the names of the shifts they can see and nothing 
   assert.doesNotMatch(sent, /Pat Company/, "not the name on a colleague's shift");
   assert.doesNotMatch(sent, /Secret Venue|contact@example\.test|555-0100|1234\.5|Con Tact/);
   assert.doesNotMatch(html(board), /Secret Venue|contact@example\.test|555-0100|1234\.5|Con Tact|Pat Company/);
+});
+
+test("weeks run Monday to Sunday: a Sunday link opens the week it ends, with Monday first", async () => {
+  db.signIn(MANAGER);
+  const board = findBoard(await SchedulePage({ searchParams: { week: "2026-11-08" } }));
+  assert.ok(board, "the page renders the board");
+  assert.equal(board.props.weekStart, "2026-11-02");
+  const page = html(board);
+  assert.ok(page.indexOf("Mon") < page.indexOf("Sun"), "Monday's column comes before Sunday's");
 });

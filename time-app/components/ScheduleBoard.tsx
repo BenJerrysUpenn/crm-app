@@ -1,5 +1,6 @@
 "use client";
 
+import { shortWeekday } from "@/lib/scheduleWeek";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "./Modal";
@@ -40,7 +41,6 @@ import {
 } from "@/lib/scheduleEvents";
 
 const TZ = "America/New_York";
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // All week math is done on YYYY-MM-DD strings in the business timezone so the
 // server (UTC) and the browser (Eastern) always agree on which day a shift is on.
@@ -126,7 +126,7 @@ export default function ScheduleBoard({
   eventNames = {},
 }: {
   isManager: boolean;
-  weekStart: string; // YYYY-MM-DD (Sunday)
+  weekStart: string; // YYYY-MM-DD (Monday: weeks run Monday to Sunday, lib/scheduleWeek.ts)
   shifts: ShiftWithEmployee[];
   employees: Profile[];
   /** Manager view: people no longer on the schedule who still have a shift this week. Each gets a flagged row so no shift is ever hidden (lib/inactiveShifts.ts). */
@@ -797,7 +797,6 @@ export default function ScheduleBoard({
           newShift={newShift}
           fmtTime={fmtTime}
           dayLabel={dayLabel}
-          DAYS={DAYS}
           availability={availability}
           badges={badges}
           eventNames={eventNames}
@@ -810,7 +809,7 @@ export default function ScheduleBoard({
           <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 min-h-[120px]">
             <div className="flex items-center justify-between mb-2">
               <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                {DAYS[i]} {dayLabel(dateStr)}
+                {shortWeekday(dateStr)} {dayLabel(dateStr)}
                 {(() => {
                   const h = shiftsForDay(dateStr).reduce((sum, s) => sum + shiftHours(s), 0);
                   return h > 0 ? <span className="text-slate-600"> · {h.toFixed(1)}h</span> : null;
@@ -1146,7 +1145,6 @@ function ManagerMatrix({
   newShift,
   fmtTime,
   dayLabel,
-  DAYS,
   availability,
   badges,
   eventNames,
@@ -1161,7 +1159,6 @@ function ManagerMatrix({
   newShift: (d: string, employeeId?: string) => void;
   fmtTime: (iso: string | null) => string;
   dayLabel: (d: string) => string;
-  DAYS: string[];
   availability: AvailabilityRow[];
   badges: Map<number, EventBadge>;
   eventNames: Record<number, string>;
@@ -1254,7 +1251,7 @@ function ManagerMatrix({
         <div className="px-3 py-2 sticky left-0 bg-slate-100 dark:bg-slate-800/60 z-10 text-xs font-medium text-slate-500">Staff</div>
         {dates.map((d, i) => (
           <div key={i} className="px-2 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 border-l border-slate-200 dark:border-slate-800">
-            {DAYS[i]} {dayLabel(d)}
+            {shortWeekday(d)} {dayLabel(d)}
           </div>
         ))}
       </div>

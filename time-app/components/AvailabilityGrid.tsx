@@ -1,5 +1,6 @@
 "use client";
 
+import { shortWeekday } from "@/lib/scheduleWeek";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtDate } from "@/lib/format";
@@ -48,7 +49,6 @@ function label(min: number) {
   if (h === 0) h = 12;
   return m === 0 ? `${h}${ampm}` : `${h}:${String(m).padStart(2, "0")}${ampm}`;
 }
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const key = (col: number, slot: number) => `${col}_${slot}`;
 
 export default function AvailabilityGrid({
@@ -239,7 +239,7 @@ export default function AvailabilityGrid({
             <div />
             {dates.map((d, i) => (
               <button key={i} onClick={() => clearCol(i)} className="text-xs font-medium pb-1 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
-                {DOW[i]} {Number(d.slice(8, 10))}
+                {shortWeekday(d)} {Number(d.slice(8, 10))}
               </button>
             ))}
           </div>
