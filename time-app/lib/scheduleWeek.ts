@@ -1,8 +1,7 @@
 // The schedule week (withers-ventures-home #905). A schedule week runs Monday
 // to Sunday, the same week as payroll's overtime weeks (the pay period is two
-// of them, Monday through Sunday, lib/payroll/window.ts). Until 2026-12 the
-// Schedule page ran Sunday to Saturday, so a payroll week could pass 40 hours
-// while each schedule week looked fine.
+// of them, Monday through Sunday, lib/payroll/window.ts), so a week's scheduled
+// hours add up to the hours payroll's 40-hour overtime rule counts.
 //
 // Dates are "YYYY-MM-DD" calendar days, read in UTC (lib/coverage.ts) so no local
 // clock moves them. The Metrics cards keep their own Sunday-to-Saturday weeks
