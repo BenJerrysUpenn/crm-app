@@ -357,7 +357,7 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
       </div>
       <Method>
         <p>
-          Weeks run Sunday to Saturday, as the schedule does, and are named by their Sunday. The lighter bar is the week in progress.
+          Weeks run Sunday to Saturday and are named by their Sunday. The lighter bar is the week in progress.
         </p>
         <p>
           A punch counts by its shift: a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is

@@ -28,7 +28,7 @@ export default function ManagerAvailability({
   roster: RosterPerson[] | null;
   /**
    * Availability rows for the grid (lib/availabilityRows.ts): dated rows from
-   * the day before the week through its Saturday, plus every weekly row. Null
+   * the day before the week through its Sunday, plus every weekly row. Null
    * when the read failed.
    */
   availability: AvailabilityRow[] | null;

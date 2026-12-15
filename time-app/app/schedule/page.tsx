@@ -12,6 +12,7 @@ import { nyToday } from "@/lib/metrics/dates";
 import { inactiveOwnersOfShifts } from "@/lib/inactiveShifts";
 import { loadEventNames, loadLinkedEvents, loadScheduleEvents } from "@/lib/shiftEventLink";
 import type { ScheduleEvent } from "@/lib/scheduleEvents";
+import { mondayOf } from "@/lib/scheduleWeek";
 
 export const dynamic = "force-dynamic";
 // force-dynamic alone does not stop Next caching the fetches a page makes (see
@@ -19,19 +20,10 @@ export const dynamic = "force-dynamic";
 // a badge must not outlive the link that answered it.
 export const fetchCache = "force-no-store";
 
-const TZ = "America/New_York";
-
 function addDays(d: string, n: number) {
   const x = new Date(d + "T00:00:00Z");
   x.setUTCDate(x.getUTCDate() + n);
   return x.toISOString().slice(0, 10);
-}
-// Sunday (YYYY-MM-DD, Eastern) of the week containing the given date string,
-// or of "today in Eastern" when none is given.
-function sundayOf(dateStr?: string): string {
-  const day = dateStr ?? new Date().toLocaleDateString("en-CA", { timeZone: TZ });
-  const dow = new Date(day + "T12:00:00Z").getUTCDay();
-  return addDays(day, -dow);
 }
 
 export default async function SchedulePage({
@@ -44,7 +36,8 @@ export default async function SchedulePage({
   const supabase = createClient();
   const isManager = isManagerRole(profile.role);
 
-  const weekStart = sundayOf(searchParams.week);
+  // Weeks run Monday to Sunday, as payroll's overtime weeks do (lib/scheduleWeek.ts).
+  const weekStart = mondayOf(searchParams.week);
   const weekEnd = addDays(weekStart, 7);
   // Query a window padded a day on each side, then bucket precisely by Eastern
   // date on the client. Avoids UTC-vs-Eastern off-by-one-day drift.

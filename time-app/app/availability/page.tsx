@@ -1,3 +1,4 @@
+import { mondayOf } from "@/lib/scheduleWeek";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -65,10 +66,11 @@ export default async function AvailabilityPage({
 
   // ---- Manager: weekly team availability + approvals ----
   if (isManager && view === "team") {
-    const weekStart = sundayOf(searchParams.week);
+    // The team grid shows the Schedule page's week, Monday to Sunday (lib/scheduleWeek.ts).
+    const weekStart = mondayOf(searchParams.week);
     // The grid lists everyone on the roster (the Schedule page's list), and
     // reads availability through the shared loader: dated rows from the day
-    // before the week (an overnight block from that Saturday reaches Sunday)
+    // before the week (an overnight block from that Sunday reaches Monday)
     // plus every weekly "Repeats every …" row.
     const [roster, availability] = await Promise.all([
       loadRoster(supabase),

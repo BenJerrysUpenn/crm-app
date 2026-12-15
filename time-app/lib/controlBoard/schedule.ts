@@ -131,7 +131,7 @@ export type LaborPerson = {
 };
 
 export type ScheduleLaborInput = {
-  /** The week's seven days, Sunday first. */
+  /** The week's seven days, Monday first (lib/scheduleWeek.ts). */
   dates: string[];
   /** The week's shifts; any outside `dates` (the page pads a day each side) are ignored. */
   shifts: LaborShift[];

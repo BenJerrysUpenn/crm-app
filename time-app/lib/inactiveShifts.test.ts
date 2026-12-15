@@ -318,7 +318,7 @@ function matrixRow(markup: string, label: string): string {
   throw new Error(`unterminated row ${label}`);
 }
 
-async function page(week = "2026-12-06") {
+async function page(week = "2026-12-07") { // a Monday: weeks run Monday to Sunday
   const board = findBoard(await SchedulePage({ searchParams: { week } }));
   assert.ok(board, "the page renders the board");
   return board;

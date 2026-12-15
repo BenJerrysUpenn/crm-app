@@ -742,7 +742,9 @@ Schema only: no values are in this repo, and owners enter every one on the board
 applied. Until then the tab says it needs migration 43 and the Team page shows no salaries.
 
 ### The Schedule page's labor line (bj-finance #695)
-The manager Schedule page (not the staff view) reads the board. The week reads as an aligned
+The manager Schedule page (not the staff view) reads the board. Its week, and the team availability
+week beside it, run Monday to Sunday like payroll's overtime weeks (`mondayOf` in
+`time-app/lib/scheduleWeek.ts`; the Metrics cards keep Sunday to Saturday). The week reads as an aligned
 block, label | hours | $ with the numbers right-aligned: `Target Hourly Labor`, `Scheduled Hourly
 Labor`, and `Remaining Hourly Labor` (target minus scheduled, with a real minus sign and in red
 when either value is negative; `missing` when the target is). A week with higher-paid people shows
