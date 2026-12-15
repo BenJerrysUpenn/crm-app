@@ -3,10 +3,10 @@
 // key is a calendar date, not an instant, so everything here is done in UTC
 // on purpose: no daylight-saving hour can move a day.
 //
-// Weeks run Sunday to Saturday and are named by their Sunday, as the
-// schedule runs them: every card on the page uses the same week (Alina,
-// 2026-11-18). The payroll fortnight and the bj-finance feed's wages_by_week
-// run Monday to Sunday; nothing here reads the feed's weeks.
+// Weeks run Sunday to Saturday and are named by their Sunday: every card on
+// the page uses the same week (Alina, 2026-11-18). The Schedule page, the
+// payroll fortnight and the bj-finance feed's wages_by_week run Monday to
+// Sunday; nothing here reads the feed's weeks.
 
 const DAY_MS = 86_400_000;
 

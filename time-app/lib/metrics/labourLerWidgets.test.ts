@@ -231,7 +231,7 @@ test("sales per scooper-hour is Labor vs target's in-store + delivery for the sa
 test("the labour card has no Labour % chart, and says how a punch's work is decided", () => {
   const t = text(render("labour", "4w"));
   assert.doesNotMatch(t, /Labour %/);
-  assert.match(t, /Weeks run Sunday to Saturday, as the schedule does/);
+  assert.match(t, /Weeks run Sunday to Saturday and are named by their Sunday/);
   assert.match(t, /A punch counts by its shift: a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is catering; everything else is in-store\./);
   assert.match(t, /A punch with no shift is in-store, except the part that overlaps the same person's catering or marketing shift that has no punch of its own\./);
   assert.match(t, /1 punch still open and not counted\./);
