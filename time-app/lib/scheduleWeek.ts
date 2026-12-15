@@ -4,25 +4,15 @@
 // Schedule page ran Sunday to Saturday, so a payroll week could pass 40 hours
 // while each schedule week looked fine.
 //
-// Dates are "YYYY-MM-DD" calendar days, read through UTC noon so no local
+// Dates are "YYYY-MM-DD" calendar days, read in UTC (lib/coverage.ts) so no local
 // clock moves them. The Metrics cards keep their own Sunday-to-Saturday weeks
 // (lib/metrics/dates.ts); nothing here changes them.
 
-const TZ = "America/New_York";
+import { addDays, weekdayOf } from "./coverage.ts";
+import { nyToday } from "./metrics/dates.ts";
 
 /** Short weekday names, indexed as Date#getUTCDay (0 = Sunday). */
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-export function addDays(day: string, n: number): string {
-  const x = new Date(`${day}T00:00:00Z`);
-  x.setUTCDate(x.getUTCDate() + n);
-  return x.toISOString().slice(0, 10);
-}
-
-/** Today's date in New York, "YYYY-MM-DD". */
-export function todayNY(now: Date = new Date()): string {
-  return now.toLocaleDateString("en-CA", { timeZone: TZ });
-}
 
 /**
  * The Monday of the Monday-to-Sunday week holding `day`, or holding today in
@@ -30,12 +20,11 @@ export function todayNY(now: Date = new Date()): string {
  * names a Sunday lands on the week that Sunday ends.
  */
 export function mondayOf(day?: string, now: Date = new Date()): string {
-  const d = day ?? todayNY(now);
-  const dow = new Date(`${d}T12:00:00Z`).getUTCDay(); // 0 = Sunday
-  return addDays(d, -((dow + 6) % 7));
+  const d = day ?? nyToday(now);
+  return addDays(d, -((weekdayOf(d) + 6) % 7)); // weekdayOf: 0 = Sunday
 }
 
 /** "Mon" … "Sun" for a calendar day. */
 export function shortWeekday(day: string): string {
-  return SHORT_DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+  return SHORT_DAYS[weekdayOf(day)];
 }
