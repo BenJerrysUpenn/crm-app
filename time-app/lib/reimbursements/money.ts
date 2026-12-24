@@ -26,9 +26,14 @@
 //     trip pays the miles it was approved on. A deal with no round-trip miles
 //     yet waits for them (ruling 51): milesPending, noMilesRefusal.
 //
-// migration_49.sql's travel_reimbursements_payable view is the database's
+//   * An Uber or Lyft the staff member paid for themselves (mileage_mode
+//     'ride', migration 63) pays its fare and nothing else: no miles, tolls or
+//     parking, and no Mileage rate is needed for its date.
+//
+// migration_63.sql's travel_reimbursements_payable view is the database's
 // copy of reimbursementCents(); migration_49_verify.sql,
-// migration_50_verify.sql and migration_52_verify.sql check they agree.
+// migration_50_verify.sql, migration_52_verify.sql and
+// migration_63_verify.sql check they agree.
 //
 // Pure (money() for the text is too), so `node --test` runs it and the browser
 // can use it.
@@ -85,14 +90,15 @@ export type MileageCap = {
 /**
  * How a trip's miles were given: typed by staff, computed from the stops they
  * entered (Groceries / errands), or the deal's stored round trip (a Catering
- * Event, the owner 2026-11-16; migration 58).
+ * Event, the owner 2026-11-16; migration 58). 'ride': none, the staff member
+ * paid for an Uber or Lyft and is paid its fare (migration 63).
  */
-export type MileageMode = "typed" | "destinations" | "deal";
+export type MileageMode = "typed" | "destinations" | "deal" | "ride";
 
 /** The longest single trip anyone may type, in miles. */
 export const MAX_MILES = 2000;
 
-/** The largest toll or parking amount, in cents ($99,999.99). */
+/** The largest toll, parking or fare amount, in cents ($99,999.99). */
 export const MAX_AMOUNT_CENTS = 9_999_999;
 
 /** Meters in a statute mile. */
@@ -219,6 +225,8 @@ export type Priceable = {
   miles: number | string;
   tolls_cents: number;
   parking_cents: number;
+  /** What the staff member paid for an Uber or Lyft; 0 or absent for a trip in a car. */
+  ride_fare_cents?: number;
   /** An Adjustment's replacement for the mileage amount, or null. */
   mileage_cents_override: number | null;
   /**
@@ -239,25 +247,30 @@ export type Amounts = {
   mileage_cents: number | null;
   tolls_cents: number;
   parking_cents: number;
+  ride_fare_cents: number;
   total_cents: number | null;
 };
 
-/** What a reimbursement pays, at the rate for its trip (rateForTrip). */
+/** What a reimbursement pays, at the rate for its trip (rateForTrip); for a ride, its fare. */
 export function reimbursementCents(r: Priceable, rates: MileageRate[]): Amounts {
   const rate = rateForTrip(rates, r.trip_date, r.cap_cents_per_mile);
+  const fare = r.ride_fare_cents ?? 0;
   const mileage =
-    r.mileage_cents_override != null
-      ? r.mileage_cents_override
-      : rate
-        ? mileageCents(Number(r.miles), rate.cents_per_mile)
-        : null;
+    fare > 0
+      ? 0
+      : r.mileage_cents_override != null
+        ? r.mileage_cents_override
+        : rate
+          ? mileageCents(Number(r.miles), rate.cents_per_mile)
+          : null;
   return {
     rate: rate ? rate.cents_per_mile : null,
     capped: rate?.capped ?? false,
     mileage_cents: mileage,
     tolls_cents: r.tolls_cents,
     parking_cents: r.parking_cents,
-    total_cents: mileage == null ? null : mileage + r.tolls_cents + r.parking_cents,
+    ride_fare_cents: fare,
+    total_cents: mileage == null ? null : mileage + r.tolls_cents + r.parking_cents + fare,
   };
 }
 
@@ -307,7 +320,7 @@ export type BeforeAdjustments = { before: Amounts; adjusted: AdjustmentField[] }
  * The amounts as they were before any Adjustment that still stands, so an
  * adjusted amount reads old -> new ("$16.72 -> $12.16 (adjusted)", ruling 40)
  * rather than a sum that does not add up. Mileage before is the miles at the
- * trip's rate; tolls or parking before is the first Adjustment's old
+ * trip's rate; tolls, parking or a fare before is the first Adjustment's old
  * amount. An amount staff have retyped since (an edit drops a Mileage
  * Adjustment, or replaces tolls) is not adjusted. Null when nothing is.
  */
@@ -327,8 +340,9 @@ export function amountsBeforeAdjustments(
   };
   const tolls = firstOld("tolls", r.tolls_cents);
   const parking = firstOld("parking", r.parking_cents);
+  const fare = firstOld("ride_fare", r.ride_fare_cents ?? 0);
   if (!adjusted.length) return null;
-  return { before: reimbursementCents({ ...r, tolls_cents: tolls, parking_cents: parking, mileage_cents_override: null }, rates), adjusted };
+  return { before: reimbursementCents({ ...r, tolls_cents: tolls, parking_cents: parking, ride_fare_cents: fare, mileage_cents_override: null }, rates), adjusted };
 }
 
 /** What decideRefusal and noMilesRefusal read of a reimbursement: its amounts, miles, how they were given, and cap. */
@@ -380,6 +394,7 @@ export function decideRefusal(action: ApproverAction, r: Approvable): string | n
 
 /** One of the amounts, by Adjustment field: as it stands, or as it was before (rulings 40, 43). Null: Mileage with no rate. */
 export function fieldCents(amounts: Amounts, field: AdjustmentField): number | null {
+  if (field === "ride_fare") return amounts.ride_fare_cents;
   return field === "mileage" ? amounts.mileage_cents : field === "tolls" ? amounts.tolls_cents : amounts.parking_cents;
 }
 

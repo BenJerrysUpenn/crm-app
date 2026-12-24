@@ -582,7 +582,7 @@ database in a `BEGIN READ ONLY` transaction it rolls back; `?invented=1` draws i
 state shows.
 
 ## Travel Reimbursements (Withers Time)
-Staff log mileage, tolls and parking in `time-app/` at `/reimbursements`; Approvers decide
+Staff log mileage, tolls and parking, or an Uber or Lyft they paid for themselves, in `time-app/` at `/reimbursements`; Approvers decide
 them under `/payroll/reimbursements` on the finance host. Words: `GLOSSARY.md`. Decisions:
 `docs/adr/0001` (Receipts go to receipts@ but are never bank-matched) and `0002` (files live
 in a private Supabase Storage bucket). The lifecycle is enforced twice, in
@@ -604,7 +604,7 @@ type them (owner's ruling 2026-11-16).** The form shows the miles and what they 
 trip, $4.64"); tolls, parking and Receipts are as before. The server ignores any mileage the browser sends for a
 Catering Event and stores `mileage_mode` `'deal'` with the deal's `round_trip_miles` to 0.1 mi
 (`lib/reimbursements/submission.ts`, `server.ts`); migration 58's trigger does the same in the database for every
-write, so a staff member's own Catering Event trip is `'deal'` even if sent straight to the API. Until the trip is
+write, so a staff member's own Catering Event car trip is `'deal'` even if sent straight to the API. Until the trip is
 Approved its miles follow the deal (priced from the deal on every read, `milesNow`), so miles that land later reach
 it; the Approve writes the deal's miles to the row and an Approved trip keeps them. A deal with no round-trip miles
 yet: the trip is accepted with nothing else to pay, a miles-only recalculation is queued and Approve is refused until
@@ -614,6 +614,17 @@ deal's miles when migration 58 runs, and an Approver's Mileage Adjustment on it
 stays. Groceries / errands keep typed and destination miles. Apply `migration_58.sql` right after the app deploys:
 until it runs the database refuses `'deal'`, so staff cannot submit a Catering Event trip. Verify with
 `migration_58_verify.sql`; roll back with `migration_58_down.sql` (a `'deal'` trip becomes typed, keeping its miles).
+
+**An Uber or Lyft strictly for business that a staff member paid for is paid back (owner's ruling 2026-12-24).** "How did
+you travel?" offers "Uber or Lyft (I paid)": what the ride cost and its Receipt, which is required (tolls and parking can be
+confirmed without one; a ride cannot). It is a just in case: whoever orders rides has a company card, and a ride on that card
+stays a Lyft ride report, which pays nothing. The row is `mileage_mode` `'ride'` with `ride_fare_cents`, and has no miles, tolls,
+parking or Mileage Adjustment; a database check holds all of that. On a Catering Event it is not put on the deal's miles, waits
+for none and queues no recalculation, and the quote's cap does not touch it. It is Submitted, Approved, adjusted (field
+`ride_fare`, its only one, above $0.00) and Paid like any other, and its Receipt goes to receipts@ on approval with a
+`Ride fare:` line. Apply `migration_63.sql` **before** the app deploys: the app writes `ride_fare_cents` on every submission, and
+the old app runs unchanged on the new database. Verify with `migration_63_verify.sql`; roll the app back before
+`migration_63_down.sql`, which moves each fare to parking so nothing owed is lost.
 
 Mileage is paid at the IRS rate for the trip date (`mileage_rates`), and for a Catering Event at no more
 a mile than its quote charged the customer (owner's ruling 2026-10-29): `deal_mileage_cap()` in

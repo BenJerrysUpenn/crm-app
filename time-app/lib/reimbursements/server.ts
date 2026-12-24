@@ -49,7 +49,7 @@ export type ReimbursementRow = {
   event_date: string | null;
   reason_note: string | null;
   trip_date: string;
-  /** 'deal': a Catering Event trip paid on the deal's round-trip miles (migration 58). */
+  /** 'deal': a Catering Event trip paid on the deal's round-trip miles (migration 58). 'ride': an Uber or Lyft they paid for (migration 63). */
   mileage_mode: MileageMode;
   /** For a 'deal' trip: the deal's miles when the row was last written (migration 58); withAmounts reads them live until Approved. */
   miles: number | string;
@@ -60,6 +60,8 @@ export type ReimbursementRow = {
   route_legs: { from: string; to: string; miles: number }[] | null;
   tolls_cents: number;
   parking_cents: number;
+  /** What the staff member paid for the ride; 0 unless mileage_mode is 'ride' (migration 63). */
+  ride_fare_cents: number;
   mileage_cents_override: number | null;
   receipt_paths: string[];
   no_receipt_confirmed: boolean;
@@ -202,7 +204,7 @@ export function withAmounts(rows: ReimbursementRow[], rates: MileageRate[], adju
  * After a submit or resubmit: one row's total for the Approvers' notice, at
  * its Catering Event's cap (null when the cap could not be read); and when
  * that deal has no round-trip miles, one miles recalculation queued for it
- * (recalculateMissingMiles).
+ * (recalculateMissingMiles), never for a ride.
  */
 export async function afterSubmit(db: Db, row: ReimbursementRow, rates: MileageRate[]): Promise<number | null> {
   const caps = await loadMileageCaps(db, capDealIds([row]));
@@ -396,6 +398,7 @@ export async function emailReceiptsOnApproval(row: WithAmounts, employee: string
         trip_date: row.trip_date,
         tolls_cents: row.amounts.tolls_cents,
         parking_cents: row.amounts.parking_cents,
+        ride_fare_cents: row.amounts.ride_fare_cents,
         total_cents: row.amounts.total_cents,
         attachments,
       }),
@@ -415,7 +418,7 @@ export async function emailLyftRideReport(report: LyftRow, employee: string): Pr
 type ResolvedColumns = Pick<
   ReimbursementRow,
   | "reason_kind" | "deal_id" | "event_label" | "event_date" | "reason_note" | "trip_date" | "mileage_mode"
-  | "miles" | "stops" | "start_at_store" | "end_at_store" | "route_legs" | "tolls_cents" | "parking_cents" | "receipt_paths"
+  | "miles" | "stops" | "start_at_store" | "end_at_store" | "route_legs" | "tolls_cents" | "parking_cents" | "ride_fare_cents" | "receipt_paths"
   | "no_receipt_confirmed"
 >;
 
@@ -448,8 +451,8 @@ export async function resolveReason(
 
 /**
  * Everything a submission writes, with destination miles computed here, a
- * Catering Event's miles taken from its deal (the owner, 2026-11-16; the
- * database writes the same, migration 58), and a Mileage rate checked for
+ * Catering Event car trip's miles taken from its deal (the owner, 2026-11-16;
+ * the database writes the same, migration 58), and a Mileage rate checked for
  * the trip date. A missing migration is `loadRates`' failure, answered 503
  * before this runs.
  */
@@ -470,7 +473,7 @@ export async function resolveSubmission(
     legs = route.legs;
   }
   // A Catering Event whose deal has no round-trip miles yet waits for them (ruling 51).
-  if (v.mileage_mode !== "deal" && !(miles > 0) && v.tolls_cents === 0 && v.parking_cents === 0)
+  if (v.mileage_mode !== "deal" && v.mileage_mode !== "ride" && !(miles > 0) && v.tolls_cents === 0 && v.parking_cents === 0)
     return { ok: false, error: "There is nothing to pay back: add miles, tolls or parking.", status: 400 };
   if (miles > 0 && reimbursementCents({ trip_date: v.trip_date, miles, tolls_cents: 0, parking_cents: 0, mileage_cents_override: null }, rates).rate == null)
     return { ok: false, error: `There is no Mileage rate for ${v.trip_date}. Ask a manager.`, status: 400 };
@@ -487,6 +490,7 @@ export async function resolveSubmission(
       route_legs: legs,
       tolls_cents: v.tolls_cents,
       parking_cents: v.parking_cents,
+      ride_fare_cents: v.ride_fare_cents,
       receipt_paths: v.receipt_paths,
       no_receipt_confirmed: v.no_receipt_confirmed,
     },

@@ -23,6 +23,7 @@ test("a Travel Reimbursement receipt email names the kind, employee, Reason, tri
     trip_date: "2026-10-03",
     tolls_cents: 450,
     parking_cents: 800,
+    ride_fare_cents: 0,
     total_cents: 2010,
     attachments: 2,
   });
@@ -44,6 +45,16 @@ test("a Travel Reimbursement receipt email names the kind, employee, Reason, tri
       "Approved in Withers Time. Paid on the employee's own card and reimbursed via payroll: never match this receipt to a bank or card line (crm-app docs/adr/0001).",
     ].join("\n"),
   );
+});
+
+test("a ride the staff member paid for adds its fare to the email, and to the amount in the subject", () => {
+  const mail = travelReimbursementReceiptEmail({
+    id: 43, employee: "Donte Smith", reason: "Groceries / errands: Restaurant Depot", trip_date: "2026-10-05",
+    tolls_cents: 0, parking_cents: 0, ride_fare_cents: 1834, total_cents: 1834, attachments: 1,
+  });
+  assert.equal(mail.subject, "[Withers Time] Travel Reimbursement receipt: Donte Smith, 2026-10-05, $18.34");
+  assert.match(mail.text, /\nParking: \$0\.00\nRide fare: \$18\.34\nAmount: \$18\.34\nTravel Reimbursement total: \$18\.34\n/);
+  assert.match(mail.text, /never match this receipt to a bank or card line/);
 });
 
 test("a Lyft ride report email says nothing is reimbursed and to match the company card", () => {

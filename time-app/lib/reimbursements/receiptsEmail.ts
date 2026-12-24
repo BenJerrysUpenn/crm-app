@@ -3,8 +3,8 @@
 //   * Lyft ride reports: on upload (ruling 23). The ride was charged to the
 //     company card, so the receipt processor files it as an ordinary Lyft
 //     vendor receipt and matches it to the card charge.
-//   * Toll and parking Receipts of a Travel Reimbursement: when it is
-//     Approved (ruling 30). Paid on the staff member's own card, so the
+//   * Toll, parking and personally paid Uber or Lyft Receipts of a Travel
+//     Reimbursement: when it is Approved (ruling 30). Paid on the staff member's own card, so the
 //     processor files them "reimbursed via payroll" and never bank-matches
 //     them (crm-app docs/adr/0001).
 //   * Adjustment evidence: never (ruling 36).
@@ -14,6 +14,8 @@
 // "[Withers Time]", and the kind straight after it: "Travel Reimbursement
 // receipt" or "Lyft ride report". The body is "Key: value" lines, then a blank
 // line and one sentence for a human. Change it only together with the processor.
+// A ride's "Ride fare" line is an extra key: the processor reads the keys it needs
+// and lets others through.
 //
 // Pure, so `node --test` runs it.
 
@@ -33,10 +35,12 @@ export function travelReimbursementReceiptEmail(r: {
   trip_date: string;
   tolls_cents: number;
   parking_cents: number;
+  /** An Uber or Lyft the staff member paid for; its line is only in the email of a ride. */
+  ride_fare_cents: number;
   total_cents: number | null;
   attachments: number;
 }): Mail {
-  const receipted = r.tolls_cents + r.parking_cents;
+  const receipted = r.tolls_cents + r.parking_cents + r.ride_fare_cents;
   return {
     subject: `${SUBJECT_PREFIX} ${KIND_RECEIPT}: ${r.employee}, ${r.trip_date}, ${money(receipted)}`,
     text: [
@@ -46,6 +50,7 @@ export function travelReimbursementReceiptEmail(r: {
       `Trip date: ${r.trip_date}`,
       `Tolls: ${money(r.tolls_cents)}`,
       `Parking: ${money(r.parking_cents)}`,
+      ...(r.ride_fare_cents > 0 ? [`Ride fare: ${money(r.ride_fare_cents)}`] : []),
       `Amount: ${money(receipted)}`,
       `Travel Reimbursement total: ${money(r.total_cents)}`,
       `Travel Reimbursement ID: ${r.id}`,
