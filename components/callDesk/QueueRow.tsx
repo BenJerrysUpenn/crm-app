@@ -6,6 +6,7 @@ import RecordingUploader from "./RecordingUploader";
 import {
   dispositionLabel,
   DNC_STATUS_LABEL,
+  REGISTRY_STATUS_LABEL,
   type CallDeskRow,
   type Disposition,
 } from "@/lib/callDesk/types";
@@ -13,6 +14,8 @@ import type { FacetKey } from "@/lib/callDesk/filters";
 import {
   BLOCK_HINT,
   BLOCK_LABEL,
+  registryExempt,
+  registryStatus,
   RISK_HINT,
   type BlockReason,
   type CallRisk,
@@ -50,12 +53,6 @@ function WindowLine({ row }: { row: CallDeskRow }) {
         window until {fmtEasternDate(row.ebr_expires_on)}
       </span>
     );
-  if (row.dnc_status === "clear")
-    return (
-      <span className="text-[11px] text-emerald-400/80">
-        expired · scrubbed clear
-      </span>
-    );
   return (
     <span className="text-[11px] text-amber-400/90">
       {row.ebr_expires_on
@@ -73,6 +70,25 @@ function LostBadge() {
       className="inline-block text-[11px] px-2 py-0.5 rounded border bg-slate-500/20 text-slate-300 border-slate-500/40 whitespace-nowrap"
     >
       Lost (still emailed)
+    </span>
+  );
+}
+
+/** "Not on the national list · Dec 3, 2026", or in amber why it was not checked. */
+function RegistryLine({ row }: { row: CallDeskRow }) {
+  const status = registryStatus(row);
+  if (status === "listed" && registryExempt(row))
+    return (
+      <span className="text-[11px] text-amber-400/90">
+        {REGISTRY_STATUS_LABEL.listed} · may call, booked with us
+      </span>
+    );
+  return (
+    <span
+      className={`text-[11px] ${status === "not_listed" ? "text-slate-500" : "text-amber-400/90"}`}
+    >
+      {REGISTRY_STATUS_LABEL[status]}
+      {row.registry_obtained_on ? ` · ${fmtEasternDate(row.registry_obtained_on)}` : ""}
     </span>
   );
 }
@@ -507,13 +523,27 @@ function RowDetails({
             </>
           )}
         </dd>
-        <dt className="text-slate-500">Registry scrub</dt>
+        <dt className="text-slate-500">National list</dt>
+        <dd className="text-slate-300">
+          <TapFilter
+            onFacetTap={onFacetTap}
+            facetKey="registry_status"
+            value={registryStatus(row)}
+            what={REGISTRY_STATUS_LABEL[registryStatus(row)]}
+          >
+            {REGISTRY_STATUS_LABEL[registryStatus(row)]}
+          </TapFilter>
+          {row.registry_obtained_on
+            ? ` · copy of ${fmtEasternDate(row.registry_obtained_on)}`
+            : ""}
+        </dd>
+        <dt className="text-slate-500">Other lists</dt>
         <dd className="text-slate-300">
           <TapFilter
             onFacetTap={onFacetTap}
             facetKey="dnc_status"
             value={row.dnc_status ?? "unknown"}
-            what={`scrub ${DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}`}
+            what={DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}
           >
             {DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}
           </TapFilter>
@@ -638,6 +668,9 @@ export function ProspectCard({
             <div>
               <WindowLine row={row} />
             </div>
+            <div>
+              <RegistryLine row={row} />
+            </div>
           </div>
           {/* "Birthday Party · Sundae Party" — event type first and readable,
               package second and muted (bj-finance #414). */}
@@ -731,6 +764,9 @@ export function ProspectTableRow({
           {row.phone || "—"}
           <div>
             <WindowLine row={row} />
+          </div>
+          <div>
+            <RegistryLine row={row} />
           </div>
         </td>
         <td className="px-3 py-3 text-sm text-slate-300">

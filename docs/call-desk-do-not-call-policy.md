@@ -42,8 +42,11 @@ Two things this table does **not** say, both deliberate:
   where we call from, so 12 months and 90 days is what we use everywhere.
 
 **Never call**, whatever the table says: a number on our internal do-not-call
-list, a number on the national registry, a number on the Pennsylvania state
-list. Those three are permanent and beat every window.
+list or on the Pennsylvania state list. Those two beat every window.
+
+**A number on the national registry** may be called only on a booking inside its
+12 months (47 C.F.R. §64.1200(f)(5) and (f)(15)(ii)). A reply or an enquiry is
+not enough. The desk blocks every other listed number.
 
 ## 3. When calls may be made
 
@@ -111,24 +114,26 @@ Out-of-window numbers may only be dialled after a scrub against **both** the
 national registry (telemarketing.donotcall.gov) and the **Pennsylvania state
 list**, and only for **31 days** after it (16 C.F.R. §310.4(b)(3)(iv)).
 
-Loading a scrub: `/call-desk/dnc-import`, paste the file, pick the list. A
-matching number is flagged with the registry it appeared on and can never be
-dialled from the desk again. A non-matching number is marked "scrubbed clear"
-only when the file is complete for our area codes — a partial file never clears
-anyone, and a number a registry or a customer has already flagged is never
-cleared by any import.
+**The national registry.** We hold a copy for the area codes we subscribe to.
+Every 4 weeks a manager downloads the full lists and loads them at
+`/call-desk/dnc-import`. The desk checks every number against that copy each
+time it shows it and again when Call now is tapped, blocks a listed number, and
+keeps the answer and the copy's date with the call. A number in an area code we
+do not hold, or checked against a copy over 31 days old, is shown as **not
+checked**. When a copy lapses the desk shows a banner and the owner is emailed.
 
-**Open — needs the subscriptions.** Neither list is held yet, which is why most
-of the queue reads "expired" today.
+**The Pennsylvania list.** Loaded at the same page when we hold it. A matching
+number can never be dialled from the desk again. A non-matching number is marked
+as not on the list only when the file is complete, and a number a list or a
+customer has already flagged is never cleared by any import.
 
-The desk no longer refuses those rows (bj-finance #424, Alina 2026-09-10). An
-out-of-window number is dialled from a **striped green-and-grey** Call now
-button instead of a solid green one, and the call is written to
-`outreach_events` with `outside_window: true`, so the record shows the cold
-call was made knowingly. The obligation in this section is unchanged: a
-registry-listed residential number must not be dialled, and a scrub inside 31
-days is how you know it is not one. The button now marks that duty rather than
-enforcing it, and the flag on the event is what an audit reads.
+The two are separate: a not-listed answer from the national registry says
+nothing about Pennsylvania's own list.
+
+A number outside its window that no list blocks is dialled from a **striped
+green-and-grey** Call now button instead of a solid green one, and the call is
+written to `outreach_events` with `outside_window: true`, so the record shows
+the cold call was made knowingly (bj-finance #424, 2026-09-10).
 
 ## 7. Records
 
@@ -136,7 +141,9 @@ enforcing it, and the flag on the event is what an audit reads.
 | --- | --- | --- |
 | Every call, with who placed it, when, and its outcome | `outreach_events`, `event = 'called'` | 5 years |
 | Do-not-call requests | `outreach_suppression` (email and phone) | permanent (built to Delaware's 10-year standard, 6 Del. C. §2506A) |
-| Registry scrub dates | `outreach_prospects.dnc_status` / `dnc_checked_at` | 5 years |
+| Registry copies loaded, with date and who loaded them | `dnc_registry_imports` | 5 years |
+| What the registry said about each number called | `registry_status` / `registry_obtained_on` on the call | 5 years |
+| Pennsylvania list checks | `outreach_prospects.dnc_status` / `dnc_checked_at` | 5 years |
 | This policy and its training records | this file, in the crm-app repository | 5 years after the last call |
 | Call recordings (only with spoken consent, Pennsylvania is all-party) | Supabase `call-recordings` bucket | 5 years |
 

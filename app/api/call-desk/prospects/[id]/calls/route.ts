@@ -4,6 +4,7 @@ import {
   BLOCK_EXPLANATION,
   callBlockReason,
   callRisk,
+  registryStatus,
 } from "@/lib/callDesk/compliance";
 import type { CallDeskRow, CalledDetail } from "@/lib/callDesk/types";
 
@@ -122,6 +123,10 @@ export async function POST(
     detail.outside_window = true;
     if (row.ebr_expires_on) detail.ebr_expires_on = row.ebr_expires_on;
   }
+
+  // Which registry copy this number was checked against, kept with the call.
+  detail.registry_status = registryStatus(row);
+  if (row.registry_obtained_on) detail.registry_obtained_on = row.registry_obtained_on;
 
   const { data, error } = await supabase
     .from("outreach_events")

@@ -18,19 +18,21 @@
 //     runs on what the customer did, never on what we sent.
 //   * Internal do-not-call list. Permanent, phone-keyed, beats every window
 //     (47 C.F.R. §64.1200(d)(3)).
-//   * Registry scrub. A number outside its window is a cold call, which the
-//     policy says needs the national and Pennsylvania registries scrubbed
-//     within the last 31 days (16 C.F.R. §310.4(b)(3)(iv)). Since #424 the
-//     desk marks that case rather than blocking it: `callRisk` returns
-//     'outside_window', the button goes striped, and the call is recorded
-//     with `outside_window: true`. Honouring the scrub rule is the caller's,
-//     not the button's.
+//   * National Do Not Call Registry. The view looks every number up in our copy
+//     of the registry each time it is read (supabase/crm/022). A listed number is
+//     blocked unless our own records show a booking inside the purchase window
+//     (`registryExempt`). A number we could not check (no copy for its area code,
+//     or a copy over 31 days old, 16 C.F.R. §310.4(b)(3)(iv)) is shown as not
+//     checked and stays callable.
+//   * Cold calls. A number outside its window is a cold call. The desk marks it
+//     rather than blocking it (#424): `callRisk` returns 'outside_window', the
+//     button goes striped, and the call is recorded with `outside_window: true`.
 //   * Hours. 9 a.m. – 7 p.m. Eastern, Monday to Saturday, never on a US
 //     federal legal holiday. That is PA Act 47 of 2026 (effective 2026-10-18),
 //     adopted early because it is the tightest of PA / NJ / federal and it
 //     saves changing habits in October.
 
-import type { CallDeskRow } from "./types";
+import type { CallDeskRow, RegistryStatus } from "./types";
 
 export const TZ = "America/New_York";
 
@@ -193,10 +195,8 @@ export type BlockReason =
  * So the out-of-window case stopped being a block and became a *risk*: the
  * button stays live, wears diagonal green-and-grey stripes instead of solid
  * green, and the event we write records `outside_window: true` so the log
- * says the cold call was made knowingly. The lawful obligation is unchanged —
- * the policy still requires a national and Pennsylvania registry scrub before
- * dialling a registry-listed residential number — but honouring it is the
- * caller's job now, not the button's.
+ * says the cold call was made knowingly. A number on the national registry is a
+ * block, not a risk (`callBlockReason`).
  */
 export type CallRisk = "outside_window";
 
@@ -205,18 +205,38 @@ function daysBetween(earlier: Date, later: Date): number {
   return Math.floor((later.getTime() - earlier.getTime()) / 86_400_000);
 }
 
+/** The registry's answer for a row. Before supabase/crm/022 is applied the view
+ *  carries none, which is the same as not covered: nobody has been checked. */
+export function registryStatus(
+  row: Pick<CallDeskRow, "registry_status">,
+): RegistryStatus {
+  return row.registry_status ?? "not_covered";
+}
+
 /**
- * A registry scrub that says "not listed" and is still fresh. This is the only
- * thing that lets an out-of-window number be dialled: a cold call is lawful
- * once the number has been checked against the registries inside 31 days.
- * Note that "clear" only means the last import did not list it — the policy
- * (docs/call-desk-do-not-call-policy.md) requires BOTH the national and the
- * Pennsylvania lists to have been imported before this is worth anything.
+ * May a number on the national registry still be called? Only on a booking whose
+ * event is inside the purchase window: 12 months here, against the 18 months the
+ * registry's own rules allow (47 C.F.R. §64.1200(f)(5)). An enquiry does not
+ * count. The desk's enquiry clock runs from any reply, "no thanks" included, so
+ * it does not prove that the person asked us for anything.
  */
-export function hasFreshScrub(
-  row: Pick<CallDeskRow, "dnc_status" | "dnc_checked_at">,
+export function registryExempt(
+  row: Pick<CallDeskRow, "purchase_expires_on">,
   now: Date = new Date(),
 ): boolean {
+  return (row.purchase_expires_on ?? "") >= partsIn(now, TZ).ymd;
+}
+
+/**
+ * Checked against both lists inside 31 days and on neither. This turns an
+ * out-of-window number back into an ordinary call. `dnc_status` "clear" is the
+ * Pennsylvania half, set by a complete import of that list.
+ */
+export function hasFreshScrub(
+  row: Pick<CallDeskRow, "dnc_status" | "dnc_checked_at" | "registry_status">,
+  now: Date = new Date(),
+): boolean {
+  if (registryStatus(row) !== "not_listed") return false;
   if (row.dnc_status !== "clear") return false;
   if (!row.dnc_checked_at) return false;
   const checked = new Date(row.dnc_checked_at);
@@ -248,6 +268,7 @@ export function callBlockReason(
 ): BlockReason | null {
   if (row.phone_suppressed) return "phone_suppressed";
   if (row.dnc_status && DNC_BLOCKING.has(row.dnc_status)) return "dnc";
+  if (registryStatus(row) === "listed" && !registryExempt(row, now)) return "dnc";
   if (row.status === "called_lost") return "lost";
   if (!isWithinCallingHours(now)) return "hours";
   if (row.pending_disposition_event_id) return "pending_outcome";
@@ -296,7 +317,7 @@ export const BLOCK_HINT: Record<BlockReason, string> = {
 /** The striped button's tooltip — one sentence, and the honest word for it. */
 export const RISK_HINT: Record<CallRisk, string> = {
   outside_window:
-    "Outside the relationship window, not yet scrubbed against the registries. Calling is allowed but is a cold call.",
+    "Outside the relationship window. Calling is allowed but is a cold call.",
 };
 
 /** The longer version, for the row's expanded details and the API response. */
@@ -311,6 +332,26 @@ export const BLOCK_EXPLANATION: Record<BlockReason, string> = {
   pending_outcome:
     "The last call to this prospect has no outcome recorded. Log it before dialling again.",
 };
+
+/* the registry copy ------------------------------------------------------ */
+
+/**
+ * The one-line warning over the desk when registry checks have lapsed, or null.
+ * `rows` is the whole queue. A copy for some area codes and not others is the
+ * normal state and is shown on each row instead.
+ */
+export function registryWarning(
+  rows: Pick<CallDeskRow, "registry_status" | "registry_obtained_on">[],
+): string | null {
+  const stale = rows.filter((r) => registryStatus(r) === "stale").length;
+  if (stale > 0)
+    return `Our copy of the national Do Not Call list is over ${SCRUB_MAX_AGE_DAYS} days old, so ${
+      stale === 1 ? "1 number is" : `${stale} numbers are`
+    } not checked.`;
+  if (rows.length > 0 && rows.every((r) => !r.registry_obtained_on))
+    return "No copy of the national Do Not Call list is loaded, so no number here has been checked.";
+  return null;
+}
 
 /* the opening script ----------------------------------------------------- */
 

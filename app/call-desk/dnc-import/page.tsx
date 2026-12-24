@@ -2,15 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import TopBar from "@/components/TopBar";
 import DncImportForm from "@/components/callDesk/DncImportForm";
+import RegistryImportForm, { type RegistryCopy } from "@/components/callDesk/RegistryImportForm";
 
 export const dynamic = "force-dynamic";
 
-// /call-desk/dnc-import — load a do-not-call registry scrub (bj-finance #420).
-//
-// Deliberately plain and deliberately unlinked from the call desk's main
-// chrome: this is run a handful of times a year by whoever holds the registry
-// subscriptions, not by the person working the queue. Manager-only, like every
-// page here (middleware.ts).
+// /call-desk/dnc-import — load the do-not-call lists: the national registry
+// every 4 weeks, and the Pennsylvania state list (bj-finance #420). The call desk links here when the national copy lapses.
+// Manager-only, like every page here (middleware.ts).
 export default async function DncImportPage() {
   const supabase = createClient();
   const {
@@ -21,10 +19,23 @@ export default async function DncImportPage() {
     redirect("/login");
   }
 
+  // Newest first, so the first row seen for an area code is the copy in force.
+  const { data } = await supabase
+    .from("dnc_registry_imports")
+    .select("area_code, obtained_on, numbers, our_matches")
+    .order("id", { ascending: false })
+    .limit(500);
+  const copies = new Map<string, RegistryCopy>();
+  for (const c of (data ?? []) as RegistryCopy[])
+    if (!copies.has(c.area_code)) copies.set(c.area_code, c);
+
   return (
     <div className="min-h-screen flex flex-col">
       <TopBar email={user.email ?? ""} />
       <main className="flex-1 bg-slate-950">
+        <RegistryImportForm
+          copies={[...copies.values()].sort((a, b) => a.area_code.localeCompare(b.area_code))}
+        />
         <DncImportForm />
       </main>
     </div>
