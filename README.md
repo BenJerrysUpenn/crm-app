@@ -770,9 +770,9 @@ A day's projected
 sales are last year's in-store plus delivery sales on the same weekday 52 weeks earlier
 (`sales_daily_in_store`) times the trend factor; catering bookings never feed them. Last year's delivery is that day's
 own figure when on file (migration 61), else its in-store sales times the delivery share of the last 28 days before the
-week (or before today, for a week still ahead), which needs delivery on file for 14 of them (`deliveryShare`). With fewer,
+week (or before today, for a week still ahead), which needs delivery on file for 14 of them (`recentDelivery`). With fewer,
 as when a platform's payouts for the month are late, the share is over the latest 28 days on file in the last 84, and an amber
-line names those days (`recentDelivery`); with under 14 in the 84 the day is missing ("no delivery share"). A closed day
+line names the span of those days when a day of the week is estimated from them; with under 14 in the 84 the day is missing ("no delivery share"). A closed day
 (`resolveOpenWindow` in `lib/coverage.ts`: a Targets-tab closed day, a "Business closed" note, or a
 weekday the season closes, as the Labor Hours Planning card reads them) projects zero sales
 and so has no target, whatever last year did. If the closed-day reads fail, the page says so and
