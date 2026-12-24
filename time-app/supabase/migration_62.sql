@@ -19,7 +19,10 @@
 --
 -- WHAT THIS ADDS
 --   shift_types      Training, not in-store: it never covers the floor in the
---                    coverage check. Left as it is if a Training type exists.
+--                    coverage check. Left as it is if a Training type exists,
+--                    except that one the rollback retired is made active
+--                    again. A later re-run leaves a type retired in the app
+--                    retired.
 --   labor_daily_actuals (migration 46)
 --     training_hours of the day's hours, those on Training shifts. Never the
 --                    same hours as catering_hours or marketing_hours: the
@@ -39,6 +42,15 @@ select 'Training', '#92400e', 10, false
 where not exists (
   select 1 from public.shift_types where lower(btrim(name)) = 'training'
 );
+
+-- The rollback retires the type and drops the columns together, so a retired
+-- type with no columns is the rollback's.
+update public.shift_types set active = true
+where lower(btrim(name)) = 'training' and not active
+  and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'labor_daily_actuals' and column_name = 'training_hours'
+  );
 
 alter table public.labor_daily_actuals add column if not exists training_hours numeric(8,2);
 alter table public.labor_daily_actuals add column if not exists training_wages numeric(12,2);

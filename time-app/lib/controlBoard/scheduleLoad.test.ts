@@ -440,6 +440,14 @@ test("the month's Training shifts are read past the week shown, a person no long
   assert.deepEqual(load.training, { month: "2030-10", hours: 8, dollars: 128, budget: 300, notCounted: [] });
 });
 
+test("a Training type kept under another spelling still counts against the budget; a longer name does not", async () => {
+  const at4 = (id: number, position: string) => ({ id, employee_id: "p-twenty", starts_at: at("2030-10-15", 12), ends_at: at("2030-10-15", 16), position });
+  db.tables.shifts = [at4(1, "training"), at4(2, "Training "), at4(3, "Training room")];
+  const load = await loadScheduleLabor(createClient(), { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });
+  assert.ok(load.ready);
+  assert.equal(load.training?.hours, 8);
+});
+
 test("when the Training shifts cannot be read the page says so and shows no training figure", async () => {
   db.missingTables.push("shifts");
   const load = await loadScheduleLabor(createClient(), { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });

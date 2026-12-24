@@ -8,7 +8,7 @@
 -- verified". Every figure below is invented.
 --
 -- WHAT IS CHECKED
---   1. There is exactly one Training shift type and it is not in-store.
+--   1. There is exactly one Training shift type, active and not in-store.
 --   2. A day written without the split keeps both columns null; the split can
 --      then be set, up to exactly the day's hours with catering and marketing.
 --   3. Refused: hours without wages, wages without hours, a negative value,
@@ -29,6 +29,9 @@ begin
   end if;
   if (select in_store from public.shift_types where lower(btrim(name)) = 'training') then
     raise exception '1: Training should not be in-store';
+  end if;
+  if not (select active from public.shift_types where lower(btrim(name)) = 'training') then
+    raise exception '1: Training should be active, so it can be picked on the Schedule page';
   end if;
 
   insert into public.labor_daily_actuals (day, hours, wages, catering_premium, solo_close, period_start, period_end, source, built_by)

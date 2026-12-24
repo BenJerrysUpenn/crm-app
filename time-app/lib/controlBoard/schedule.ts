@@ -325,7 +325,7 @@ export function averageHourlyRate(people: Iterable<LaborPerson>): { avgRate: Der
 export type TrainingMonth = {
   /** YYYY-MM. */
   month: string;
-  /** Hours of Training shifts: trainees and trainers, open shifts included, salaried and overhead staff left out. */
+  /** Hours of Training shifts: hourly trainees and trainers, open shifts included. */
   hours: number;
   /** Those hours at each person's rate; open shifts at the average hourly rate. */
   dollars: number;
@@ -341,28 +341,38 @@ export type TrainingMonth = {
  * training budget"; "GM as a salaried person does not pull from training
  * bucket"). The budget is the one in force on the month's last day, so one
  * set during a month counts for that month. `shifts` may hold other work and
- * other months: only that month's Training shifts are read.
+ * other months: only that month's Training shifts are read. Pay type is read
+ * strictly, as in scheduleLabor: a person with none set is named in
+ * `notCounted` and out of the hours and the $, so a salaried manager whose
+ * pay type was never set does not draw on the budget.
  */
 export function trainingMonth(month: string, shifts: LaborShift[], people: Map<string, LaborPerson>, settings: SettingRow[]): TrainingMonth {
   const { avgRate } = averageHourlyRate(people.values());
   let hours = 0;
   let dollars = 0;
   const unpriced = new Map<string, number>();
+  const noPayType = new Map<string, number>();
   for (const s of shifts) {
     if (!positionIs(s, TRAINING_POSITION) || nyDate(s.starts_at).slice(0, 7) !== month) continue;
     const person = s.employee_id ? people.get(s.employee_id) : null;
     if (person?.pay_type === "salaried" || person?.overhead) continue;
     const h = hoursOf(s);
+    const who = s.employee_id ? person?.name ?? "Someone not on the Team page" : "open shifts";
+    if (s.employee_id && person?.pay_type !== "hourly") {
+      noPayType.set(who, (noPayType.get(who) ?? 0) + h);
+      continue;
+    }
     hours += h;
     const rate = s.employee_id ? Number(person?.hourly_rate ?? 0) : avgRate.value ?? 0;
     if (rate > 0) dollars += h * rate;
-    else {
-      const who = s.employee_id ? person?.name ?? "Someone not on the Team page" : "open shifts";
-      unpriced.set(who, (unpriced.get(who) ?? 0) + h);
-    }
+    else unpriced.set(who, (unpriced.get(who) ?? 0) + h);
   }
   const row = settingsInForce(settings, monthEnd(month)).get(TRAINING_BUDGET_KEY);
-  return { month, hours, dollars, budget: row ? Number(row.value) : null, notCounted: [...unpriced].map(([who, h]) => `${who}: no hourly rate (${hrs(h)})`) };
+  const notCounted = [
+    ...[...unpriced].map(([who, h]) => `${who}: no hourly rate (${hrs(h)})`),
+    ...[...noPayType].map(([who, h]) => `${who}: pay type not set on the Team page (${hrs(h)})`),
+  ];
+  return { month, hours, dollars, budget: row ? Number(row.value) : null, notCounted };
 }
 
 export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {

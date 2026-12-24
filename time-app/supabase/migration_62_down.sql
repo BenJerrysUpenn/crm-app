@@ -7,7 +7,8 @@
 -- Deploy the time app without the training split first: the Labor vs target
 -- card reads both columns, and bj-finance's day writer refuses to write
 -- until they exist. The Training shift type is retired, not deleted, so
--- shifts already on the schedule keep their label and colour.
+-- shifts already on the schedule keep their label and colour; applying 62
+-- again makes it active again.
 -- ============================================================================
 
 begin;

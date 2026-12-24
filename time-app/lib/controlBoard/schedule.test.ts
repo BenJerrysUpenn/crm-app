@@ -669,7 +669,13 @@ test("a month's training says what it cannot price, and that no budget is set", 
     shift(null, MON, "10:00", "12:00", "Training"),
   ], people, []);
   assert.deepEqual(t, {
-    month: "2030-10", hours: 7, dollars: 0, budget: null,
-    notCounted: ["New Hire: no hourly rate (4.0h)", "Someone not on the Team page: no hourly rate (1.0h)", "open shifts: no hourly rate (2.0h)"],
+    month: "2030-10", hours: 6, dollars: 0, budget: null,
+    notCounted: ["New Hire: no hourly rate (4.0h)", "open shifts: no hourly rate (2.0h)", "Someone not on the Team page: pay type not set on the Team page (1.0h)"],
   });
+});
+
+test("a person with no pay type set is named, and never draws on the training budget", () => {
+  const people = new Map<string, LaborPerson>([["mgr", { id: "mgr", name: "A Manager", hourly_rate: 12, pay_type: null, active: true }]]);
+  const t = trainingMonth("2030-10", [shift("mgr", MON, "10:00", "14:00", "Training"), shift("mgr", MON, "15:00", "16:00", "Training")], people, []);
+  assert.deepEqual(t, { month: "2030-10", hours: 0, dollars: 0, budget: null, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] });
 });

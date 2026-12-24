@@ -127,13 +127,13 @@ export async function loadScheduleLabor(
   return { ready: true, labor, training, problems };
 }
 
-/** The Training shifts around `month` (a day's slack each side for the time zone; trainingMonth keeps the month's own). */
+/** The Training shifts around `month` (a day's slack each side for the time zone; trainingMonth keeps the month's own, and only the shifts whose position is Training, case and spaces aside). */
 function loadTrainingShifts(supabase: SupabaseClient, month: string) {
   const first = `${month}-01`;
   return supabase
     .from("shifts")
     .select("id, employee_id, starts_at, ends_at, position")
-    .eq("position", TRAINING_POSITION)
+    .ilike("position", `%${TRAINING_POSITION}%`)
     .gte("starts_at", `${first}T00:00:00Z`)
     .lt("starts_at", `${addDays(first, 32)}T12:00:00Z`);
 }
