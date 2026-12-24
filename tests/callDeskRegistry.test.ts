@@ -22,14 +22,19 @@ const rpc = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => ({
     ...fakeClient(db, () => (signedIn ? { id: "u1", email: "caller@example.org" } : null)),
-    rpc: (...args: unknown[]) => ({ single: async () => rpc(...args) }),
+    rpc: (...args: unknown[]) => {
+      const answer = Promise.resolve(rpc(...args));
+      return Object.assign(answer, { single: () => answer });
+    },
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }), usePathname: () => "/call-desk/dnc-import" }));
 
 const calls = await import("@/app/api/call-desk/prospects/[id]/calls/route");
 const registry = await import("@/app/api/call-desk/dnc/registry/route");
-const { ProspectCard } = await import("@/components/callDesk/QueueRow");
+const paList = await import("@/app/api/call-desk/dnc/import/route");
+const { default: DncImportPage } = await import("@/app/call-desk/dnc-import/page");
+const { ProspectCard, ProspectTableRow } = await import("@/components/callDesk/QueueRow");
 const { default: RegistryImportForm } = await import("@/components/callDesk/RegistryImportForm");
 
 // A Tuesday, 11 a.m. Eastern: inside calling hours.
@@ -116,15 +121,15 @@ describe("the warning over the desk", () => {
 });
 
 describe("the row", () => {
-  const html = (r: CallDeskRow) =>
+  const html = (r: CallDeskRow, Row: typeof ProspectCard | typeof ProspectTableRow = ProspectCard) =>
     renderToStaticMarkup(
-      createElement(ProspectCard, {
+      createElement(Row, {
         row: r,
         pendingEventId: null,
         blockReason: callBlockReason(r, NOW),
         risk: callRisk(r, NOW),
         recordingEventId: null,
-        expanded: true,
+        expanded: false,
         onToggle() {},
         handlers: { callerEmail: "", onCall() {}, onLogOutcome() {}, onNote() {}, onRefresh() {}, onFacetTap() {}, onRecordingUploaded() {}, onReopen() {} },
       }),
@@ -136,8 +141,9 @@ describe("the row", () => {
     expect(listed).not.toContain("tel:");
   });
 
-  it("says why a number was not checked, and still offers the call", () => {
-    expect(html(row({ registry_status: "stale" }))).toContain("Not checked: our copy is too old");
+  it("says why a number was not checked, without opening the row, and still offers the call", () => {
+    for (const Row of [ProspectCard, ProspectTableRow])
+      expect(html(row({ registry_status: "stale" }), Row)).toContain("Not checked: our copy is too old");
     const uncovered = html(row({ registry_status: undefined, registry_obtained_on: null }));
     expect(uncovered).toContain("Not checked: area code not covered");
     expect(uncovered).toContain("tel:");
@@ -170,6 +176,12 @@ describe("POST /api/call-desk/prospects/:id/calls", () => {
     db.tables.call_desk_queue = [row()];
     await post();
     expect(db.tables.outreach_events[0].detail).toMatchObject({ registry_status: "not_listed", registry_obtained_on: "2026-11-20" });
+  });
+
+  it("records that a listed number was called on a booking", async () => {
+    db.tables.call_desk_queue = [row({ registry_status: "listed", purchase_expires_on: "2027-06-01" })];
+    expect((await post()).status).toBe(200);
+    expect(db.tables.outreach_events[0].detail).toMatchObject({ registry_status: "listed", registry_obtained_on: "2026-11-20" });
   });
 
   it("records a call to a number nobody could check as unchecked", async () => {
@@ -211,6 +223,20 @@ describe("POST /api/call-desk/dnc/registry", () => {
   });
 });
 
+describe("POST /api/call-desk/dnc/import", () => {
+  it("stamps the pasted numbers as the Pennsylvania list, whatever list the body names", async () => {
+    rpc.mockResolvedValue({ data: [{ numbers: 2, matched: 1, cleared: 0 }], error: null });
+    const body = { csv: "(215) 555-0100\n+1-215-555-0101", source: "national" };
+    const res = await paList.POST(new Request("http://x", { method: "POST", body: JSON.stringify(body) }));
+    expect(await res.json()).toEqual({ ok: true, mark_clear: false, numbers: 2, matched: 1, cleared: 0 });
+    expect(rpc).toHaveBeenCalledWith("call_desk_dnc_import", {
+      p_phones: ["2155550100", "2155550101"],
+      p_source: "pa_list",
+      p_mark_clear: false,
+    });
+  });
+});
+
 describe("the load page", () => {
   const form = (copies: Parameters<typeof RegistryImportForm>[0]["copies"]) =>
     renderToStaticMarkup(createElement(RegistryImportForm, { copies }));
@@ -221,5 +247,18 @@ describe("the load page", () => {
     expect(form([{ ...copy, obtained_on: "2026-10-31" }])).toContain("good for 0 more days");
     expect(form([{ ...copy, obtained_on: "2026-10-30" }])).toContain("too old to use");
     expect(form([])).toContain("No copy loaded yet.");
+  });
+
+  it("lists the newest load of each area code, in order", async () => {
+    db.tables.dnc_registry_imports = [
+      { id: 11, ...copy, obtained_on: "2026-10-25" },
+      { id: 12, ...copy, obtained_on: "2026-11-25" },
+      { id: 13, ...copy, area_code: "267", obtained_on: "2026-11-20" },
+    ];
+    const items = renderToStaticMarkup(await DncImportPage()).match(/<li>.*?<\/li>/g);
+    expect(items?.map((li) => li.replace(/<[^>]*>/g, ""))).toEqual([
+      "215: 1,200 numbers, downloaded Nov 25, 2026, good for 25 more days",
+      "267: 1,200 numbers, downloaded Nov 20, 2026, good for 20 more days",
+    ]);
   });
 });

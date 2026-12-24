@@ -76,8 +76,15 @@ describe("readRegistryFile", () => {
     expect(count((await readRegistryFile(zip({ "215.txt": many.join("\n") }))).get("215")!)).toBe(200_000);
   });
 
+  it("reads an XML list longer than one chunk without losing a number", async () => {
+    const many = Array.from({ length: 50_000 }, (_, i) => `<ph val='${String(i * 7).padStart(7, "0")}' />`);
+    const file = zip({ "215.xml": XML.replace("<ph val='5550100' />", many.join("")) });
+    expect(count((await readRegistryFile(file)).get("215")!)).toBe(50_001);
+  });
+
   it.each([
     ["a flat change list", new Blob(["2155550100,2026-12-01T00:00:00,A\n"]), /change list/],
+    ["a zipped change list", zip({ "215.txt": "2155550100,2026-12-01T00:00:00,A\n" }), /change list/],
     ["an XML change list", new Blob([XML.replace("full", "change")]), /change list/],
     ["a number cut short at the end", new Blob([FLAT + "215,55501"]), /Line 5 is not/],
     ["XML that stops early", new Blob([XML.replace("</list>", "")]), /cut off/],
