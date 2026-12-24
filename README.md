@@ -763,7 +763,8 @@ They stay in total hours and on the grid. **Training is out the same way**: a Tr
 false), so Check week still wants someone on an in-store shift beside a trainer. Under the block, a line shows the month's
 Training shifts, hours and $ at each person's rate (open ones at the average rate, salaried and overhead staff left out),
 against `budget.training` as in force on the month's last day; the month is the one most of the week falls in
-(`trainingMonth`). The line shows scheduled hours on past days too, not punches.
+(`trainingMonth`). Someone with no pay type set on the Team page is in neither its hours nor its $, and the line names
+them (it is not drawn with no budget set and no hours counted). The line shows scheduled hours on past days too, not punches.
 A day's projected
 sales are last year's in-store plus delivery sales on the same weekday 52 weeks earlier
 (`sales_daily_in_store`) times the trend factor; catering bookings never feed them. Last year's delivery is that day's
