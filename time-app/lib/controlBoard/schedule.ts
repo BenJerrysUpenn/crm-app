@@ -69,8 +69,9 @@
 
 import { boardOn } from "./board.ts";
 import type { Derived, Trend } from "./math.ts";
-import { inForce, ruleOn, TRAINING_BUDGET_KEY, type SalaryRow, type SettingRow } from "./settings.ts";
+import { ruleOn, settingsInForce, TRAINING_BUDGET_KEY, type SalaryRow, type SettingRow } from "./settings.ts";
 import type { SalariedProfile } from "./load.ts";
+import { monthEnd } from "../metrics/dates.ts";
 
 const TZ = "America/New_York";
 
@@ -359,9 +360,7 @@ export function trainingMonth(month: string, shifts: LaborShift[], people: Map<s
       unpriced.set(who, (unpriced.get(who) ?? 0) + h);
     }
   }
-  const [y, m] = month.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-  const row = inForce(settings.filter((r) => r.key === TRAINING_BUDGET_KEY), lastDay);
+  const row = settingsInForce(settings, monthEnd(month)).get(TRAINING_BUDGET_KEY);
   return { month, hours, dollars, budget: row ? Number(row.value) : null, notCounted: [...unpriced].map(([who, h]) => `${who}: no hourly rate (${hrs(h)})`) };
 }
 
