@@ -23,39 +23,40 @@ architecture_ground_truth:
       constraint.
   - path: docs/call-desk.md
     note: >-
-      557 lines. Not a rules file — a feature specification — but this is where the
-      repo's real code-shaped constraints live, and they are the ones a diff here can
-      actually violate. :45 prospect notes are append-only via RPC
-      call_desk_append_note. :53 do NOT use the service-role key for the outreach
-      tables; manager-only policies govern them — restated at :477-479, where the admin
-      client in lib/supabase/admin.ts "is reached only after the sign-in check and all
-      three" gates and "this is the only call-desk write that is not" manager-policy
-      governed. :103 an unresolved consent state means the UI must nag until it is
-      resolved. :245-247 the clear-flag RPC applies ONLY when mark_clear is passed, it
-      refuses to clear a suppression it did not set, and it "must never un-flag anyone.
-      The asymmetry is the point." :299 the block reason is re-computed server-side from
-      call_desk_queue, never from the client, and the route answers 409 when it is
-      non-null. :320 lost must never be conflated with a suppression. :447 the recording
-      upload consent gate is a hard requirement. :455-492 the undo and double-call
-      guard. :529 write semantics for the guided deal form must match
+      Not a rules file — a feature specification — but this is where the repo's real
+      code-shaped constraints live, and they are the ones a diff here can actually
+      violate. "Data": prospect notes are append-only via RPC call_desk_append_note, and
+      do NOT use the service-role key for the outreach tables; manager-only policies
+      govern them — restated in "Undo and double-call guard", where the admin client in
+      lib/supabase/admin.ts "is reached only after the sign-in check and all three" gates
+      and "this is the only call-desk write that is not" manager-policy governed; that
+      section also holds the undo and double-call guard. "`outreach_events` 'called'
+      row": an unresolved consent state means the UI must nag until it is resolved. "The
+      Pennsylvania state list": the clear-flag RPC applies ONLY when mark_clear is
+      passed, it refuses to clear a suppression it did not set, and it "must never
+      un-flag anyone. The asymmetry is the point." "API routes": the block reason is
+      re-computed server-side from call_desk_queue, never from the client, and the route
+      answers 409 when it is non-null. "Dispositions": lost must never be conflated with
+      a suppression. "Recording upload": the consent gate is a hard requirement. "Small
+      parties → cakes": write semantics for the guided deal form must match
       modules/db.py::create_deal in Catering-Manager, including is_outdoor never NULL.
   - path: docs/call-desk-do-not-call-policy.md
     note: >-
-      175 lines of legal policy. MOST OF IT IS POLICY FOR A PERSON MAKING A CALL, NOT A
-      CONSTRAINT ON A TYPESCRIPT DIFF, and cannot be violated by code — :82-90 (any
-      wording on any channel means stop; do not rebut, do not offer a discount, do not
-      ask why) and :105 (the suppression list must never be used as a marketing list)
-      govern conduct.
-      The subset a diff CAN violate is real but narrow: section 2, a number on the
-      national registry is called only on a booking inside its 12 months; :32 who may be called and the
-      31-day scrub window; :37-38 the warm window is measured on what the prospect DID,
-      never on what we sent; :41 Pennsylvania allows only 12 months (73 P.S. 2245) and
-      PA is the tighter rule; :51 never on a US federal legal holiday, and the 9am-7pm
-      Mon-Sat window, both of which are lib/ date arithmetic; :99 suppression entries
-      never expire; :109-117 out-of-window numbers may only be dialled after a scrub
-      against BOTH registries and only for 31 days after it, and a partial file never
-      clears anyone; :140 recordings only with spoken consent (Pennsylvania is
-      all-party) and a five-year retention. Cite the narrow subset or drop the finding.
+      Legal policy. MOST OF IT IS POLICY FOR A PERSON MAKING A CALL, NOT A CONSTRAINT ON
+      A TYPESCRIPT DIFF, and cannot be violated by code — section 5 (any wording on any
+      channel means stop; do not rebut, do not offer a discount, do not ask why; the
+      suppression list must never be used as a marketing list) governs conduct.
+      The subset a diff CAN violate is real but narrow. Section 2: who may be called and
+      the 31-day scrub window; a number on the national registry is called only on a
+      booking inside its 12 months; the warm window is measured on what the prospect
+      DID, never on what we sent; Pennsylvania allows only 12 months (73 P.S. 2245) and
+      PA is the tighter rule. Section 3: never on a US federal legal holiday, and the
+      9am-7pm Mon-Sat window, both of which are lib/ date arithmetic. Section 5:
+      suppression entries never expire. Section 6: out-of-window numbers may only be
+      dialled after a scrub against BOTH registries and only for 31 days after it, and a
+      partial file never clears anyone. Section 7: recordings only with spoken consent
+      (Pennsylvania is all-party) and a five-year retention. Cite the narrow subset or
+      drop the finding.
 
 documentation_reference: README.md
 
