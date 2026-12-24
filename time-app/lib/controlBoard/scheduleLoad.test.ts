@@ -237,16 +237,33 @@ test("with delivery on file for under 14 of the recent days, a day without its o
   assert.deepEqual(load.problems, [], "a short history is not a read failure");
   assert.equal(load.labor.days[0].targetHours.value, null);
   assert.equal(load.labor.days[0].short, "no delivery share");
-  assert.ok(load.labor.target.hours.needs.includes("delivery sales on file for at least 14 of the last 28 days"), load.labor.target.hours.needs.join(" | "));
+  assert.ok(load.labor.target.hours.needs.includes("delivery sales on file for at least 14 of the last 84 days"), load.labor.target.hours.needs.join(" | "));
+});
+
+test("with this month's delivery not on file yet, the target estimates delivery from the latest four weeks on file and says so", async () => {
+  returnOnlySelectedColumnsOf("sales_daily_in_store");
+  // The 28 days before today have none; the 28 before them are at 10%.
+  setRecent([...recent(28, null), ...recent(28, "100.00", "2030-09-11")]);
+  const week = { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] };
+  const load = await loadScheduleLabor(createClient(), week);
+  assert.ok(load.ready);
+  assert.ok(Math.abs((load.labor.days[0].projectedSales.value ?? 0) - 1_210) < 1e-6, "(1,000 + 1,000 x 10%) x 1.1");
+  assert.deepEqual(load.problems, ["Recent delivery sales are not on file yet, so the target estimates delivery from Thu, Aug 15, 2030 to Wed, Sep 11, 2030."]);
+
+  // With last year's own delivery on file for the days on file, nothing is estimated and nothing is said.
+  for (const r of db.tables.sales_daily_in_store as Record<string, unknown>[]) if (String(r.day) < "2030-01-01") r.delivery = "200.00";
+  const own = await loadScheduleLabor(createClient(), week);
+  assert.ok(own.ready);
+  assert.deepEqual(own.problems, []);
 });
 
 test("when only the recent daily sales cannot be read the line says so, and a day without its own delivery has no target", async () => {
-  // Refuse the second read of the table: the 28 days before today.
+  // Refuse the second read of the table: the 84 days before today.
   const project = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.pathname === "/rest/v1/sales_daily_in_store" && url.searchParams.getAll("day").includes("gte.2030-09-12")) {
+    if (url.pathname === "/rest/v1/sales_daily_in_store" && url.searchParams.getAll("day").includes("gte.2030-07-18")) {
       return Response.json({ code: "42501", details: null, hint: null, message: "permission denied" }, { status: 403 });
     }
     return project(request);
@@ -437,7 +454,7 @@ test("the month's Training shifts are read past the week shown, a person no long
   const load = await loadScheduleLabor(createClient(), { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });
   assert.ok(load.ready);
   assert.deepEqual(load.problems, []);
-  assert.deepEqual(load.training, { month: "2030-10", hours: 8, dollars: 128, budget: 300, notCounted: [] });
+  assert.deepEqual(load.training, { month: "2030-10", hours: 8, dollars: 128, budget: 300, notCounted: [], offBudget: [] });
 });
 
 test("a Training type kept under another spelling still counts against the budget; a longer name does not", async () => {

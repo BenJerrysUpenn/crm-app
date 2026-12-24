@@ -21,7 +21,7 @@ import { BOOKED_STAGES, billedCrewHours, eventDay, isBooked, type DealRow } from
 import { loadBoard } from "./load";
 import { trendFactor } from "./math";
 import {
-  addDays, DELIVERY_SHARE_DAYS, deliveryShare, isMarketingDeal, scheduleLabor, TRAINING_POSITION, trainingMonth,
+  addDays, DELIVERY_LOOKBACK_DAYS, isMarketingDeal, longDay, recentDelivery, scheduleLabor, TRAINING_POSITION, trainingMonth,
   type CateringBooking, type LaborPerson, type LaborShift, type ScheduleLabor, type TrainingMonth,
 } from "./schedule";
 
@@ -79,14 +79,14 @@ export async function loadScheduleLabor(
 
   const dealIds = [...new Set(week.shifts.map((s) => s.deal_id).filter((id): id is number => id != null))];
 
-  // The delivery share: the four weeks before the week (or before today, for a week still ahead).
+  // The delivery share: the four weeks before the week (or before today, for a week still ahead), or the latest on file before that.
   const shareTo = addDays(trendDay, -1);
   const [absentRes, lastYearRes, recentRes, marketing, closedDays] = await Promise.all([
     absent.length
       ? supabase.from("profiles").select(PROFILE_COLUMNS).in("id", absent)
       : Promise.resolve({ data: [], error: null }),
     supabase.from("sales_daily_in_store").select("day, in_store, delivery").gte("day", addDays(weekStart, -364)).lte("day", addDays(weekEnd, -364)),
-    supabase.from("sales_daily_in_store").select("day, in_store, delivery").gte("day", addDays(shareTo, 1 - DELIVERY_SHARE_DAYS)).lte("day", shareTo),
+    supabase.from("sales_daily_in_store").select("day, in_store, delivery").gte("day", addDays(shareTo, 1 - DELIVERY_LOOKBACK_DAYS)).lte("day", shareTo),
     loadMarketingDeals(supabase, dealIds),
     loadClosedDays(supabase, dates),
   ]);
@@ -103,10 +103,14 @@ export async function loadScheduleLabor(
     if (r.delivery != null) deliveryByDay.set(r.day, Number(r.delivery));
   }
   if (recentRes.error) problems.push(`Recent daily sales could not be read, so last year's delivery is not known: ${recentRes.error.message}`);
-  const share = deliveryShare(((recentRes.data as SalesRow[] | null) ?? []).map((r) => ({ in_store: Number(r.in_store), delivery: r.delivery == null ? null : Number(r.delivery) })));
+  const { share, olderDays } = recentDelivery(((recentRes.data as SalesRow[] | null) ?? []).map((r) => ({ day: r.day, in_store: Number(r.in_store), delivery: r.delivery == null ? null : Number(r.delivery) })), shareTo);
 
   if (marketing.problem) problems.push(marketing.problem);
   if (closedDays.problem) problems.push(closedDays.problem);
+  // Said only when a day of this week is estimated from the share.
+  if (olderDays && dates.some((d) => !closedDays.closed.has(d) && inStoreByDay.has(addDays(d, -364)) && !deliveryByDay.has(addDays(d, -364)))) {
+    problems.push(`Recent delivery sales are not on file yet, so the target estimates delivery from ${longDay(olderDays.from)} to ${longDay(olderDays.to)}.`);
+  }
 
   const labor = scheduleLabor({
     dates,
