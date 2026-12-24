@@ -44,6 +44,9 @@ export type SettingSpec = {
   fields: FieldSpec[];
 };
 
+/** The training budget: what a month's Training shifts may cost in wages. */
+export const TRAINING_BUDGET_KEY = "budget.training";
+
 const pctField = (label: string, digits = 2): FieldSpec => ({ name: "value", kind: "pct", digits, label, inline: true });
 const capField = (label: string): FieldSpec => ({
   name: "wage_cap", kind: "money", digits: 0, label: `${label} wage cap`, before: "on the first", optional: true, inline: true,
@@ -80,6 +83,11 @@ export const SETTINGS: SettingSpec[] = [
       { name: "min_alone_hours", kind: "hours", digits: 2, label: "Closer alone at least", after: "hours" },
       { name: "out_at_or_after", kind: "time", digits: 0, label: "Clocks out at or after" },
     ],
+  },
+  // Training has its own budget and is out of the labor ratios (the owner, 2026-12-10).
+  {
+    key: TRAINING_BUDGET_KEY, label: "Training budget", unit: "dollars of wages a month, before employer taxes",
+    fields: [{ name: "value", kind: "money", digits: 2, label: "Training budget", after: "a month", inline: true }],
   },
   // Staffed hours (bj-finance #742 follow-up, ruled 2026-10-19): the open hours
   // widened by these minutes are what coverage is measured against

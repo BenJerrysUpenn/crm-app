@@ -500,7 +500,7 @@ views in the browser's localStorage. Sales targets come only from `public.sales_
 (migration 39): there is no copy in the page code, and when the read fails the sales widget
 draws no target or pace and says so. Cash, in-store sales, wages and closed months wait on the
 bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/laborTarget.ts`)
-reads `labor_daily_actuals` (migrations 46, 59 and 60), `sales_daily_in_store` (migration 41) and the control
+reads `labor_daily_actuals` (migrations 46, 59, 60 and 62), `sales_daily_in_store` (migration 41) and the control
 board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
 whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salaried labor, the sales are in-store plus
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
@@ -515,7 +515,9 @@ budget with no sales of its own): punches on a Marketing shift or on any shift o
 unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;
 a marketing shift's hours are never also catering hours. Each day's `catering_hours` and `catering_wages` (migration 59)
 stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
-are not taken off the actual. Salaried labor is the board's fixed payroll in force that day (the people salaried that
+are not taken off the actual. **Training never counts either** (the owner, 2026-12-10: its own shift type, with a budget,
+"not count against labor ratios"): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
+trainer's Training shifts alike, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
 catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours a quote billed
@@ -523,8 +525,8 @@ catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours 
 page's labor line"). Every board value is the one in force on the day, so a past week is judged by the board as it stood
 then. Variance hours price the variance at the week's own hourly cost per hour, since hourly hours are what the schedule
 can change. A Sunday-to-Saturday week shows only once it is over with all
-seven days of payroll, their catering and marketing split, and in-store and delivery sales on file, and hourly hours
-and hourly labor still above zero after the marketing work comes off, otherwise "n/a" with the reason (for a split
+seven days of payroll, their catering, marketing and training split, and in-store and delivery sales on file, and hourly hours
+and hourly labor still above zero after the marketing work and training come off, otherwise "n/a" with the reason (for a split
 or delivery missing, how many of the 7 days lack it). A deals read failure blanks the card, since catering sales are
 part of the sales. The card covers a range of weeks
 (`lib/metrics/weekRange.ts`), saved in the widget's settings as `from` and `to`, the Sundays of its first and last
@@ -535,11 +537,11 @@ pressed while the range is that month. Every save of a saved view goes through `
 (`lib/metrics/saveQueue.ts`), one at a time per view, in the order made: a save sent around it can land out of
 order and leave the older choice saved. Every card's week runs Sunday to Saturday, named by its Sunday (`weekOf` in
 `lib/metrics/dates.ts`), as the Schedule runs it. The Labour card (`lib/metrics/labour.ts`) sorts a punch into in-store,
-catering or marketing by its shift (`workKind`, the rule of the Schedule line and `labor_days.py`); a punch with no shift
-is in-store except where it overlaps the same person's unpunched catering or marketing shift. Its sales per
+catering, marketing or training by its shift (`workKind`, the rule of the Schedule line and `labor_days.py`); a punch with no shift
+is in-store except where it overlaps the same person's unpunched catering, marketing or training shift. Its sales per
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
-house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
+house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work and training put
 back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (web form, ad
 instant form, email, phone, referral, other); an ad instant form is `deals.source = 'ad_form'`; a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
 `deals.source`. Tests: `npm test` in `time-app/` includes
@@ -725,6 +727,7 @@ a missing input shows as missing, never as zero.
 | `tax.workers_comp` | dollars per $100 of wages | `class_code` |
 | `rule.catering_premium` | dollars added per catering hour | `cap_rate`: dollars an hour |
 | `rule.solo_close` | dollars a qualifying night | `min_alone_hours`, `out_at_or_after` (`HH:MM`) |
+| `budget.training` | dollars of wages a month, before employer taxes | |
 | `staffing.open_up_minutes`, `staffing.close_down_minutes` | whole minutes before opening / after closing | |
 
 The two `staffing.*` keys make staffed hours (bj-finance #742 follow-up): the open hours widened by the
@@ -757,7 +760,12 @@ taking it out of the labor percent on the scheduler in the same way"), taken out
 card takes them out: a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
 starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
 Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
-They stay in total hours and on the grid. The line shows scheduled hours on past days too, not punches.
+They stay in total hours and on the grid. **Training is out the same way** (the owner, 2026-12-10): a Training shift
+(migration 62), the trainee's or the trainer's, is not in Scheduled Hourly Labor and never covers the floor (`in_store` is
+false), so Check week still wants someone on an in-store shift beside a trainer. Under the block, a line shows the month's
+Training shifts, hours and $ at each person's rate (open ones at the average rate, salaried and overhead staff left out),
+against `budget.training` as in force on the month's last day; the month is the one most of the week falls in
+(`trainingMonth`). The line shows scheduled hours on past days too, not punches.
 A day's projected
 sales are last year's in-store plus delivery sales on the same weekday 52 weeks earlier
 (`sales_daily_in_store`) times the trend factor; catering bookings never feed them. Last year's delivery is that day's
@@ -821,6 +829,11 @@ yet, never the same hours as catering (the two together are never more than the 
 apply it BEFORE the app that reads them deploys (the card asks for both columns and says it could not load without
 them); until bj-finance has split a day, its week reads n/a. The same `rebuild` sets it on the days already published.
 Verify with `migration_60_verify.sql`; roll back with `migration_60_down.sql`.
+
+Migration 62 adds the Training shift type (not in-store) and each day's training split beside the other two:
+`training_hours` and `training_wages`, null on a day not split yet, never the same hours as catering or marketing. Apply it
+first, then deploy bj-finance's writer and run the same `rebuild`, then deploy the app: the card asks for both columns, and a
+week reads n/a until its days are split. Verify with `migration_62_verify.sql`; roll back with `migration_62_down.sql`.
 
 ### Labor Hours Planning (bj-finance #742)
 Apply `time-app/supabase/migration_47.sql` by hand in the Supabase SQL editor, after migration 46, BEFORE

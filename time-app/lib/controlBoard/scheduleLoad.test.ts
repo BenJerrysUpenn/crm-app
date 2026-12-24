@@ -419,3 +419,31 @@ for (const table of ["store_hours", "store_hours_exceptions", "annotations"]) {
     assert.ok(load.labor.days.every((d) => !d.closed));
   });
 }
+
+// ---------------------------------------------------------------------------
+// The training budget (the owner, 2026-12-10)
+// ---------------------------------------------------------------------------
+
+test("the month's Training shifts are read past the week shown, a person no longer active included, against the budget", async () => {
+  (db.tables.control_settings as object[]).push({ id: 8, key: "budget.training", value: "300", detail: {}, ...NOTE });
+  const training = (id: number, employee_id: string, day: string, position = "Training") => ({ id, employee_id, starts_at: at(day, 12), ends_at: at(day, 16), position });
+  db.tables.shifts = [
+    training(1, "p-twenty", "2030-10-01"), // 4h x 20, another week of October
+    training(2, "p-gone", "2030-10-31"), // 4h x 12
+    training(3, "p-twenty", "2030-09-30"), // September
+    training(4, "p-twenty", "2030-11-01"), // November
+    training(5, "p-twenty", "2030-10-15", "Scooper"),
+  ];
+  const load = await loadScheduleLabor(createClient(), { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });
+  assert.ok(load.ready);
+  assert.deepEqual(load.problems, []);
+  assert.deepEqual(load.training, { month: "2030-10", hours: 8, dollars: 128, budget: 300, notCounted: [] });
+});
+
+test("when the Training shifts cannot be read the page says so and shows no training figure", async () => {
+  db.missingTables.push("shifts");
+  const load = await loadScheduleLabor(createClient(), { weekStart: WEEK, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });
+  assert.ok(load.ready);
+  assert.equal(load.training, null);
+  assert.match(load.problems.join("; "), /Training shifts could not be read, so the training budget is not shown/);
+});

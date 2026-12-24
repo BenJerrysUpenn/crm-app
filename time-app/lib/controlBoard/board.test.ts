@@ -47,10 +47,10 @@ function filled(): BoardData {
 
 const find = (d: BoardData, id: string) => boardSections(d).flatMap((s) => s.lines).find((l) => l.id === id);
 
-test("the board is the eight categories, in order", () => {
+test("the board is the nine categories, in order", () => {
   assert.deepEqual(
     CATEGORIES.map((c) => c.title),
-    ["Sales estimate", "Cost targets", "Salaried payroll", "Hourly payroll", "Payroll taxes", "Schedule rules", "Staffed hours", "Trend"],
+    ["Sales estimate", "Cost targets", "Salaried payroll", "Hourly payroll", "Payroll taxes", "Schedule rules", "Training", "Staffed hours", "Trend"],
   );
   assert.equal(new Set(CATEGORIES.map((c) => c.id)).size, CATEGORIES.length);
 });

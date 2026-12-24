@@ -5,7 +5,7 @@
 
 import type { ReactNode } from "react";
 
-import type { ScheduleLabor } from "@/lib/controlBoard/schedule";
+import type { ScheduleLabor, TrainingMonth } from "@/lib/controlBoard/schedule";
 import { MISSING } from "@/lib/controlBoard/schedule";
 import type { ScheduleLaborLoad } from "@/lib/controlBoard/scheduleLoad";
 
@@ -57,6 +57,32 @@ export function remainingHourlyLabor(l: Pick<ScheduleLabor, "target" | "hourlyHo
     dollars: `${sign(dollars)}${usd(Math.abs(dollars))}`,
     negative: hours < 0 || dollars < 0,
   };
+}
+
+/** "December": the month a training budget is for. */
+const monthOf = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+
+/**
+ * The month's Training shifts against the training budget. Nothing is drawn
+ * for a month with no training and no budget.
+ */
+function TrainingLine({ t }: { t: TrainingMonth }) {
+  if (t.budget == null && t.hours === 0) return null;
+  const left = t.budget == null ? null : Math.round(t.budget - t.dollars);
+  return (
+    <div data-testid="training-line">
+      Training in {monthOf(t.month)}: <Strong>{h1(t.hours)}</Strong> scheduled, <Strong>{usd(t.dollars)}</Strong>
+      {left == null ? (
+        <>. No training budget is set; owners set it on the <TargetsLink />.</>
+      ) : (
+        <>
+          {" "}of the {usd(t.budget!)} budget,{" "}
+          {left < 0 ? <b className="text-rose-600 dark:text-rose-400">{usd(-left)} over</b> : <Strong>{usd(left)} left</Strong>}. Not in the hourly labor above.
+        </>
+      )}
+      {t.notCounted.length > 0 && <span className="text-rose-600 dark:text-rose-400"> Not in the $: {t.notCounted.join("; ")}.</span>}
+    </div>
+  );
 }
 
 /** Why the week's target is missing, in one line. */
@@ -128,6 +154,7 @@ export default function ScheduleLaborLine({ load }: { load: ScheduleLaborLoad })
         <div className="text-rose-600 dark:text-rose-400">Not in the $: {l.labor.notCounted.join("; ")}.</div>
       )}
       {l.labor.none && <div className="text-rose-600 dark:text-rose-400">Hourly labor $ missing: {l.labor.notCounted.join("; ")}.</div>}
+      {load.training && <TrainingLine t={load.training} />}
       {load.problems.map((p) => (
         <div key={p} className="text-amber-700 dark:text-amber-400">{p}</div>
       ))}

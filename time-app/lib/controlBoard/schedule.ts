@@ -41,7 +41,12 @@
 // catering premium and all: a Catering shift, a Marketing shift, and any
 // shift on a marketing deal (event type starting "Marketing", or stage
 // Closed Marketing Event; never also catering). They do not close for the
-// solo-close bonus either. The target is in-store only: nothing is added for
+// solo-close bonus either. Training is out the same way (the owner,
+// 2026-12-10: its own shift type with a budget, "not count against labor
+// ratios"): the trainee's Training shift and the trainer's, whatever deal it
+// is on. Neither runs the store. What a month's Training shifts cost is shown
+// against the training budget instead (trainingMonth below), salaried staff
+// left out. The target is in-store only: nothing is added for
 // a booked deal, so a deal's quote (labor_hours, staff_count) is never read
 // and a deal with no shifts, a pickup or a deal missing its quote fields
 // cannot move the line or make it missing. The page shows scheduled hours
@@ -64,7 +69,7 @@
 
 import { boardOn } from "./board.ts";
 import type { Derived, Trend } from "./math.ts";
-import { ruleOn, type SalaryRow, type SettingRow } from "./settings.ts";
+import { inForce, ruleOn, TRAINING_BUDGET_KEY, type SalaryRow, type SettingRow } from "./settings.ts";
 import type { SalariedProfile } from "./load.ts";
 
 const TZ = "America/New_York";
@@ -74,6 +79,9 @@ export const CATERING_POSITION = "Catering";
 
 /** The shift position of marketing work (lib/scheduleEvents.ts MARKETING_POSITION, which Node's test runner cannot import from here). */
 const MARKETING_POSITION = "Marketing";
+
+/** The shift position of training: the trainee's shift and the trainer's (migration 62). */
+export const TRAINING_POSITION = "Training";
 
 /** The stage a marketing event closes at. */
 const MARKETING_STAGE = "Closed Marketing Event";
@@ -91,11 +99,12 @@ const positionIs = (s: LaborShift, position: string) => (s.position ?? "").trim(
 
 /**
  * Which work a shift is, as the Labor vs target card splits its punches:
- * marketing (a Marketing position, or any shift on a marketing deal),
+ * training (a Training position, whatever deal it is on), marketing (a Marketing position, or any shift on a marketing deal),
  * catering (a Catering position on any other deal or none), else null:
  * in-store.
  */
-export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | null {
+export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | "training" | null {
+  if (positionIs(s, TRAINING_POSITION)) return "training";
   if (positionIs(s, MARKETING_POSITION) || (s.deal_id != null && marketingDeals.has(s.deal_id))) return "marketing";
   if (positionIs(s, CATERING_POSITION)) return "catering";
   return null;
@@ -310,12 +319,58 @@ export function averageHourlyRate(people: Iterable<LaborPerson>): { avgRate: Der
   return { avgRate, over: rated.length, unrated };
 }
 
+/** A month's Training shifts against the training budget. */
+export type TrainingMonth = {
+  /** YYYY-MM. */
+  month: string;
+  /** Hours of Training shifts: trainees and trainers, open shifts included, salaried and overhead staff left out. */
+  hours: number;
+  /** Those hours at each person's rate; open shifts at the average hourly rate. */
+  dollars: number;
+  /** The month's budget in dollars of wages; null when none is set. */
+  budget: number | null;
+  /** What is not in the $, in words. */
+  notCounted: string[];
+};
+
+/**
+ * What `month`'s Training shifts cost in wages, against the training budget
+ * (the owner, 2026-12-10: "the trainee and trainor both count towards
+ * training budget"; "GM as a salaried person does not pull from training
+ * bucket"). The budget is the one in force on the month's last day, so one
+ * set during a month counts for that month. `shifts` may hold other work and
+ * other months: only that month's Training shifts are read.
+ */
+export function trainingMonth(month: string, shifts: LaborShift[], people: Map<string, LaborPerson>, settings: SettingRow[]): TrainingMonth {
+  const { avgRate } = averageHourlyRate(people.values());
+  let hours = 0;
+  let dollars = 0;
+  const unpriced = new Map<string, number>();
+  for (const s of shifts) {
+    if (!positionIs(s, TRAINING_POSITION) || nyDate(s.starts_at).slice(0, 7) !== month) continue;
+    const person = s.employee_id ? people.get(s.employee_id) : null;
+    if (person?.pay_type === "salaried" || person?.overhead) continue;
+    const h = hoursOf(s);
+    hours += h;
+    const rate = s.employee_id ? Number(person?.hourly_rate ?? 0) : avgRate.value ?? 0;
+    if (rate > 0) dollars += h * rate;
+    else {
+      const who = s.employee_id ? person?.name ?? "Someone not on the Team page" : "open shifts";
+      unpriced.set(who, (unpriced.get(who) ?? 0) + h);
+    }
+  }
+  const [y, m] = month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const row = inForce(settings.filter((r) => r.key === TRAINING_BUDGET_KEY), lastDay);
+  return { month, hours, dollars, budget: row ? Number(row.value) : null, notCounted: [...unpriced].map(([who, h]) => `${who}: no hourly rate (${hrs(h)})`) };
+}
+
 export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   const { dates, people, settings } = input;
   const dateSet = new Set(dates);
   const shifts = input.shifts.filter((s) => dateSet.has(nyDate(s.starts_at)));
   const kind = (s: LaborShift) => workKind(s, input.marketingDeals);
-  // Catering and marketing work never put someone behind the counter.
+  // Catering, marketing and training never put someone behind the counter.
   const isInStore = (s: LaborShift) => {
     if (kind(s)) return false;
     const key = s.position?.trim();
@@ -336,7 +391,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   let openUnpriced = 0;
 
   for (const s of shifts) {
-    // Catering and marketing work are out of the line, whoever works it.
+    // Catering, marketing and training are out of the line, whoever works it.
     if (kind(s)) continue;
     const h = hoursOf(s);
     if (!s.employee_id) {

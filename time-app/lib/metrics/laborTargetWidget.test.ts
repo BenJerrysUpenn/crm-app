@@ -35,7 +35,7 @@ const pct = (v: number | null) => ({ value: v, needs: v == null ? ["Total payrol
 function wk(start: string, end: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
     start, end, available: true, why: [], sales: 4_800, inStoreSales: 3_900, deliverySales: 600, cateringSales: 300, hours: 70, hourlyHours: 70,
-    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0,
+    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0, trainingHours: 0, trainingOffset: 0,
     actual: 1_400, actualPct: 1_400 / 4_800, goalPct: pct(0.25), targetPct: pct(0.25), targetDollars: 1_200, varianceDollars: 200, varianceHours: 10, ...over,
   };
 }
@@ -139,7 +139,7 @@ test("the table behind Show numbers is the week-by-week table: sales by stream, 
   const t = table(DEFAULT);
   assert.match(
     t,
-    /Week Sales In-store Delivery Catering All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off/,
+    /Week Sales In-store Delivery Catering All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off Training taken off/,
   );
   // No catering crew or marketing work: both columns are blank.
   assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% \+\$200 \+10 h Oct 13/);
@@ -285,4 +285,11 @@ test("closed days are named as the shop had them: one day alone, scattered days 
   assert.match(cells, /\$350 \$50, Oct 9 29\.2%/);
   assert.match(cells, /\$350 \$100, Oct 14, Oct 16 \(Repairs, Holiday\) 29\.2%/);
   assert.match(cells, /n\/a n\/a 29\.2%/); // salaried and the closed-day salary both unknown, never $0
+});
+
+test("training is listed under Show numbers, and the card says it has its own budget (the owner, 2026-12-10)", () => {
+  const weeks = [wk("2030-10-06", "2030-10-12", { trainingHours: 8, trainingOffset: 160 })];
+  const t = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks, range: { from: "2030-10-06", to: "2030-10-06" } })));
+  assert.match(t, /\+10 h 8 h, \$160 all-in/);
+  assert.match(text(render({})), /Training has its own budget too, so punches on Training shifts, the trainee.s and the trainer.s, are taken off/);
 });

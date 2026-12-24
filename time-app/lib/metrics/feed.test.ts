@@ -67,7 +67,7 @@ function week(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWe
   end.setUTCDate(end.getUTCDate() + 6);
   return {
     start, end: end.toISOString().slice(0, 10), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500,
-    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200,
+    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
   };
@@ -138,4 +138,11 @@ test("closed month: tiles from the month close, LER on wages + employer tax, and
 test("weekly LER keeps the salary paid on closed days: it is still labor, though Labor vs target's bar leaves it out (Alina, 2026-12-09)", () => {
   const [r] = weeklyLer([week("2026-10-04", { closedSalary: 300, closedDays: [{ date: "2026-10-08", label: "Holiday" }] })], 0.25, null);
   assert.equal(r.labour, 2_500); // 2,000 open-day labor + 300 closed-day salary + 200 of marketing
+});
+
+test("weekly LER puts training back too: it is still labor of the business", () => {
+  const [r] = weeklyLer([week("2026-10-04", { trainingOffset: 300 })], 0.25, parseDaily(daily)!);
+  assert.equal(r.labour, 2_500); // 2,000 + 200 of marketing + 300 of training
+  const [unsplit] = weeklyLer([week("2026-10-04", { trainingOffset: null })], 0.25, parseDaily(daily)!);
+  assert.equal(unsplit.labour, null);
 });

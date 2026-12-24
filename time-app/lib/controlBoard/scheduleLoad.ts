@@ -19,9 +19,13 @@ import { loadStoreHoursSeasons, seasonHoursRows } from "@/lib/storeHoursSeasons"
 import { BOOKED_STAGES, billedCrewHours, eventDay, isBooked, type DealRow } from "@/lib/metrics/catering";
 import { loadBoard } from "./load";
 import { trendFactor } from "./math";
-import { addDays, DELIVERY_SHARE_DAYS, deliveryShare, isMarketingDeal, scheduleLabor, type CateringBooking, type LaborPerson, type LaborShift, type ScheduleLabor } from "./schedule";
+import {
+  addDays, DELIVERY_SHARE_DAYS, deliveryShare, isMarketingDeal, scheduleLabor, TRAINING_POSITION, trainingMonth,
+  type CateringBooking, type LaborPerson, type LaborShift, type ScheduleLabor, type TrainingMonth,
+} from "./schedule";
 
-export type ScheduleLaborLoad = { ready: true; labor: ScheduleLabor; problems: string[] } | { ready: false; reason: string };
+/** `training` is null when the month's Training shifts could not be read (a problem says so). */
+export type ScheduleLaborLoad = { ready: true; labor: ScheduleLabor; training: TrainingMonth | null; problems: string[] } | { ready: false; reason: string };
 
 type ProfileLike = {
   id: string;
@@ -60,13 +64,17 @@ export async function loadScheduleLabor(
   const weekEnd = dates[6];
   // The trend is the last full month before the week (or before today, for a week still ahead).
   const trendDay = weekStart < today ? weekStart : today;
-  const board = await loadBoard(supabase, trendDay);
+  // Training is budgeted by the month: the one most of the week falls in.
+  const month = dates[3].slice(0, 7);
+  const [board, trainingRes] = await Promise.all([loadBoard(supabase, trendDay), loadTrainingShifts(supabase, month)]);
   if (!board.ready) return { ready: false, reason: board.reason };
   const problems = [...board.problems];
+  if (trainingRes.error) problems.push(`Training shifts could not be read, so the training budget is not shown: ${trainingRes.error.message}`);
+  const trainingShifts = (trainingRes.data as LaborShift[] | null) ?? [];
 
-  // Everyone active, plus anyone on this week's shifts who is not (their shift still costs).
+  // Everyone active, plus anyone on this week's shifts or the month's training who is not (their shift still costs).
   const people = new Map<string, LaborPerson>(week.employees.map((e) => [e.id, laborPerson(e)]));
-  const absent = [...new Set(week.shifts.map((s) => s.employee_id).filter((id): id is string => !!id && !people.has(id)))];
+  const absent = [...new Set([...week.shifts, ...trainingShifts].map((s) => s.employee_id).filter((id): id is string => !!id && !people.has(id)))];
 
   const dealIds = [...new Set(week.shifts.map((s) => s.deal_id).filter((id): id is number => id != null))];
 
@@ -114,7 +122,19 @@ export async function loadScheduleLabor(
     marketingDeals: marketing.ids,
     closedDays: closedDays.closed,
   });
-  return { ready: true, labor, problems };
+  const training = trainingRes.error ? null : trainingMonth(month, trainingShifts, people, board.settings);
+  return { ready: true, labor, training, problems };
+}
+
+/** The Training shifts around `month` (a day's slack each side for the time zone; trainingMonth keeps the month's own). */
+function loadTrainingShifts(supabase: SupabaseClient, month: string) {
+  const first = `${month}-01`;
+  return supabase
+    .from("shifts")
+    .select("id, employee_id, starts_at, ends_at, position")
+    .eq("position", TRAINING_POSITION)
+    .gte("starts_at", `${first}T00:00:00Z`)
+    .lt("starts_at", `${addDays(first, 32)}T12:00:00Z`);
 }
 
 /**

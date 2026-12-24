@@ -245,7 +245,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener and Marketing.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -257,6 +257,13 @@ Marketing already exists in the live database. Any other environment gets it by
 running `supabase/migration_22.sql` in the Supabase SQL editor (after
 `migration_21.sql`). It only inserts the row if it is missing, so it is safe to
 re-run.
+
+**Training** is for the trainee and the trainer: put each of them on a Training
+shift. Neither counts as running the store, so *Check week* still asks for
+someone on an in-store shift at the same time. Training hours stay out of the
+hourly labor target and Labor vs target, and count against the training budget
+on the Targets tab instead (salaried staff never do). They do not share the
+in-store tip pool. `supabase/migration_62.sql` adds the type.
 
 
 ---
