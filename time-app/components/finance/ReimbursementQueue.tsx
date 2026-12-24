@@ -22,7 +22,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DecidedItem, QueueItem } from "@/lib/reimbursements/load";
-import { ADJUSTMENT_FIELDS, DECIDED_SHOWN, FIELD_LABEL, type AdjustmentField } from "@/lib/reimbursements/lifecycle";
+import { DECIDED_SHOWN, FIELD_LABEL, adjustableFields, type AdjustmentField } from "@/lib/reimbursements/lifecycle";
 import { reasonLabel } from "@/lib/reimbursements/events";
 import { decideRefusal, noMilesRefusal, fieldCents, dollarsText } from "@/lib/reimbursements/money";
 import { money } from "@/lib/payroll/paySheet";
@@ -64,8 +64,9 @@ export default function ReimbursementQueue({
   function open(p: Panel, item?: QueueItem) {
     setPanel(p);
     setReason("");
-    setField("mileage");
-    setAmount(item ? dollarsText(fieldCents(item.amounts, "mileage")) : "");
+    const first = item ? adjustableFields(item)[0] : "mileage";
+    setField(first);
+    setAmount(item ? dollarsText(fieldCents(item.amounts, first)) : "");
     setNote("");
     setEvidence(null);
     setMsg(null);
@@ -131,7 +132,7 @@ export default function ReimbursementQueue({
 
         {item.also.length > 0 && (
           <div className="text-sm rounded-md bg-amber-50 dark:bg-amber-500/10 border border-amber-300/60 dark:border-amber-500/30 px-3 py-2 text-amber-900 dark:text-amber-200">
-            Also submitted for this event: {item.also.map((a) => `${a.full_name ?? "someone"}, ${a.miles.toFixed(1)} mi`).join("; ")}
+            Also submitted for this event: {item.also.map((a) => `${a.full_name ?? "someone"}, ${a.ride_fare_cents > 0 ? `${money(a.ride_fare_cents)} Uber or Lyft` : `${a.miles.toFixed(1)} mi`}`).join("; ")}
           </div>
         )}
 
@@ -195,7 +196,7 @@ export default function ReimbursementQueue({
               <label className="block text-sm text-slate-700 dark:text-slate-300">
                 Amount
                 <select value={field} onChange={(e) => pickField(item, e.target.value as AdjustmentField)} className={INPUT}>
-                  {ADJUSTMENT_FIELDS.map((f) => (
+                  {adjustableFields(item).map((f) => (
                     <option key={f} value={f}>
                       {FIELD_LABEL[f]}
                     </option>

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CONFIRM_NO_RECEIPT, contentTypeOf, extOf, parseLyftRideReport, parseReimbursement, uploadPath } from "./submission.ts";
+import { CONFIRM_NO_RECEIPT, RIDE_NEEDS_RECEIPT, contentTypeOf, extOf, parseLyftRideReport, parseReimbursement, uploadPath } from "./submission.ts";
 
 const ME = "11111111-1111-1111-1111-111111111111";
 const TODAY = "2026-10-08";
@@ -35,6 +35,7 @@ test("typed miles for errands, with the note", () => {
       end_at_store: null,
       tolls_cents: 0,
       parking_cents: 0,
+      ride_fare_cents: 0,
       receipt_paths: [],
       no_receipt_confirmed: false,
     },
@@ -106,6 +107,31 @@ test("nothing to pay is refused: no miles, tolls or parking", () => {
   const r = parseReimbursement({ ...typed, mileage: { mode: "typed", miles: "0" } }, ctx);
   assert.equal(r.ok, false);
   assert.equal(parseReimbursement({ ...typed, mileage: { mode: "typed", miles: "0" }, tolls: "2", no_receipt_confirmed: true }, ctx).ok, true);
+});
+
+test("an Uber or Lyft they paid for: its fare and Receipt, on any Reason, and no miles, tolls or parking", () => {
+  const ride = { ...typed, mileage: { mode: "ride", miles: "40" }, ride_fare: "$18.34", tolls: "5", parking: "9", receipt_paths: [`${ME}/receipts/a.jpg`] };
+  const r = parseReimbursement(ride, ctx);
+  assert.deepEqual(r, {
+    ok: true,
+    value: {
+      reason_kind: "errands", event_id: null, reason_note: "Restaurant Depot, cones", trip_date: "2026-10-06", mileage_mode: "ride",
+      miles: 0, stops: null, start_at_store: null, end_at_store: null, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 1834,
+      receipt_paths: [`${ME}/receipts/a.jpg`], no_receipt_confirmed: false,
+    },
+  });
+  const event = parseReimbursement({ ...ride, reason: { kind: "catering_event", event_id: 77 } }, ctx);
+  assert.equal(event.ok && event.value.mileage_mode, "ride", "a Catering Event ride is not put on the deal's miles");
+});
+
+test("an Uber or Lyft they paid for is refused with no Receipt, even confirmed, and with no fare", () => {
+  const ride = { ...typed, mileage: { mode: "ride" }, ride_fare: "18.34", receipt_paths: [`${ME}/receipts/a.jpg`] };
+  assert.deepEqual(parseReimbursement({ ...ride, receipt_paths: [], no_receipt_confirmed: true }, ctx), { ok: false, error: RIDE_NEEDS_RECEIPT });
+  assert.equal(parseReimbursement({ ...ride, receipt_paths: ["someone-else/receipts/a.jpg"] }, ctx).ok, false);
+  for (const fare of [undefined, "", "0", "-4", "about 20"]) {
+    const r = parseReimbursement({ ...ride, ride_fare: fare }, ctx);
+    assert.match(!r.ok ? r.error : "", /what the ride cost/, String(fare));
+  }
 });
 
 test("Receipts must be the staff member's own uploads", () => {

@@ -8,7 +8,9 @@
 //   Trip date   defaults to the Catering Event's date.
 //   How         Personal car: Mileage, optional tolls and parking, and
 //               Receipts. Lyft: Lyft ride report screenshots only; Filed at
-//               once and nothing is paid back.
+//               once and nothing is paid back. Uber or Lyft (I paid): what
+//               the ride cost and its Receipt, both required (the owner,
+//               2026-12-24).
 //   Mileage     Groceries / errands: typed, or destinations with "Start at
 //               the store" and "End at the store" each on by default. A
 //               Catering Event: nothing to type (the owner, 2026-11-16). The
@@ -36,7 +38,7 @@ import {
 import { placeLabel, routeEnds } from "@/lib/reimbursements/routeMiles";
 import type { ReasonKind } from "@/lib/reimbursements/events";
 import type { WithAmounts } from "@/lib/reimbursements/server";
-import { contentTypeOf } from "@/lib/reimbursements/submission";
+import { RIDE_NEEDS_RECEIPT, contentTypeOf } from "@/lib/reimbursements/submission";
 import { BUTTON, FilePreviews, INPUT, PRIMARY, staffFileHref, uploadFile, type PickedFile } from "./shared";
 
 type PickedEvent = { id: number; date: string; label: string; mileage_cap?: MileageCap | null };
@@ -76,7 +78,8 @@ export default function ReimbursementForm({
   const [results, setResults] = useState<PickedEvent[] | null>(null);
   const [note, setNote] = useState(editing?.reason_note ?? "");
   const [tripDate, setTripDate] = useState(editing?.trip_date ?? today);
-  const [how, setHow] = useState<"car" | "lyft">("car");
+  const [how, setHow] = useState<"car" | "lyft" | "ride">(editing?.mileage_mode === "ride" ? "ride" : "car");
+  const [fare, setFare] = useState(centsText(editing?.ride_fare_cents ?? 0));
   const [mileageMode, setMileageMode] = useState<"typed" | "destinations">(editing?.mileage_mode === "destinations" ? "destinations" : "typed");
   const [miles, setMiles] = useState(editing && editing.mileage_mode === "typed" ? String(Number(editing.miles)) : "");
   const [stops, setStops] = useState<string[]>(editing?.stops?.length ? editing.stops : [""]);
@@ -186,10 +189,13 @@ export default function ReimbursementForm({
       return onDone(r.payload.emailed ? "Lyft ride report filed and sent to receipts@." : "Lyft ride report filed.");
     }
 
+    const ride = how === "ride";
+    if (ride && !centsFromDollars(fare)) return setErr("Type what the ride cost, like 18.40.");
+    if (ride && receipts.length === 0) return setErr(RIDE_NEEDS_RECEIPT);
     const t = centsFromDollars(tolls) ?? 0;
     const p = centsFromDollars(parking) ?? 0;
     let confirmed = false;
-    if ((t > 0 || p > 0) && receipts.length === 0) {
+    if (!ride && (t > 0 || p > 0) && receipts.length === 0) {
       if (!window.confirm(CONFIRM_NO_RECEIPT)) return;
       confirmed = true;
     }
@@ -197,13 +203,14 @@ export default function ReimbursementForm({
       reason: reasonBody(),
       trip_date: tripDate,
       // A Catering Event's miles are the deal's: the server reads them, whatever is sent.
-      mileage: isEvent
-        ? { mode: "deal" }
-        : mileageMode === "typed"
-          ? { mode: "typed", miles }
-          : { mode: "destinations", stops, start_at_store: startAtStore, end_at_store: endAtStore },
-      tolls,
-      parking,
+      mileage: ride
+        ? { mode: "ride" }
+        : isEvent
+          ? { mode: "deal" }
+          : mileageMode === "typed"
+            ? { mode: "typed", miles }
+            : { mode: "destinations", stops, start_at_store: startAtStore, end_at_store: endAtStore },
+      ...(ride ? { ride_fare: fare } : { tolls, parking }),
       receipt_paths: receipts,
       no_receipt_confirmed: confirmed,
     };
@@ -217,6 +224,13 @@ export default function ReimbursementForm({
   }
 
   const label = "block text-sm text-slate-700 dark:text-slate-300";
+  const receiptsInput = (title: string) => (
+    <div className="space-y-1">
+      <div className="text-sm text-slate-700 dark:text-slate-300">{title}</div>
+      <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => addFiles(e.target.files, "receipts")} className="text-sm" />
+      <FilePreviews files={receiptFiles} noun="Receipt" onRemove={(p) => setReceiptFiles(receiptFiles.filter((f) => f.path !== p))} />
+    </div>
+  );
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -288,12 +302,15 @@ export default function ReimbursementForm({
       {!editing && (
         <fieldset className="space-y-1">
           <legend className="text-sm text-slate-700 dark:text-slate-300">How did you travel?</legend>
-          <div className="flex gap-4 text-sm text-slate-800 dark:text-slate-200">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-800 dark:text-slate-200">
             <label className="flex items-center gap-2">
               <input type="radio" checked={how === "car"} onChange={() => setHow("car")} /> My own car
             </label>
             <label className="flex items-center gap-2">
               <input type="radio" checked={how === "lyft"} onChange={() => setHow("lyft")} /> Lyft (company card)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={how === "ride"} onChange={() => setHow("ride")} /> Uber or Lyft (I paid)
             </label>
           </div>
         </fieldset>
@@ -306,6 +323,17 @@ export default function ReimbursementForm({
           </p>
           <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => addFiles(e.target.files, "lyft")} className="text-sm" />
           <FilePreviews files={shotFiles} noun="Screenshot" onRemove={(p) => setShotFiles(shotFiles.filter((f) => f.path !== p))} />
+        </div>
+      ) : how === "ride" ? (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Only for a ride that was just for work and that you paid for yourself. If you have a company card, use it for work rides. Once a manager approves it, you are paid back on your next paycheck.
+          </p>
+          <label className={label}>
+            What the ride cost
+            <input inputMode="decimal" value={fare} onChange={(e) => setFare(e.target.value)} placeholder="$0.00" className={INPUT} />
+          </label>
+          {receiptsInput("Uber or Lyft receipt (photo or PDF, required)")}
         </div>
       ) : (
         <>
@@ -392,11 +420,7 @@ export default function ReimbursementForm({
             </label>
           </div>
 
-          <div className="space-y-1">
-            <div className="text-sm text-slate-700 dark:text-slate-300">Receipts (photos or PDF)</div>
-            <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => addFiles(e.target.files, "receipts")} className="text-sm" />
-            <FilePreviews files={receiptFiles} noun="Receipt" onRemove={(p) => setReceiptFiles(receiptFiles.filter((f) => f.path !== p))} />
-          </div>
+          {receiptsInput("Receipts (photos or PDF)")}
 
           <div className="text-sm text-slate-700 dark:text-slate-300">
             {estimate == null

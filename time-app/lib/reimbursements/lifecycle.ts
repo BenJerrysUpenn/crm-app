@@ -68,10 +68,19 @@ export function staffMayChange(status: ReimbursementStatus): boolean {
 }
 
 /** The amounts an Adjustment can change, as the Approver and the employee see them. */
-export const ADJUSTMENT_FIELDS = ["mileage", "tolls", "parking"] as const;
+export const ADJUSTMENT_FIELDS = ["mileage", "tolls", "parking", "ride_fare"] as const;
 export type AdjustmentField = (typeof ADJUSTMENT_FIELDS)[number];
 
-export const FIELD_LABEL: Record<AdjustmentField, string> = { mileage: "Mileage", tolls: "Tolls", parking: "Parking" };
+export const FIELD_LABEL: Record<AdjustmentField, string> = { mileage: "Mileage", tolls: "Tolls", parking: "Parking", ride_fare: "Uber or Lyft fare" };
+
+/**
+ * The amounts an Approver may adjust on this reimbursement: a ride the staff
+ * member paid for has only its fare, a trip in a car everything else
+ * (migration 63).
+ */
+export function adjustableFields(r: { mileage_mode: string }): AdjustmentField[] {
+  return ADJUSTMENT_FIELDS.filter((f) => (f === "ride_fare") === (r.mileage_mode === "ride"));
+}
 
 export type ApproverAction = "approve" | "reject" | "send_back" | "paid_outside_payroll" | "adjust";
 

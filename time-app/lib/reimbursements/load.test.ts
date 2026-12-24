@@ -23,7 +23,7 @@ const SAM = { id: "00000000-0000-0000-0000-0000000000b2", role: "employee", acti
 function row(id: number, profile_id: string, over: Record<string, unknown> = {}) {
   return {
     id, profile_id, reason_kind: "catering_event", deal_id: 501, event_label: "Acme", trip_date: "2026-10-03",
-    mileage_mode: "typed", miles: 10, tolls_cents: 0, parking_cents: 0, mileage_cents_override: null, receipt_paths: [],
+    mileage_mode: "typed", miles: 10, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 0, mileage_cents_override: null, receipt_paths: [],
     status: "submitted", ...over,
   };
 }
@@ -79,7 +79,7 @@ test("loadQueue: a second person on the same Catering Event is surfaced beside e
   const q = await loadQueue(createClient(), MANAGER);
   assert.ok(q.ok);
   const donte = q.submitted.find((i) => i.id === 1)!;
-  assert.deepEqual(donte.also, [{ full_name: "Sam Lee", miles: 12.1 }, { full_name: "Sam Lee", miles: 10 }]);
+  assert.deepEqual(donte.also, [{ full_name: "Sam Lee", miles: 12.1, ride_fare_cents: 0 }, { full_name: "Sam Lee", miles: 10, ride_fare_cents: 0 }]);
   assert.deepEqual(q.approved.find((i) => i.id === 4)!.also, []);
 });
 

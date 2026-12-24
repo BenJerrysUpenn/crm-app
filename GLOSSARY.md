@@ -11,7 +11,7 @@ _Avoid_: Catering-Manager (the catering automation that reads and writes the CRM
 ## Staff pay
 
 **Travel Reimbursement**:
-One request from a staff member to be paid back for travel on one Reason: mileage, tolls and parking, with any Receipts. Paid through payroll, untaxed.
+One request from a staff member to be paid back for travel on one Reason: mileage, tolls and parking, with any Receipts, or the fare of a Personally paid ride. Paid through payroll, untaxed.
 _Avoid_: Claim, expense, expense report, mileage claim
 
 **Reason**:
@@ -36,6 +36,10 @@ _Avoid_: Correction, override
 **Lyft ride report**:
 A screenshot of a Lyft ride booked on the company card, uploaded against a Reason as the record of that ride. Nothing is paid back for it.
 _Avoid_: Lyft receipt, Uber
+
+**Personally paid ride**:
+An Uber or Lyft strictly for business that a staff member paid for themselves, shown on the form as "Uber or Lyft (I paid)". A Travel Reimbursement of its fare, with a Receipt always (time-app migration 63). A just in case: whoever orders rides has a company card, and a ride on that card is a Lyft ride report.
+_Avoid_: Personal ride (a ride that is not for business is never paid back)
 
 **Receipt**:
 Proof of a toll, parking charge or ride, uploaded with a Travel Reimbursement when one exists.

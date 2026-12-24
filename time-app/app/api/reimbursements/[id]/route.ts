@@ -55,11 +55,13 @@ export async function PATCH(request: Request, { params }: Params) {
 
   // A 'deal' trip's miles follow the deal, not the staff member: an edit that
   // keeps it on the deal keeps an Approver's Mileage Adjustment. Moving it
-  // onto the deal's miles from typed miles is a change of miles.
+  // onto the deal's miles from typed miles is a change of miles. A ride has no
+  // miles at all, so it never keeps one.
   const milesChanged =
-    resolved.cols.mileage_mode === "deal"
+    resolved.cols.mileage_mode === "ride" ||
+    (resolved.cols.mileage_mode === "deal"
       ? row.mileage_mode !== "deal"
-      : Number(resolved.cols.miles) !== Number(row.miles) || row.mileage_mode === "deal";
+      : Number(resolved.cols.miles) !== Number(row.miles) || row.mileage_mode === "deal");
   const { data, error } = await supabase
     .from("travel_reimbursements")
     .update({
