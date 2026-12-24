@@ -516,7 +516,7 @@ unpunched marketing shift, and When I Work's Marketing position before the time 
 a marketing shift's hours are never also catering hours. Each day's `catering_hours` and `catering_wages` (migration 59)
 stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
 are not taken off the actual. **Training never counts either** (its own shift type, with its own budget): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
-trainer's Training shifts alike, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
+trainer's Training shifts alike, whatever deal they are on, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
 catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours a quote billed
@@ -754,8 +754,8 @@ a higher $ against the same target; the day headers show only the day and date. 
 'hourly'`, read strictly) at their rate on in-store shifts, plus the solo-close bonus per qualifying
 night as the board had it on that date, plus open in-store shifts at the average rate of active
 hourly staff; salaried and overhead staff are left out. **Catering work and marketing work never count
-in the labor line**, taken out as the Labor vs target
-card takes them out: a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
+in the labor line**, sorted by shift as the Labor vs target
+card sorts punches (that card does count catering crews): a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
 starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
 Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
 They stay in total hours and on the grid. **Training is out the same way**: a Training shift
