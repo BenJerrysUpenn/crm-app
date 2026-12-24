@@ -219,9 +219,9 @@ export function registryStatus(
  * count. The desk's enquiry clock runs from any reply, "no thanks" included, so
  * it does not prove that the person asked us for anything.
  */
-export function registryExempt(
+function registryExempt(
   row: Pick<CallDeskRow, "purchase_expires_on">,
-  now: Date = new Date(),
+  now: Date,
 ): boolean {
   return (row.purchase_expires_on ?? "") >= partsIn(now, TZ).ymd;
 }
