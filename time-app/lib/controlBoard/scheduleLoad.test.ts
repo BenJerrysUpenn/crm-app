@@ -447,3 +447,19 @@ test("when the Training shifts cannot be read the page says so and shows no trai
   assert.equal(load.training, null);
   assert.match(load.problems.join("; "), /Training shifts could not be read, so the training budget is not shown/);
 });
+
+test("a week across two months shows the training of the month most of it falls in, to that month's last evening in New York", async () => {
+  db.tables.shifts = [
+    { id: 1, employee_id: "p-twenty", starts_at: at("2030-09-30", 12), ends_at: at("2030-09-30", 17), position: "Training" }, // 5h, September
+    { id: 2, employee_id: "p-twenty", starts_at: at("2030-10-31", 21), ends_at: at("2030-10-31", 23), position: "Training" }, // 2h, already November in UTC
+    { id: 3, employee_id: "p-twenty", starts_at: at("2030-11-01", 12), ends_at: at("2030-11-01", 15), position: "Training" }, // 3h, November
+  ];
+  const shown = async (weekStart: string) => {
+    const load = await loadScheduleLabor(createClient(), { weekStart, today: TODAY, shifts: [], employees: ACTIVE, shiftTypes: [] });
+    assert.ok(load.ready);
+    return [load.training?.month, load.training?.hours];
+  };
+  assert.deepEqual(await shown("2030-09-29"), ["2030-10", 2]); // 2 days of September, 5 of October
+  assert.deepEqual(await shown("2030-10-27"), ["2030-10", 2]); // 5 days of October, 2 of November
+  assert.deepEqual(await shown("2030-10-28"), ["2030-10", 2]); // a Monday week: 4 days of October, 3 of November
+});

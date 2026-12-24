@@ -34,6 +34,7 @@ function filled(): BoardData {
     setRow("tax.workers_comp", 1, { class_code: "0000" }),
     setRow("rule.catering_premium", 1, { cap_rate: 10 }),
     setRow("rule.solo_close", 5, { min_alone_hours: 3, out_at_or_after: "21:30" }),
+    setRow("budget.training", 750),
     setRow("staffing.open_up_minutes", 20),
     setRow("staffing.close_down_minutes", 1),
   ];
@@ -114,6 +115,14 @@ test("staffed hours: open-up and close-down minutes in words, and what coverage 
   const intro = CATEGORIES.find((c) => c.id === "staffed")!.intro;
   assert.match(intro, /Open hours are when customers can buy/);
   assert.doesNotMatch(intro, /\u2014/, "no em dashes");
+});
+
+test("the training budget is dollars of wages a month, before employer taxes, and the board says who counts against it", () => {
+  const line = find(filled(), "budget.training") as StoredLine;
+  assert.equal(line.show, "$750.00 a month");
+  assert.equal(line.row?.review_by, "2031-01-01");
+  assert.match(line.note ?? "", /before employer taxes/);
+  assert.match(CATEGORIES.find((c) => c.id === "training")!.intro, /trainee's and the trainer's Training shifts both count against it\. Salaried staff do not\./);
 });
 
 test("each salaried person's salary is on the board, set on the Team page, with its taxes beneath it", () => {

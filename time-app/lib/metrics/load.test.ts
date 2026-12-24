@@ -575,3 +575,13 @@ test("labor vs target: the training recorded on a day comes off at what it was p
   assert.equal(first.available, true, first.why.join("; "));
   assert.deepEqual([first.trainingHours, first.trainingOffset, first.actual], [4, 75, 1_325]);
 });
+
+test("labor vs target: a day the training split has not reached reads n/a, never zero", async () => {
+  seedLaborTarget();
+  laborDay("2026-09-08", { training_hours: null, training_wages: null });
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
+  assert.equal(first.available, false);
+  assert.equal(first.actual, null);
+  assert.deepEqual(first.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+});
