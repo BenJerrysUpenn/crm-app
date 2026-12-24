@@ -72,14 +72,14 @@ ebr_expires_on, ebr_active, phone_digits, phone_suppressed, dnc_status
 plus, from crm/022: `registry_status
 ('listed'|'not_listed'|'stale'|'not_covered'), registry_obtained_on`.
 
-`status` is `'sequenced'` or, from #421, `'called_lost'`. Rows whose phone is
+`status` is `'sequenced'` or `'called_lost'` (#421). Rows whose phone is
 on the internal do-not-call list are dropped by the view entirely and are the
 one thing no toggle brings back; `phone_suppressed` is therefore always false
 in practice and exists so a future "show suppressed" view needs no migration.
 
 The deal-side columns (`last_deal_*`, `last_event_type`, `party_type_booked`,
-`booked_*`) join on lowercased, trimmed `contact_email`. From crm/002 that
-join accepts a deal when `archived = 0` **or** `legacy_sf_id IS NOT NULL`:
+`booked_*`) join on lowercased, trimmed `contact_email`. That
+join (crm/002) accepts a deal when `archived = 0` **or** `legacy_sf_id IS NOT NULL`:
 the 9,450 deals migrated from Salesforce were all imported archived, and they
 are the booking history the desk exists to show. See "Event type and package
 are separate columns" below for how the desk reads those columns and what the
@@ -121,18 +121,15 @@ version; `lib/callDesk/compliance.ts` is the code, pure and React-free so the
 browser and the route handler run exactly the same rules.
 
 **Nothing is hidden.** The row itself is never hidden, because this is the
-outreach desk as well as the call desk: the call button is grayed out when the
-number is outside the safe window and not on registries. So every row stays on
-the desk and stays fully workable — notes, Generate deal, the expanded details,
-the recording upload. The only thing the gate ever touches is the **Call now**
-button.
+outreach desk as well as the call desk. So every row stays on the desk and stays
+fully workable — notes, Generate deal, the expanded details, the recording
+upload. The only thing the gate ever touches is the **Call now** button.
 
 One exception: a snoozed prospect (`snoozed` on the row, README "Snooze") is left off the queue unless a
 search is running; then the row shows greyed.
 
 **And nothing is explained twice.** The button itself carries the whole story:
-there is no hint paragraph under the button grid and no collapsed **Say first**
-line, and the out-of-window case is a **risk** rather than a block, striped
+there is no hint paragraph or script line under the button grid, and the out-of-window case is a **risk** rather than a block, striped
 green and gray rather than full green (bj-finance #424). The one line under the phone
 number about the national registry is the exception: a number nobody checked says so.
 
@@ -211,7 +208,7 @@ row and a warm call read alike.
 
 ### The "Callable now" chip
 
-Still the one-tap "who can I ring right now", and it now includes the striped
+The one-tap "who can I ring right now" includes the striped
 rows: the test is whether the button is live. To separate risky from safe, use
 the **Relationship window** facet (`ebr_active`) — *In window* / *Expired*.
 
@@ -290,7 +287,7 @@ then the RPC refuses to clear a prospect already flagged `national`, `pa_list` o
 `internal`: a partial file must never un-flag anyone. A wrong "clear" is a violation; a
 wrong "unknown" is a call we didn't make.
 
-### Do not call, now phone-keyed
+### Do not call, keyed by phone and email
 
 `outreach_suppression` is the internal do-not-call list in the sense
 47 C.F.R. §64.1200(d)(3) means. It holds `phone`, `channel`
@@ -459,7 +456,7 @@ ignored rather than thrown, so a stale link degrades to a looser filter.
 The status chips (All / Callable now / Needs disposition / …) and the text
 search stay local — they are one tap to retype. **Callable now** is the one-tap
 answer to "who can I actually ring right now": it keeps the rows whose
-`callBlockReason` is null, which folds the window, the registries, the hours and
+`callBlockReason` is null, which folds the do-not-call lists, a lost outcome, the hours and
 the pending-outcome rule into a single chip. It is a chip and not a default
 because the desk is where the email outreach gets worked too.
 
@@ -482,7 +479,7 @@ in the expanded details. The event type taps whichever facet it was read
 from — `booked_event_type` or `last_event_type` — so the filter always
 matches what is on screen. A tap *adds* that value to the filters (`stopPropagation`
 keeps the row from expanding); removal is the × on the active chip row under
-the search box. The badges look the same as before — the only affordance is
+the search box. The only affordance on a badge is
 a pointer cursor and an underline on hover/focus, plus a `title` and an
 `aria-label` reading "Filter by …".
 
