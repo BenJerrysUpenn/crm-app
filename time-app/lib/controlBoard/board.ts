@@ -1,5 +1,5 @@
 // The control board's content: its categories and their lines (bj-finance
-// #693, variant D accepted 2026-10-14). Categories are data: a new category is
+// #693). Categories are data: a new category is
 // a new entry in CATEGORIES with its lines, and the page's layout does not
 // change. Only the nine below exist today.
 //

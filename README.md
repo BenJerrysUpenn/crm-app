@@ -502,21 +502,20 @@ draws no target or pace and says so. Cash, in-store sales, wages and closed mont
 bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/laborTarget.ts`)
 reads `labor_daily_actuals` (migrations 46, 59, 60 and 62), `sales_daily_in_store` (migration 41) and the control
 board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
-whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salaried labor, the sales are in-store plus
+whole payroll target: the actual is hourly labor plus salaried labor, the sales are in-store plus
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
 `labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
 `marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
-hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**
-(Alina, 2026-12-09): the salaried pay for a day under a closed `store_hours_exceptions` row or a "Business closed"
+hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**:
+the salaried pay for a day under a closed `store_hours_exceptions` row or a "Business closed"
 annotation is still paid, so it stays out of that week's bar and is added back into the card's totals (dollars and
-hours) and into weekly LER; "Show numbers" lists it as salary on closed days. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
+hours) and into weekly LER; "Show numbers" lists it as salary on closed days. **Marketing work never counts** (a separate marketing
 budget with no sales of its own): punches on a Marketing shift or on any shift of a marketing deal (event type starting
 "Marketing", or stage Closed Marketing Event), the part of a punch with no shift that overlaps the same person's
 unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;
 a marketing shift's hours are never also catering hours. Each day's `catering_hours` and `catering_wages` (migration 59)
 stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
-are not taken off the actual. **Training never counts either** (the owner, 2026-12-10: its own shift type, with a budget,
-"not count against labor ratios"): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
+are not taken off the actual. **Training never counts either** (its own shift type, with its own budget): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
 trainer's Training shifts alike, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
@@ -531,7 +530,7 @@ or delivery missing, how many of the 7 days lack it). A deals read failure blank
 part of the sales. The card covers a range of weeks
 (`lib/metrics/weekRange.ts`), saved in the widget's settings as `from` and `to`, the Sundays of its first and last
 week, chosen from 2026-05-03 (`FIRST_LABOR_WEEK`) to the week holding today. Unset, it shows the last 8 weeks ending
-with the most recent one that is over. A view saved under the old month picker keeps its `month`, read as the weeks
+with the most recent one that is over. A saved view holding a `month` instead reads as the weeks
 that start in it. A button per month on offer sets the range to that month's weeks by the same rule, and shows
 pressed while the range is that month. Every save of a saved view goes through `serialSaves`
 (`lib/metrics/saveQueue.ts`), one at a time per view, in the order made: a save sent around it can land out of
@@ -735,7 +734,7 @@ open-up minutes before and the close-down minutes after, the values in force on 
 (`staffedWindow` in `time-app/lib/coverage.ts`). The schedule's Check week button, the coverage reminder
 and the coverage line on Labor Hours Planning measure cover against staffed hours; with a value not set
 they fall back to open hours (the button and Labor Hours Planning say so; the reminder does not). Sales projections, affordable hours and payroll verify keep open
-hours. New keys, so no migration.
+hours.
 
 Reading it from the Mac (bj-finance): `select * from public.control_settings_on(date)` gives one
 row per key in force on that day, and `public.profile_salaries_on(date)` one per person.
@@ -755,12 +754,11 @@ a higher $ against the same target; the day headers show only the day and date. 
 'hourly'`, read strictly) at their rate on in-store shifts, plus the solo-close bonus per qualifying
 night as the board had it on that date, plus open in-store shifts at the average rate of active
 hourly staff; salaried and overhead staff are left out. **Catering work and marketing work never count
-in the labor line** (Alina, 2026-11-16: "since we're taking it out of the analytics, we should also be
-taking it out of the labor percent on the scheduler in the same way"), taken out as the Labor vs target
+in the labor line**, taken out as the Labor vs target
 card takes them out: a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
 starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
 Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
-They stay in total hours and on the grid. **Training is out the same way** (the owner, 2026-12-10): a Training shift
+They stay in total hours and on the grid. **Training is out the same way**: a Training shift
 (migration 62), the trainee's or the trainer's, is not in Scheduled Hourly Labor and never covers the floor (`in_store` is
 false), so Check week still wants someone on an in-store shift beside a trainer. Under the block, a line shows the month's
 Training shifts, hours and $ at each person's rate (open ones at the average rate, salaried and overhead staff left out),
