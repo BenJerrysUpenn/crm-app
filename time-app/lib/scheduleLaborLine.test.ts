@@ -297,3 +297,7 @@ test("with no budget set the line says who sets it; with no training either ther
   assert.equal(trainingLine({ budget: null, hours: 0, dollars: 0 }), null);
   assert.match(trainingLine({ hours: 0, dollars: 0 })!, /0\.0h scheduled, \$0 of the \$400 budget/);
 });
+
+test("with no budget set, training left out for an unset pay type is still named", () => {
+  assert.match(trainingLine({ budget: null, hours: 0, dollars: 0, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] }) ?? "no line", /A Manager: pay type not set on the Team page \(5\.0h\)/);
+});

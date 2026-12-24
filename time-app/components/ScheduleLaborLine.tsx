@@ -65,10 +65,11 @@ const monthOf = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDat
 
 /**
  * The month's Training shifts against the training budget. Nothing is drawn
- * for a month with no training and no budget.
+ * for a month with no training and no budget; training left out of the hours
+ * still draws the line, so whoever is not counted is named.
  */
 function TrainingLine({ t }: { t: TrainingMonth }) {
-  if (t.budget == null && t.hours === 0) return null;
+  if (t.budget == null && t.hours === 0 && t.notCounted.length === 0) return null;
   const left = t.budget == null ? null : Math.round(t.budget - t.dollars);
   return (
     <div data-testid="training-line">
