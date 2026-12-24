@@ -3,7 +3,7 @@
 
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { BITMAP_BYTES, readRegistryFile, toBase64 } from "@/lib/callDesk/registryFile";
+import { BITMAP_BYTES, readRegistryFile, RegistryFileError, toBase64 } from "@/lib/callDesk/registryFile";
 
 const FLAT = "215,5550100\n215,5550101\n215,0000000\n215,9999999\n";
 const XML =
@@ -101,8 +101,11 @@ describe("readRegistryFile", () => {
     ["a zip whose index is damaged", without(zip({ "215.txt": FLAT }), 60, 90), /cut off/],
     ["a zip whose file is shorter than it says", zip({ "215.txt": FLAT }, { size: 999 }), /cut off/],
     ["a zip packed another way", zip({ "215.txt": FLAT }, { method: 12 }), /Unzip/],
-  ])("refuses %s", async (_what, file, message) => {
-    await expect(readRegistryFile(file)).rejects.toThrow(message);
+  ])("refuses %s, with a sentence for the person loading it", async (_what, file, message) => {
+    const refusal = await readRegistryFile(file).catch((err) => err);
+    // The load page shows only a RegistryFileError's message.
+    expect(refusal).toBeInstanceOf(RegistryFileError);
+    expect(refusal.message).toMatch(message);
   });
 });
 
