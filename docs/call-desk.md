@@ -130,8 +130,9 @@ search is running; then the row shows greyed.
 
 **And nothing is explained twice.** The button itself carries the whole story:
 there is no hint paragraph or script line under the button grid, and the out-of-window case is a **risk** rather than a block, striped
-green and gray rather than full green (bj-finance #424). The one line under the phone
-number about the national registry is the exception: a number nobody checked says so.
+green and gray rather than full green (bj-finance #424). The one exception is the
+line under the phone number that says what the national registry answered, in amber
+unless the number is not listed.
 
 ### The window arithmetic
 
@@ -203,8 +204,10 @@ A `called` event written for a risky call carries `outside_window: true` in its
 `detail`, plus `ebr_expires_on` when the row had a window at all. Both are set
 by `POST /api/call-desk/prospects/:id/calls` from its own re-read of
 `call_desk_queue` — the client sends no opinion on either the block or the risk
-and would not be believed if it did. A warm call carries neither key, so an old
-row and a warm call read alike.
+and would not be believed if it did. A warm call carries neither key.
+
+Every `called` event, warm or risky, also carries `registry_status`, plus
+`registry_obtained_on` when there was a copy to check against.
 
 ### The "Callable now" chip
 
@@ -269,13 +272,20 @@ is taken as the download date, so choose the file as it was downloaded.
 - Both documented formats work, flat text and XML. A change list is refused: it is only
   right if every earlier one was loaded.
 - A damaged file is refused, not half loaded: any line that is not a number, a zip cut
-  short, or a list that lost a tenth of its numbers since the last copy.
+  short, or a list that lost more than a tenth of its numbers since the last copy.
 - When a copy passes 31 days the desk shows a banner that links to the load page. The
   outreach governor also emails the owner (Catering-Manager
-  `outreach/dnc_registry_watch.py`): on the Monday before a copy lapses, then every weekday once it has.
+  `outreach/dnc_registry_watch.py`): on Mondays while a copy is missing, lapsed or due within a
+  week, and every weekday once every copy has lapsed.
 
 The registry's site offers a web service for change lists. Its specification is given only
 to subscribers, by the Help Desk, so the download is a manual step until we have it.
+
+After changing crm/022 or `registryFile.ts`, run `scripts/db-checks/verify_022.sh`: it loads a
+bitmap built by the browser code into a throwaway local Postgres, checks the lookups and
+refusals, and checks that `022_dnc_registry_down.sql` restores the schema. On the live project,
+check with `022_dnc_registry_verify.sql`. The down file drops the log of loaded copies; its
+header says how to save it first.
 
 ### The Pennsylvania state list
 
@@ -417,7 +427,7 @@ One facet per column worth slicing on, in this order:
 | Key / query param | Label | Values |
 | --- | --- | --- |
 | `last_contact_type` | Last contact | call / reply / email |
-| `last_disposition` | Last outcome | the five dispositions, plus `none` = "No outcome yet" |
+| `last_disposition` | Last outcome | the dispositions, plus `none` = "No outcome yet" |
 | `ever_booked` | Booked before | `yes` / `no` |
 | `booked_event_type` | Booked event type | event type of the last booked deal |
 | `last_event_type` | Event type (last deal) | event type of the most recent deal — what the Event type column shows when there is no booked one |
@@ -590,8 +600,7 @@ any change to Catering-Manager. Filtering (#412) adds no saved views, no
 server-side filtering, and no free-text filter on notes.
 
 From #420 / #421: no carrier line-type lookup (mobile vs landline is empty on
-every Salesforce row, and NJ's cell-phone rule is handled by the window gate
-blocking the number like any other), no automatic registry download (a manager
+every Salesforce row, so a mobile is dialled like any other number), no automatic registry download (a manager
 downloads and loads the national lists by hand), no telemarketer
 registration workflow, no per-state rule table (one conservative rule, PA's,
 applies everywhere), no B2B exemption (PA's list covers business lines, so

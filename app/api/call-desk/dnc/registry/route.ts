@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // The browser reads the downloaded file and sends one bitmap per area code
 // (lib/callDesk/registryFile.ts says why), about 1.7 MB as base64.
 // dnc_registry_import holds every rule: managers only, no file over 31 days old,
-// none older than the copy in force, none that lost a tenth of its numbers. Its
+// none older than the copy in force, none that lost over a tenth of its numbers. Its
 // refusals are written for the person loading the file, so they go back as they are.
 
 /** SQLSTATE of a refusal by dnc_registry_import: the file, not the server. */

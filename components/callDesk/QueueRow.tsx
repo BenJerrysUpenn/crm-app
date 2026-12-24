@@ -73,7 +73,8 @@ function LostBadge() {
   );
 }
 
-/** "Not on the national list · Dec 3, 2026", or in amber why it was not checked. */
+/** The registry's answer and the copy's date, e.g. "Not on the national list ·
+ *  Dec 3, 2026". Amber unless the number is not listed. */
 function RegistryLine({ row }: { row: CallDeskRow }) {
   const status = registryStatus(row);
   if (status === "listed" && registryExempt(row))

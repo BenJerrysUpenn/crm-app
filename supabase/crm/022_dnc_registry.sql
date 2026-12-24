@@ -41,7 +41,7 @@
 --     not_covered  no copy for this area code, or not a ten-digit US number
 -- dnc_registry_import(area_code, obtained_on, bits)   replaces one area code's
 --     copy, in one transaction. Refuses a file older than 31 days or older than
---     the copy in force, and one that lost a tenth of its numbers (a cut-off
+--     the copy in force, and one that lost more than a tenth of its numbers (a cut-off
 --     download would read as "not listed").
 -- call_desk_queue gains registry_status and registry_obtained_on, last.
 --

@@ -31,6 +31,9 @@ applies, in plain words:
 | Someone who enquired or replied to us | 90 days after that reply |
 | Anyone else, or anyone past those dates | only after a registry scrub says the number is not listed, and only for 31 days after that scrub |
 
+The desk does not enforce the last row. Such a number can still show **Call
+now**, striped (section 6), and the rule is the caller's to follow.
+
 Two things this table does **not** say, both deliberate:
 
 - **Our own emails create no permission.** The clock runs on what the customer
@@ -71,8 +74,8 @@ Before any pitch, before anything else, say all of this:
 > calling about **ice cream catering**. You booked with us on \<date\> /
 > You enquired with us on \<date\>.
 
-The desk prints this line on each row under **Say first**, with the right date
-already in it. That covers 47 C.F.R. §64.1200(d)(4), 16 C.F.R. §310.4(d),
+The desk does not print this line. The date is in the row's details, under
+**Relationship**. The line covers 47 C.F.R. §64.1200(d)(4), 16 C.F.R. §310.4(d),
 73 P.S. §2245(a)(5) and §2245.2(j), and New Jersey's requirement that it land
 inside the first 30 seconds.
 
@@ -117,7 +120,8 @@ list**, and only for **31 days** after it (16 C.F.R. §310.4(b)(3)(iv)).
 **The national registry.** We hold a copy for the area codes we subscribe to.
 Every 4 weeks a manager downloads the full lists and loads them at
 `/call-desk/dnc-import`. The desk checks every number against that copy each
-time it shows it and again when Call now is tapped, blocks a listed number, and
+time it shows it and again when Call now is tapped, blocks a listed number
+unless section 2 allows it on a booking, and
 keeps the answer and the copy's date with the call. A number in an area code we
 do not hold, or checked against a copy over 31 days old, is shown as **not
 checked**. When a copy lapses the desk shows a banner and the owner is emailed.
@@ -133,7 +137,8 @@ nothing about Pennsylvania's own list.
 A number outside its window that no list blocks is dialled from a **striped
 green-and-grey** Call now button instead of a solid green one, and the call is
 written to `outreach_events` with `outside_window: true`, so the record shows
-the cold call was made knowingly (bj-finance #424, 2026-09-10).
+the cold call was made knowingly (bj-finance #424, 2026-09-10). The stripes
+mark the duty to scrub; they do not enforce it.
 
 ## 7. Records
 
