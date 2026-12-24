@@ -1,7 +1,7 @@
 // Call desk types (bj-finance #409).
 //
 // The shapes here mirror the migrations exactly — the view `call_desk_queue`
-// (defined by supabase/crm/003_call_desk_compliance.sql, superseding 001/002)
+// (defined by supabase/crm/022_dnc_registry.sql, superseding 001/002/003)
 // and the `detail` JSON on an outreach_events 'called' row. Keep them in step
 // with the migration; the migration is the source of truth.
 
