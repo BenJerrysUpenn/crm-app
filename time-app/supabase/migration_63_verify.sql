@@ -16,8 +16,9 @@
 --      fare on a trip that is not a ride.
 --   3. Once Approved the payable view pays the fare and nothing else, also on
 --      a date with no Mileage rate; a car trip pays what it did before.
---   4. An Approver's Adjustment changes the fare and is recorded; the staff
---      member cannot change the fare of an Approved ride.
+--   4. An Approver's Adjustment changes the fare and is recorded; a Mileage
+--      Adjustment on a ride is refused; the staff member cannot change the
+--      fare of an Approved ride.
 -- ============================================================================
 
 begin;
@@ -117,6 +118,14 @@ begin
   if public.adjust_travel_reimbursement(t_event, seen, 'ride_fare', 2450, 2000, 'Tip not covered', 'adjustments/x/1.png') is null then
     raise exception 'the fare Adjustment wrote nothing';
   end if;
+  -- A ride has no mileage for an Approver to adjust.
+  select updated_at into seen from public.travel_reimbursements where id = t_event;
+  begin
+    perform public.adjust_travel_reimbursement(t_event, seen, 'mileage', 0, 500, 'Miles', 'adjustments/x/2.png');
+    refused := false;
+  exception when check_violation then refused := true;
+  end;
+  if not refused then raise exception 'a Mileage Adjustment was stored on a ride'; end if;
   reset role;
   if (select total_cents from public.travel_reimbursements_payable where id = t_event) <> 2000 then
     raise exception 'the adjusted fare is not what is paid';
