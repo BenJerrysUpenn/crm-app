@@ -33,10 +33,10 @@ async function own(params: Params["params"]) {
 // The staff member edits their own while Submitted, or fixes a Rejected one,
 // which resubmits it (bj-finance #210, ruling 20). Changing the miles drops an
 // Adjustment's mileage amount: the new miles need deciding again. A Catering
-// Event's miles are the deal's (the owner, 2026-11-16), whatever is sent. A
-// resubmission tells the Approvers, as a new submission does. Either queues a
-// Miles recalculation for a Catering Event whose deal has no round-trip miles, as
-// POST does.
+// Event car trip's miles are the deal's (the owner, 2026-11-16), whatever is
+// sent. A resubmission tells the Approvers, as a new submission does. Either
+// queues a miles recalculation for a car trip to a Catering Event whose deal has
+// no round-trip miles, as POST does.
 export async function PATCH(request: Request, { params }: Params) {
   const found = await own(params);
   if (found.res) return found.res;

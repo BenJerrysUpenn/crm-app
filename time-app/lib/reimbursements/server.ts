@@ -204,7 +204,7 @@ export function withAmounts(rows: ReimbursementRow[], rates: MileageRate[], adju
  * After a submit or resubmit: one row's total for the Approvers' notice, at
  * its Catering Event's cap (null when the cap could not be read); and when
  * that deal has no round-trip miles, one miles recalculation queued for it
- * (recalculateMissingMiles).
+ * (recalculateMissingMiles), never for a ride.
  */
 export async function afterSubmit(db: Db, row: ReimbursementRow, rates: MileageRate[]): Promise<number | null> {
   const caps = await loadMileageCaps(db, capDealIds([row]));
@@ -451,8 +451,8 @@ export async function resolveReason(
 
 /**
  * Everything a submission writes, with destination miles computed here, a
- * Catering Event's miles taken from its deal (the owner, 2026-11-16; the
- * database writes the same, migration 58), and a Mileage rate checked for
+ * Catering Event car trip's miles taken from its deal (the owner, 2026-11-16;
+ * the database writes the same, migration 58), and a Mileage rate checked for
  * the trip date. A missing migration is `loadRates`' failure, answered 503
  * before this runs.
  */

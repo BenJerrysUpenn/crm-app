@@ -10,8 +10,9 @@
 //     server (lib/reimbursements/routeMiles.ts), never taken from the browser.
 //   * Mileage, a Catering Event: the deal's stored round-trip miles (the
 //     owner, 2026-11-16; ruling 54). Whatever
-//     mileage the browser sends is ignored: mileage_mode 'deal', and the
-//     server reads the miles from the deal (lib/reimbursements/server.ts).
+//     mileage the browser sends is ignored, except mode 'ride' (below):
+//     mileage_mode 'deal', and the server reads the miles from the deal
+//     (lib/reimbursements/server.ts).
 //   * An Uber or Lyft the staff member paid for (the owner, 2026-12-24;
 //     migration 63): mileage mode 'ride', on any Reason. Its fare is paid back
 //     and needs a Receipt, always. It has no miles, tolls or parking: any sent
