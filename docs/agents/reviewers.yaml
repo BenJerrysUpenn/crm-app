@@ -74,8 +74,10 @@ documentation_map:
       - app/api/call-desk/**
     docs:
       - docs/call-desk.md
-  - paths: ["lib/callDesk/registryFile.ts", "components/callDesk/RegistryImportForm.tsx", "supabase/crm/022_dnc_registry*.sql"]
+  - paths: ["lib/callDesk/registryFile.ts", "components/callDesk/RegistryImportForm.tsx", "supabase/crm/022_dnc_registry*.sql", "scripts/db-checks/verify_022.sh", "lib/callDesk/compliance.ts", "components/callDesk/DncImportForm.tsx", "app/call-desk/dnc-import/page.tsx"]
     docs: [docs/call-desk.md, docs/call-desk-do-not-call-policy.md]
+  - paths: ["lib/callDesk/filters.ts"]
+    docs: [docs/call-desk.md]
   - paths:
       - time-app/supabase/migration_*.sql
       - time-app/lib/payroll/*.ts
