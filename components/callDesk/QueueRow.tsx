@@ -14,7 +14,6 @@ import type { FacetKey } from "@/lib/callDesk/filters";
 import {
   BLOCK_HINT,
   BLOCK_LABEL,
-  registryExempt,
   registryStatus,
   RISK_HINT,
   type BlockReason,
@@ -73,11 +72,19 @@ function LostBadge() {
   );
 }
 
+/** The blocks waiting does not lift: such a row never says "may call". */
+const STANDING_BLOCKS: ReadonlySet<BlockReason | null> = new Set<BlockReason>([
+  "phone_suppressed",
+  "dnc",
+  "lost",
+]);
+
 /** The registry's answer and the copy's date, e.g. "Not on the national list ·
- *  Dec 3, 2026". Amber unless the number is not listed. */
-function RegistryLine({ row }: { row: CallDeskRow }) {
+ *  Dec 3, 2026". Amber unless the number is not listed. A listed number that
+ *  `callBlockReason` lets through is one that booked with us. */
+function RegistryLine({ row, blockReason }: { row: CallDeskRow; blockReason: BlockReason | null }) {
   const status = registryStatus(row);
-  if (status === "listed" && registryExempt(row))
+  if (status === "listed" && !STANDING_BLOCKS.has(blockReason))
     return (
       <span className="text-[11px] text-amber-400/90">
         {REGISTRY_STATUS_LABEL.listed} · may call, booked with us
@@ -669,7 +676,7 @@ export function ProspectCard({
               <WindowLine row={row} />
             </div>
             <div>
-              <RegistryLine row={row} />
+              <RegistryLine row={row} blockReason={blockReason} />
             </div>
           </div>
           {/* "Birthday Party · Sundae Party" — event type first and readable,
@@ -766,7 +773,7 @@ export function ProspectTableRow({
             <WindowLine row={row} />
           </div>
           <div>
-            <RegistryLine row={row} />
+            <RegistryLine row={row} blockReason={blockReason} />
           </div>
         </td>
         <td className="px-3 py-3 text-sm text-slate-300">

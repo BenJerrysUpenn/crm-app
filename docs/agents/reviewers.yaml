@@ -33,8 +33,8 @@ architecture_ground_truth:
       section also holds the undo and double-call guard. "`outreach_events` 'called'
       row": an unresolved consent state means the UI must nag until it is resolved. "The
       Pennsylvania state list": the clear-flag RPC applies ONLY when mark_clear is
-      passed, it refuses to clear a suppression it did not set, and it "must never
-      un-flag anyone. The asymmetry is the point." "API routes": the block reason is
+      passed, it refuses to clear a suppression it did not set, and "a partial file
+      must never un-flag anyone." "API routes": the block reason is
       re-computed server-side from call_desk_queue, never from the client, and the route
       answers 409 when it is non-null. "Dispositions": lost must never be conflated with
       a suppression. "Recording upload": the consent gate is a hard requirement. "Small

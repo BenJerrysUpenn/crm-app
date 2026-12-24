@@ -154,6 +154,18 @@ describe("the row", () => {
     expect(html(row({ registry_status: "listed", purchase_expires_on: "2027-06-01" }))).toContain("may call, booked with us");
   });
 
+  it("never says a blocked number may be called, booking or not", () => {
+    const booked = { registry_status: "listed", purchase_expires_on: "2027-06-01" } as const;
+    for (const block of [{ dnc_status: "pa_list" }, { dnc_status: "national" }, { phone_suppressed: true }, { status: "called_lost" }] as Partial<CallDeskRow>[])
+      for (const Row of [ProspectCard, ProspectTableRow]) {
+        const said = html(row({ ...booked, ...block }), Row);
+        expect(said).toContain("On the national list · Nov 20, 2026");
+        expect(said).not.toContain("may call");
+      }
+    // Waiting for an outcome is not a reason to say the number is off limits.
+    expect(html(row({ ...booked, pending_disposition_event_id: 5 }))).toContain("may call, booked with us");
+  });
+
   it("filters by the registry's answer", () => {
     const facet = getFacet("registry_status");
     expect(facet.getValue(row({ registry_status: undefined }))).toBe("not_covered");
