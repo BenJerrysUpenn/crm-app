@@ -145,7 +145,7 @@ export type ShiftType = {
   default_start: string | null;
   default_end: string | null;
   // Does this kind of shift put someone behind the counter? Only in-store
-  // types count toward store coverage (Catering, Marketing and Staff Meeting
+  // types count toward store coverage (Catering, Marketing, Training and Staff Meeting
   // do not). Optional because the column arrives in migration 24 — undefined
   // means the column is not there yet and should be read as true.
   in_store?: boolean | null;

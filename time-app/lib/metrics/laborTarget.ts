@@ -23,7 +23,7 @@
 //                         hourly, non-overhead staff, a pay period's dollars
 //                         spread over its days by hours), catering crews
 //                         included, less the day's marketing wages (migration
-//                         60), plus employer taxes and workers' comp at the
+//                         60) and training wages (migration 62), plus employer taxes and workers' comp at the
 //                         control board's hourly rate in force on the day
 //                         (FICA + FUTA + PA UC + WC, no caps: hourlyLoad).
 //   Marketing work        never in it: marketing has its own budget (Alina,

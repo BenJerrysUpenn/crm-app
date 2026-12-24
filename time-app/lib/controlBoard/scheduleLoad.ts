@@ -3,7 +3,8 @@
 // (loadBoard) supplies the settings, salaries and the trend's sales; this
 // adds last year's days, which of the deals on the week's shifts are
 // marketing deals (their shifts are marketing work, out of the line), the
-// rates of anyone on the week's shifts who is no longer active, and the
+// month's Training shifts (for the training budget), the rates of anyone on
+// those or the week's shifts who is no longer active, and the
 // week's closed days (store hours with their seasons, the Targets tab's
 // closed days, "Business closed" notes), read as the Labor Hours Planning
 // card reads them. loadCateringBookings below serves that card; the labor

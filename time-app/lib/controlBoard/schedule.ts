@@ -90,7 +90,8 @@ const MARKETING_STAGE = "Closed Marketing Event";
 /**
  * A marketing deal, as bj-finance modules/labor_days.py reads one for the
  * Labor vs target card: its event type starts "Marketing" (any case) or its
- * stage is Closed Marketing Event. Any shift on it is marketing work.
+ * stage is Closed Marketing Event. Any shift on it but a Training shift is
+ * marketing work.
  */
 export function isMarketingDeal(d: { event_type: string | null; stage: string | null }): boolean {
   return /^\s*marketing/i.test(d.event_type ?? "") || d.stage === MARKETING_STAGE;

@@ -1,6 +1,7 @@
 // The manager Schedule page's week lines against the labor target
 // (bj-finance #695): Target, Scheduled and Remaining Hourly Labor as an
-// aligned label | hours | $ block (Alina, 2026-10-16). The numbers come
+// aligned label | hours | $ block (Alina, 2026-10-16), with the month's
+// training against its budget under it. The numbers come
 // from lib/controlBoard/schedule.ts; this only draws them.
 
 import type { ReactNode } from "react";
