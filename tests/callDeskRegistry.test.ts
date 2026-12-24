@@ -126,8 +126,8 @@ describe("the row", () => {
       createElement(Row, {
         row: r,
         pendingEventId: null,
-        blockReason: callBlockReason(r, NOW),
-        risk: callRisk(r, NOW),
+        blockReason: callBlockReason(r, new Date()),
+        risk: callRisk(r, new Date()),
         recordingEventId: null,
         expanded: false,
         onToggle() {},
@@ -154,7 +154,7 @@ describe("the row", () => {
     expect(html(row({ registry_status: "listed", purchase_expires_on: "2027-06-01" }))).toContain("may call, booked with us");
   });
 
-  it("never says a blocked number may be called, booking or not", () => {
+  it("never says a suppressed, do-not-call or lost number may be called, booking or not", () => {
     const booked = { registry_status: "listed", purchase_expires_on: "2027-06-01" } as const;
     for (const block of [{ dnc_status: "pa_list" }, { dnc_status: "national" }, { phone_suppressed: true }, { status: "called_lost" }] as Partial<CallDeskRow>[])
       for (const Row of [ProspectCard, ProspectTableRow]) {
@@ -162,8 +162,17 @@ describe("the row", () => {
         expect(said).toContain("On the national list · Nov 20, 2026");
         expect(said).not.toContain("may call");
       }
-    // Waiting for an outcome is not a reason to say the number is off limits.
-    expect(html(row({ ...booked, pending_disposition_event_id: 5 }))).toContain("may call, booked with us");
+  });
+
+  it("still says a booked number may be called while the desk waits for an outcome or for opening time", () => {
+    const booked = { registry_status: "listed", purchase_expires_on: "2027-06-01" } as const;
+    const waiting = html(row({ ...booked, pending_disposition_event_id: 5 }));
+    expect(waiting).toContain("Log outcome first");
+    expect(waiting).toContain("may call, booked with us");
+    vi.setSystemTime(new Date("2026-12-02T01:00:00Z")); // 8 p.m. Eastern
+    const evening = html(row(booked));
+    expect(evening).toContain("After hours");
+    expect(evening).toContain("may call, booked with us");
   });
 
   it("filters by the registry's answer", () => {
