@@ -283,7 +283,7 @@ export const NO_DELIVERY_SHARE = `delivery sales on file for at least ${DELIVERY
  * Delivery as a share of in-store sales over `rows` (days of
  * public.sales_daily_in_store), counting only the days with delivery on file.
  */
-export function deliveryShare(rows: { in_store: number; delivery: number | null }[]): Derived {
+function deliveryShare(rows: { in_store: number; delivery: number | null }[]): Derived {
   const days = rows.filter((r) => r.delivery != null);
   const inStore = days.reduce((a, r) => a + r.in_store, 0);
   if (days.length < DELIVERY_SHARE_MIN_DAYS || !(inStore > 0)) return missing(NO_DELIVERY_SHARE);

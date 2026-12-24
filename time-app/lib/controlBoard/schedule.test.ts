@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { trendFactor, type Derived, type MonthlySalesRow } from "./math.ts";
 import {
-  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, deliveryShare, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, recentDelivery, scheduleLabor, trainingMonth, workKind,
+  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, recentDelivery, scheduleLabor, trainingMonth, workKind,
   type LaborPerson, type LaborShift, type ScheduleLaborInput,
 } from "./schedule.ts";
 import { laborVsTarget, type LaborDayRow } from "../metrics/laborTarget.ts";
@@ -176,34 +176,23 @@ test("with no delivery share, a day with no delivery on file has no target, name
   close(val(closed.target.dollars), 0);
 });
 
-test("the delivery share: delivery over in-store across the recent days that have delivery on file, from 14 of the last 28", () => {
-  assert.equal(DELIVERY_SHARE_DAYS, 28);
-  assert.equal(DELIVERY_SHARE_MIN_DAYS, 14);
-  const on = (n: number, in_store = 1_000, delivery: number | null = 100) => Array.from({ length: n }, () => ({ in_store, delivery }));
-  close(val(deliveryShare(on(14))), 0.1);
-  // Days with no delivery on file are skipped on both sides: their in-store does not dilute the share.
-  close(val(deliveryShare([...on(14), ...on(14, 5_000, null)])), 0.1);
-  // Zero delivery on file is a share of 0, not missing.
-  close(val(deliveryShare(on(14, 1_000, 0))), 0);
-});
-
-test("the delivery share is missing under 14 days with delivery on file, or with no in-store sales on them", () => {
-  const on = (n: number, in_store = 1_000, delivery: number | null = 100) => Array.from({ length: n }, () => ({ in_store, delivery }));
-  assert.deepEqual(deliveryShare(on(13)), { value: null, needs: [NO_DELIVERY_SHARE] });
-  assert.deepEqual(deliveryShare([...on(13), ...on(15, 1_000, null)]), { value: null, needs: [NO_DELIVERY_SHARE] }, "nulls do not count toward the 14");
-  assert.deepEqual(deliveryShare(on(14, 0)), { value: null, needs: [NO_DELIVERY_SHARE] }, "never a share over zero in-store");
-  assert.deepEqual(deliveryShare([]), { value: null, needs: [NO_DELIVERY_SHARE] });
-  assert.equal(NO_DELIVERY_SHARE, "delivery sales on file for at least 14 of the last 84 days");
-});
-
-/** `n` days ending on `to`, newest first: 1,000 in-store and `delivery`. */
-const daysTo = (to: string, n: number, delivery: number | null) => Array.from({ length: n }, (_, k) => ({ day: addDays(to, -k), in_store: 1_000, delivery }));
+/** `n` days ending on `to`, newest first, each with `delivery` and `in_store`. */
+const daysTo = (to: string, n: number, delivery: number | null, in_store = 1_000) => Array.from({ length: n }, (_, k) => ({ day: addDays(to, -k), in_store, delivery }));
 
 test("the recent delivery share is the last 28 days' when 14 of them have delivery on file, whatever came before", () => {
+  assert.equal(DELIVERY_SHARE_DAYS, 28);
+  assert.equal(DELIVERY_SHARE_MIN_DAYS, 14);
   // The 28 days are Sep 12 to Oct 9: the later 14 on file at 10%, the earlier 14 not. Sep 11 and before are at 90%.
-  const rows = [...daysTo("2030-10-09", 14, 100), ...daysTo("2030-09-25", 14, null), ...daysTo("2030-09-11", 56, 900)];
+  // Days with no delivery on file are skipped on both sides: their 5,000 in-store does not dilute the share.
+  const rows = [...daysTo("2030-10-09", 14, 100), ...daysTo("2030-09-25", 14, null, 5_000), ...daysTo("2030-09-11", 56, 900)];
   const r = recentDelivery(rows, "2030-10-09");
   close(val(r.share), 0.1);
+  assert.equal(r.olderDays, null);
+});
+
+test("zero delivery on file is a share of 0, not missing", () => {
+  const r = recentDelivery(daysTo("2030-10-09", 14, 0), "2030-10-09");
+  close(val(r.share), 0);
   assert.equal(r.olderDays, null);
 });
 
@@ -222,7 +211,15 @@ test("14 days on file in the whole look-back are enough for a share", () => {
 });
 
 test("with under 14 days on file in the whole look-back the share is missing", () => {
-  assert.deepEqual(recentDelivery([...daysTo("2030-10-09", 28, null), ...daysTo("2030-09-11", 13, 100)], "2030-10-09"), { share: { value: null, needs: [NO_DELIVERY_SHARE] }, olderDays: null });
+  const none = { share: { value: null, needs: [NO_DELIVERY_SHARE] }, olderDays: null };
+  assert.deepEqual(recentDelivery([...daysTo("2030-10-09", 28, null), ...daysTo("2030-09-11", 13, 100)], "2030-10-09"), none);
+  assert.deepEqual(recentDelivery(daysTo("2030-10-09", 13, 100), "2030-10-09"), none);
+  assert.deepEqual(recentDelivery([], "2030-10-09"), none);
+  assert.equal(NO_DELIVERY_SHARE, "delivery sales on file for at least 14 of the last 84 days");
+});
+
+test("the share is missing when the days on file have no in-store sales, never a share over zero", () => {
+  assert.deepEqual(recentDelivery(daysTo("2030-10-09", 14, 100, 0), "2030-10-09"), { share: { value: null, needs: [NO_DELIVERY_SHARE] }, olderDays: null });
 });
 
 test("the day header counts ALL scheduled hours that day, whoever works them", () => {
