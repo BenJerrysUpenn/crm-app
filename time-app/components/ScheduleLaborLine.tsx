@@ -66,10 +66,11 @@ const monthOf = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDat
 /**
  * The month's Training shifts against the training budget. Nothing is drawn
  * for a month with no training and no budget; training left out of the hours
- * still draws the line, so whoever is not counted is named.
+ * still draws the line, so whoever is not counted is named, salaried and
+ * overhead staff (never on the budget) included.
  */
 function TrainingLine({ t }: { t: TrainingMonth }) {
-  if (t.budget == null && t.hours === 0 && t.notCounted.length === 0) return null;
+  if (t.budget == null && t.hours === 0 && t.notCounted.length === 0 && t.offBudget.length === 0) return null;
   const left = t.budget == null ? null : Math.round(t.budget - t.dollars);
   return (
     <div data-testid="training-line">
@@ -82,6 +83,7 @@ function TrainingLine({ t }: { t: TrainingMonth }) {
           {left < 0 ? <b className="text-rose-600 dark:text-rose-400">{usd(-left)} over</b> : <Strong>{usd(left)} left</Strong>}. Not in the hourly labor above.
         </>
       )}
+      {t.offBudget.length > 0 && <> Not on the training budget: {t.offBudget.join("; ")}.</>}
       {t.notCounted.length > 0 && <span className="text-rose-600 dark:text-rose-400"> Not in the $: {t.notCounted.join("; ")}.</span>}
     </div>
   );
@@ -149,7 +151,7 @@ export default function ScheduleLaborLine({ load }: { load: ScheduleLaborLoad })
         </div>
       ) : reasons.length > 0 ? (
         <div className="text-rose-600 dark:text-rose-400">
-          Target missing: {reasons.join("; ")}. Board values are set on the <TargetsLink />.
+          Target missing: {reasons.join("; ")}.{l.days.some((d) => d.hourlyGoal.needs.length > 0) && <> Board values are set on the <TargetsLink />.</>}
         </div>
       ) : null}
       {!l.labor.none && l.labor.notCounted.length > 0 && (

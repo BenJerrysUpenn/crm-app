@@ -262,7 +262,8 @@ re-run.
 shift. Neither counts as running the store, so *Check week* still asks for
 someone on an in-store shift at the same time. Training hours stay out of the
 hourly labor target and Labor vs target, and count against the training budget
-on the Targets tab instead (salaried and overhead staff never do). Set each
+on the Targets tab instead (salaried and overhead staff never do; the training
+line names them). Set each
 trainee's and trainer's pay type on the Team page: the training line leaves out
 anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
 

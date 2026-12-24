@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { trendFactor, type Derived, type MonthlySalesRow } from "./math.ts";
 import {
-  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, deliveryShare, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, scheduleLabor, trainingMonth, workKind,
+  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, recentDelivery, scheduleLabor, trainingMonth, workKind,
   type LaborPerson, type LaborShift, type ScheduleLaborInput,
 } from "./schedule.ts";
 import { laborVsTarget, type LaborDayRow } from "../metrics/laborTarget.ts";
@@ -176,24 +176,50 @@ test("with no delivery share, a day with no delivery on file has no target, name
   close(val(closed.target.dollars), 0);
 });
 
-test("the delivery share: delivery over in-store across the recent days that have delivery on file, from 14 of the last 28", () => {
+/** `n` days ending on `to`, newest first, each with `delivery` and `in_store`. */
+const daysTo = (to: string, n: number, delivery: number | null, in_store = 1_000) => Array.from({ length: n }, (_, k) => ({ day: addDays(to, -k), in_store, delivery }));
+
+test("the recent delivery share is the last 28 days' when 14 of them have delivery on file, whatever came before", () => {
   assert.equal(DELIVERY_SHARE_DAYS, 28);
   assert.equal(DELIVERY_SHARE_MIN_DAYS, 14);
-  const on = (n: number, in_store = 1_000, delivery: number | null = 100) => Array.from({ length: n }, () => ({ in_store, delivery }));
-  close(val(deliveryShare(on(14))), 0.1);
-  // Days with no delivery on file are skipped on both sides: their in-store does not dilute the share.
-  close(val(deliveryShare([...on(14), ...on(14, 5_000, null)])), 0.1);
-  // Zero delivery on file is a share of 0, not missing.
-  close(val(deliveryShare(on(14, 1_000, 0))), 0);
+  // The 28 days are Sep 12 to Oct 9: the later 14 on file at 10%, the earlier 14 not. Sep 11 and before are at 90%.
+  // Days with no delivery on file are skipped on both sides: their 5,000 in-store does not dilute the share.
+  const rows = [...daysTo("2030-10-09", 14, 100), ...daysTo("2030-09-25", 14, null, 5_000), ...daysTo("2030-09-11", 56, 900)];
+  const r = recentDelivery(rows, "2030-10-09");
+  close(val(r.share), 0.1);
+  assert.equal(r.olderDays, null);
 });
 
-test("the delivery share is missing under 14 days with delivery on file, or with no in-store sales on them", () => {
-  const on = (n: number, in_store = 1_000, delivery: number | null = 100) => Array.from({ length: n }, () => ({ in_store, delivery }));
-  assert.deepEqual(deliveryShare(on(13)), { value: null, needs: [NO_DELIVERY_SHARE] });
-  assert.deepEqual(deliveryShare([...on(13), ...on(15, 1_000, null)]), { value: null, needs: [NO_DELIVERY_SHARE] }, "nulls do not count toward the 14");
-  assert.deepEqual(deliveryShare(on(14, 0)), { value: null, needs: [NO_DELIVERY_SHARE] }, "never a share over zero in-store");
-  assert.deepEqual(deliveryShare([]), { value: null, needs: [NO_DELIVERY_SHARE] });
-  assert.equal(NO_DELIVERY_SHARE, "delivery sales on file for at least 14 of the last 28 days");
+test("zero delivery on file is a share of 0, not missing", () => {
+  const r = recentDelivery(daysTo("2030-10-09", 14, 0), "2030-10-09");
+  close(val(r.share), 0);
+  assert.equal(r.olderDays, null);
+});
+
+test("with recent delivery late, the share is the latest 28 days on file, and which days they are is said", () => {
+  // 13 recent days on file at 380, 15 not; before them, 100 a day. The latest 28 on file: 13 x 380 + 15 x 100 = 6,440 on 28,000 in-store.
+  const rows = [...daysTo("2030-10-09", 13, 380), ...daysTo("2030-09-26", 15, null), ...daysTo("2030-09-11", 56, 100)];
+  const r = recentDelivery(rows.reverse(), "2030-10-09");
+  close(val(r.share), 0.23);
+  assert.deepEqual(r.olderDays, { from: "2030-08-28", to: "2030-10-09" });
+});
+
+test("14 days on file in the whole look-back are enough for a share", () => {
+  const r = recentDelivery([...daysTo("2030-10-09", 28, null), ...daysTo("2030-09-11", 14, 100)], "2030-10-09");
+  close(val(r.share), 0.1);
+  assert.deepEqual(r.olderDays, { from: "2030-08-29", to: "2030-09-11" });
+});
+
+test("with under 14 days on file in the whole look-back the share is missing", () => {
+  const none = { share: { value: null, needs: [NO_DELIVERY_SHARE] }, olderDays: null };
+  assert.deepEqual(recentDelivery([...daysTo("2030-10-09", 28, null), ...daysTo("2030-09-11", 13, 100)], "2030-10-09"), none);
+  assert.deepEqual(recentDelivery(daysTo("2030-10-09", 13, 100), "2030-10-09"), none);
+  assert.deepEqual(recentDelivery([], "2030-10-09"), none);
+  assert.equal(NO_DELIVERY_SHARE, "delivery sales on file for at least 14 of the last 84 days");
+});
+
+test("the share is missing when the days on file have no in-store sales, never a share over zero", () => {
+  assert.deepEqual(recentDelivery(daysTo("2030-10-09", 14, 100, 0), "2030-10-09"), { share: { value: null, needs: [NO_DELIVERY_SHARE] }, olderDays: null });
 });
 
 test("the day header counts ALL scheduled hours that day, whoever works them", () => {
@@ -658,7 +684,7 @@ test("a month's training: trainee and trainer at their own rates, an open shift 
     shift("ten", MON, "15:00", "18:00"), // not training
     shift("ten", "2030-11-01", "10:00", "14:00", "Training"), // next month
   ], people, [row("budget.training", 500), row("budget.training", 400, {}, "2030-10-20"), row("budget.training", 900, {}, "2030-11-01")]);
-  assert.deepEqual(t, { month: "2030-10", hours: 10, dollars: 150, budget: 400, notCounted: [] });
+  assert.deepEqual(t, { month: "2030-10", hours: 10, dollars: 150, budget: 400, notCounted: [], offBudget: ["Sal Salaried (salaried, 4.0h)", "Over Head (overhead, 4.0h)"] });
 });
 
 test("a month's training says what it cannot price, and that no budget is set", () => {
@@ -671,11 +697,12 @@ test("a month's training says what it cannot price, and that no budget is set", 
   assert.deepEqual(t, {
     month: "2030-10", hours: 6, dollars: 0, budget: null,
     notCounted: ["New Hire: no hourly rate (4.0h)", "open shifts: no hourly rate (2.0h)", "Someone not on the Team page: pay type not set on the Team page (1.0h)"],
+    offBudget: [],
   });
 });
 
 test("a person with no pay type set is named, and never draws on the training budget", () => {
   const people = new Map<string, LaborPerson>([["mgr", { id: "mgr", name: "A Manager", hourly_rate: 12, pay_type: null, active: true }]]);
   const t = trainingMonth("2030-10", [shift("mgr", MON, "10:00", "14:00", "Training"), shift("mgr", MON, "15:00", "16:00", "Training")], people, []);
-  assert.deepEqual(t, { month: "2030-10", hours: 0, dollars: 0, budget: null, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] });
+  assert.deepEqual(t, { month: "2030-10", hours: 0, dollars: 0, budget: null, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"], offBudget: [] });
 });
