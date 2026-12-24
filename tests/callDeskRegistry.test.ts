@@ -261,4 +261,11 @@ describe("the load page", () => {
       "267: 1,200 numbers, downloaded Nov 20, 2026, good for 20 more days",
     ]);
   });
+
+  it("says the copies could not be read, never that there are none", async () => {
+    db.failReads.dnc_registry_imports = "canceling statement due to statement timeout";
+    const page = renderToStaticMarkup(await DncImportPage());
+    expect(page).toContain("Could not read which copies we hold.");
+    expect(page).not.toContain("No copy loaded yet.");
+  });
 });

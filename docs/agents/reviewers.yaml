@@ -44,9 +44,10 @@ architecture_ground_truth:
       175 lines of legal policy. MOST OF IT IS POLICY FOR A PERSON MAKING A CALL, NOT A
       CONSTRAINT ON A TYPESCRIPT DIFF, and cannot be violated by code — :82-90 (any
       wording on any channel means stop; do not rebut, do not offer a discount, do not
-      ask why), :105 (the suppression list must never be used as a marketing list) and
-      :128 (a registry-listed residential number must not be dialled) govern conduct.
-      The subset a diff CAN violate is real but narrow: :32 who may be called and the
+      ask why) and :105 (the suppression list must never be used as a marketing list)
+      govern conduct.
+      The subset a diff CAN violate is real but narrow: section 2, a number on the
+      national registry is called only on a booking inside its 12 months; :32 who may be called and the
       31-day scrub window; :37-38 the warm window is measured on what the prospect DID,
       never on what we sent; :41 Pennsylvania allows only 12 months (73 P.S. 2245) and
       PA is the tighter rule; :51 never on a US federal legal holiday, and the 9am-7pm

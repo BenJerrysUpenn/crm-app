@@ -20,7 +20,7 @@ export default async function DncImportPage() {
   }
 
   // Newest first, so the first row seen for an area code is the copy in force.
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("dnc_registry_imports")
     .select("area_code, obtained_on, numbers, our_matches")
     .order("id", { ascending: false })
@@ -34,7 +34,11 @@ export default async function DncImportPage() {
       <TopBar email={user.email ?? ""} />
       <main className="flex-1 bg-slate-950">
         <RegistryImportForm
-          copies={[...copies.values()].sort((a, b) => a.area_code.localeCompare(b.area_code))}
+          copies={
+            error
+              ? null
+              : [...copies.values()].sort((a, b) => a.area_code.localeCompare(b.area_code))
+          }
         />
         <DncImportForm />
       </main>

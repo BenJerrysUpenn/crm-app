@@ -41,6 +41,10 @@ function zip(files: Record<string, string>, { method = 8, size }: { method?: num
   return new Blob([Buffer.concat([...parts, central, end])]);
 }
 
+/** The zip with bytes `from` to `to` missing, as an interrupted, resumed download leaves it. */
+const without = (file: Blob, from: number, to: number) =>
+  new Blob([file.slice(0, from), file.slice(to)]);
+
 const listed = (bits: Uint8Array | undefined, n: number) => ((bits?.[n >> 3] ?? 0) >> (n & 7)) & 1;
 const count = (bits: Uint8Array) => bits.reduce((s, b) => s + b.toString(2).replace(/0/g, "").length, 0);
 
@@ -93,6 +97,8 @@ describe("readRegistryFile", () => {
     ["a page saved instead of the file", new Blob(["please log in"]), /Line 1 is not/],
     ["an empty file", new Blob(["\n"]), /No phone numbers/],
     ["a zip cut short", zip({ "215.txt": FLAT }).slice(0, 60), /cut off/],
+    ["a zip with a piece missing from its middle", without(zip({ "215.txt": FLAT }), 10, 40), /cut off/],
+    ["a zip whose index is damaged", without(zip({ "215.txt": FLAT }), 60, 90), /cut off/],
     ["a zip whose file is shorter than it says", zip({ "215.txt": FLAT }, { size: 999 }), /cut off/],
     ["a zip packed another way", zip({ "215.txt": FLAT }, { method: 12 }), /Unzip/],
   ])("refuses %s", async (_what, file, message) => {

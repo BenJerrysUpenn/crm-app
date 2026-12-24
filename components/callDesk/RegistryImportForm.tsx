@@ -18,8 +18,9 @@ export type RegistryCopy = {
  * Load the national registry files (supabase/crm/022): the copies we hold and
  * their age, and one file picker that takes every area code's file at once.
  * The file's own date is when it was downloaded, and starts the 31-day clock.
+ * `copies` is null when the load log could not be read.
  */
-export default function RegistryImportForm({ copies }: { copies: RegistryCopy[] }) {
+export default function RegistryImportForm({ copies }: { copies: RegistryCopy[] | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<{ ok: boolean; text: string }[]>([]);
@@ -76,8 +77,13 @@ export default function RegistryImportForm({ copies }: { copies: RegistryCopy[] 
       </p>
 
       <ul className="mt-3 space-y-1 text-sm text-slate-300">
-        {copies.length === 0 && <li className="text-amber-300">No copy loaded yet.</li>}
-        {copies.map((c) => {
+        {!copies && (
+          <li className="text-rose-300">
+            Could not read which copies we hold. Reload the page.
+          </li>
+        )}
+        {copies?.length === 0 && <li className="text-amber-300">No copy loaded yet.</li>}
+        {copies?.map((c) => {
           const left = SCRUB_MAX_AGE_DAYS - calendarDaysBetween(c.obtained_on, today);
           return (
             <li key={c.area_code}>

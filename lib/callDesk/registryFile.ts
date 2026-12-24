@@ -146,6 +146,22 @@ async function zipEntries(file: Blob) {
   return entries;
 }
 
+/** Feed every list inside a zip into `out`. */
+async function readZip(file: Blob, out: RegistryNumbers) {
+  for (const e of await zipEntries(file)) {
+    const local = new DataView(await file.slice(e.at, e.at + 30).arrayBuffer());
+    const start = e.at + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+    const packed = file.slice(start, start + e.packed);
+    if (e.method !== 0 && e.method !== 8)
+      throw new RegistryFileError("Unzip the file first, then choose the file inside it.");
+    const bytes = await readList(
+      e.method === 8 ? packed.stream().pipeThrough(new DecompressionStream("deflate-raw")) : packed,
+      out,
+    );
+    if (bytes !== e.size) throw new RegistryFileError(CUT_OFF);
+  }
+}
+
 /**
  * Every number in a registry download, zipped or not. Throws RegistryFileError,
  * with a sentence for the person loading it, on anything but a whole full list.
@@ -157,24 +173,11 @@ export async function readRegistryFile(file: Blob): Promise<RegistryNumbers> {
   if (!zipped) {
     await readList(file, out);
   } else {
-    for (const e of await zipEntries(file)) {
-      const local = new DataView(await file.slice(e.at, e.at + 30).arrayBuffer());
-      const start = e.at + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-      const packed = file.slice(start, start + e.packed);
-      if (e.method !== 0 && e.method !== 8)
-        throw new RegistryFileError("Unzip the file first, then choose the file inside it.");
-      let bytes: number;
-      try {
-        bytes = await readList(
-          e.method === 8
-            ? packed.stream().pipeThrough(new DecompressionStream("deflate-raw"))
-            : packed,
-          out,
-        );
-      } catch (err) {
-        throw err instanceof RegistryFileError ? err : new RegistryFileError(CUT_OFF);
-      }
-      if (bytes !== e.size) throw new RegistryFileError(CUT_OFF);
+    try {
+      await readZip(file, out);
+    } catch (err) {
+      // A piece missing from a zip shows up as whichever read runs off its end.
+      throw err instanceof RegistryFileError ? err : new RegistryFileError(CUT_OFF);
     }
   }
   if (out.size === 0) throw new RegistryFileError("No phone numbers found in that file.");
