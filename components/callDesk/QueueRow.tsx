@@ -42,9 +42,8 @@ const DISPOSITION_CHIP: Record<Disposition, string> = {
 /**
  * "window until Sep 4, 2027", or "expired" in amber (bj-finance #420).
  *
- * The row stays fully workable either way — expired only greys the phone
- * button. What this line does is tell the caller which it is before he
- * wonders why the button is dead.
+ * An expired window does not block the call: `callRisk` decides whether the
+ * button is striped, and this line says why.
  */
 function WindowLine({ row }: { row: CallDeskRow }) {
   if (row.ebr_active && row.ebr_expires_on)

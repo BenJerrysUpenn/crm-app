@@ -188,15 +188,15 @@ export type BlockReason =
   | "pending_outcome";
 
 /**
- * A call that is permitted but is not a warm one. Alina's ruling on first
- * live use, 2026-09-10: "we still need to be able to make the risky calls,
+ * A call that is permitted but is not a warm one. Alina (bj-finance #424):
+ * "we still need to be able to make the risky calls,
  * but I'd like them striped green and gray rather than full green."
  *
- * So the out-of-window case stopped being a block and became a *risk*: the
- * button stays live, wears diagonal green-and-grey stripes instead of solid
- * green, and the event we write records `outside_window: true` so the log
- * says the cold call was made knowingly. A number on the national registry is a
- * block, not a risk (`callBlockReason`).
+ * So the out-of-window case is a *risk*, not a block: the button stays live,
+ * wears diagonal green-and-grey stripes instead of solid green, and the event
+ * we write records `outside_window: true` so the log says the cold call was
+ * made knowingly. A number on the national registry is a block, not a risk
+ * (`callBlockReason`).
  */
 export type CallRisk = "outside_window";
 
