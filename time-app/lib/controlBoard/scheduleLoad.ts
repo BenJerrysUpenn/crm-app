@@ -107,10 +107,6 @@ export async function loadScheduleLabor(
 
   if (marketing.problem) problems.push(marketing.problem);
   if (closedDays.problem) problems.push(closedDays.problem);
-  // Said only when a day of this week is estimated from the share.
-  if (olderDays && dates.some((d) => !closedDays.closed.has(d) && inStoreByDay.has(addDays(d, -364)) && !deliveryByDay.has(addDays(d, -364)))) {
-    problems.push(`Recent delivery sales are not on file yet, so the target estimates delivery from ${longDay(olderDays.from)} to ${longDay(olderDays.to)}.`);
-  }
 
   const labor = scheduleLabor({
     dates,
@@ -127,6 +123,9 @@ export async function loadScheduleLabor(
     marketingDeals: marketing.ids,
     closedDays: closedDays.closed,
   });
+  if (olderDays && labor.days.some((d) => d.deliveryEstimated)) {
+    problems.push(`Recent delivery sales are not on file yet, so the target estimates delivery from ${longDay(olderDays.from)} to ${longDay(olderDays.to)}.`);
+  }
   const training = trainingRes.error ? null : trainingMonth(month, trainingShifts, people, board.settings);
   return { ready: true, labor, training, problems };
 }

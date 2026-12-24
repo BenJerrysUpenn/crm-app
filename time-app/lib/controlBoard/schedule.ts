@@ -180,6 +180,8 @@ export type DayLabor = {
   lastYearInStore: Derived;
   /** That day's delivery on file, else its in-store x the recent delivery share. */
   lastYearDelivery: Derived;
+  /** The day's target rests on the share: open, with no delivery of its own on file. */
+  deliveryEstimated: boolean;
   trendedInStore: Derived;
   /** In-store and delivery: catering bookings never feed it. Zero on a closed day. */
   projectedSales: Derived;
@@ -523,6 +525,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
     const lastYearInStore = ly == null ? missing(lastYearNeed(lastYearDay)) : known(ly);
     const lyDelivery = input.deliveryByDay.get(lastYearDay);
     const lastYearDelivery = lyDelivery != null ? known(lyDelivery) : both(lastYearInStore, input.deliveryShare, (a, d) => a * d);
+    const deliveryEstimated = !closed && lyDelivery == null && lastYearDelivery.value != null;
     const trendedInStore = both(lastYearInStore, input.trend.factor, (a, t) => a * t);
     const trendedDelivery = both(lastYearDelivery, input.trend.factor, (a, t) => a * t);
     const projectedSales = closed ? known(0) : both(trendedInStore, trendedDelivery, (a, d) => a + d);
@@ -533,7 +536,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
     const targetDollars = both(projectedSales, hourlyGoal, (s, g) => s * g);
     const targetHours = both(targetDollars, avgRate, (d, r) => (r > 0 ? d / r : null));
     const day = {
-      date, lastYearDay, closed, scheduledHours, lastYearInStore, lastYearDelivery, trendedInStore, projectedSales, hourlyGoal, targetDollars, targetHours,
+      date, lastYearDay, closed, scheduledHours, lastYearInStore, lastYearDelivery, deliveryEstimated, trendedInStore, projectedSales, hourlyGoal, targetDollars, targetHours,
       short: null as string | null,
     };
     day.short = shortReason(day);
