@@ -604,7 +604,7 @@ type them (owner's ruling 2026-11-16).** The form shows the miles and what they 
 trip, $4.64"); tolls, parking and Receipts are as before. The server ignores any mileage the browser sends for a
 Catering Event and stores `mileage_mode` `'deal'` with the deal's `round_trip_miles` to 0.1 mi
 (`lib/reimbursements/submission.ts`, `server.ts`); migration 58's trigger does the same in the database for every
-write, so a staff member's own Catering Event trip is `'deal'` even if sent straight to the API. Until the trip is
+write, so a staff member's own Catering Event car trip is `'deal'` even if sent straight to the API. Until the trip is
 Approved its miles follow the deal (priced from the deal on every read, `milesNow`), so miles that land later reach
 it; the Approve writes the deal's miles to the row and an Approved trip keeps them. A deal with no round-trip miles
 yet: the trip is accepted with nothing else to pay, a miles-only recalculation is queued and Approve is refused until
