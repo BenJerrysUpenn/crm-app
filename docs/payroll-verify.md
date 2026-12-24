@@ -254,31 +254,31 @@ does migration 36's submittal guard.
 | 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't punch"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
 | 3.5 | Periods before 2026-10-05: booked event in the window that nobody punched for | **choice**: who is paid its tip (**default: the designated tip payee, `DEFAULT_TIP_PAYEE_NAME`**) |
 | 3.7 | Periods before 2026-10-05: no Pastry Opener shift worked in an open period | **choice**: who is paid stranded Olo tips (**default: the designated tip payee**); a schedule anomaly (norm ≥ 4 a period) |
-| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way (ruled 2026-11-02) |
+| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way |
 | 3.7 | The period starting **2026-10-05** only, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
 
-**Not reported** (Alina, 2026-10-05: "useless, kill these"): 0.1 pay window,
+**Not reported**: 0.1 pay window,
 1.10 cover punches, 1.13 deleted rows and 1.14 name hygiene. They are not
 findings and do not count in the summary. The window is still computed by
 `window.ts` and shown in the page header, and an unfinished period is still
 not ready and cannot be submitted. Blank-`shift_id` punches are still matched
 to their own shift or a cover (the 1.10 ladder), because pay depends on it.
 
-**The 2026-10-05 cutover** (Alina's rulings of 2026-10-05). For a pay period
+**The 2026-10-05 cutover.** For a pay period
 that **starts on or after `CREW_PUNCH_REQUIRED_FROM`**
 (`time-app/lib/payroll/verify.ts`, 2026-10-05; bj-finance
 `modules/payroll_sheet.py` uses the same date). Periods before it keep the old
 rules exactly, so the 2026-09-21 to 10-04 run is paid as it was (pinned by a
 test). Moving the cutover is a one-line change to that constant.
 
-- **Everyone punches.** The designated tip payee's last day was 2026-10-04. A
+- **Everyone punches.** A
   catering event whose crew did not punch is a fix with no default, like 1.5,
   shown as **one card per event**, "Catering crew didn't punch" (key
   `3.5:deal:<id>`), replacing the per-event "1 of 2 crew punched" line and the
   per-person 1.12 lines. Crew is a punch on the event's Catering shift; once
   the punch exists the tip splits by punches, so there is no payee to pick.
-  The crewless-tip picker is gone and `POST /api/payroll/rulings` refuses a
-  3.5 choice for these periods.
+  These periods have no crewless-tip picker: `POST /api/payroll/rulings`
+  refuses a 3.5 choice.
 - **No 1.9.** The store never closes before 10 PM and has no early half days
   (it is closed instead), so a last in-store clock-out before 22:00 is always
   a gap before close: 1.8 reports it and its add-punch form fixes it. The $30
@@ -288,9 +288,8 @@ test). Moving the cutover is a one-line change to that constant.
   route refuses a 1.9 choice for these periods. 1.8 is unchanged.
 - **No stranded-Olo payee** (these words hold for the period starting
   2026-10-05; from 2026-10-19 nothing is stranded, see the 2026-11-02 cutover
-  below). "This should not happen and is an upstream time clock problem"
-  (Alina, 2026-10-05). A period with no Pastry Opener shift
-  worked is a fix with no default and no picker: the card says no bake shift
+  below). This is an upstream time clock problem: a period with no Pastry
+  Opener shift worked is a fix with no default and no picker: the card says no bake shift
   was worked, so any Olo tips for the period have nobody to go to, and asks
   for the Pastry Opener punch. Once the punch exists the Olo tips split by
   bake shifts as normal. This app cannot see the Olo tips (the payroll sheet
@@ -301,10 +300,9 @@ test). Moving the cutover is a one-line change to that constant.
   a pickup (`isPickupEvent`: "Pickup", "Pick up" or "Pick-up", any case) has
   no Catering shift by design and gets no "Catering crew didn't punch" card.
   "Drop Off" and delivery events still need their crew's punches. A pickup's
-  tip, if any, goes to that day's in-store pool on the payroll sheet (ruled
-  2026-10-05); this app does not see tips.
+  tip, if any, goes to that day's in-store pool on the payroll sheet; this app does not see tips.
 
-**The 2026-11-02 cutover** (the owner's rulings of 2026-11-02). For a pay period
+**The 2026-11-02 cutover.** For a pay period
 that **starts on or after `OLO_AND_MARKETING_RULES_FROM`**
 (`time-app/lib/payroll/verify.ts`, 2026-10-19; bj-finance `modules/tips.py` uses
 the same date). Periods before it keep their rules and their words exactly
@@ -314,7 +312,7 @@ the same date). Periods before it keep their rules and their words exactly
   make the cakes, whether or not a Pastry Opener shift was worked: one payee
   for periods starting 2026-10-19 through 2026-11-16, and from the period
   starting 2026-11-30 a pool split between the two cake makers by hours worked
-  (the owner, 2026-12-02: there are no cake opener shifts until summer). The
+  (there are no cake opener shifts until summer). The
   card's words cover both, so the 2026-11-30 date lives only in bj-finance,
   which decides who and pays it on the sheet (rule recorded in its
   `docs/specs/payroll-pipeline.md`). The pay table's Olo line shows the sheet's
@@ -349,19 +347,18 @@ rule or 3.7; the Submit button and route do.
 Notes on the ones that surprise people:
 
 - **1.5 is the only check that can make a day longer.** Every other rule here
-  shortens a runaway. An employee's 09-18 punch was 2m 11s against a 7h
-  shift because the manager closed for her.
-- **1.9's default is skip** (ruled 2026-09-22; periods before 2026-10-05
+  shortens a runaway.
+- **1.9's default is skip** (periods before 2026-10-05
   only): no solo-close bonus unless a
   manager picks the scheduled closer or a manager who closed without punching.
   The dropdown is on the schedule, next to the week it happened in. It appears
-  **only on solo-close eligible nights** (ruled 2026-09-22, ruling C): the last
+  **only on solo-close eligible nights**: the last
   in-store clock-out more than 2h before close (1.9), or somebody alone for 4h
   or more who clocked out before 10 PM (2.4 qualifying, which the rule cannot
   pay). Any other night before 10 PM gets no dropdown and no bonus. The payroll
   sheet routes exactly the same nights. A day with no closing time is judged on
   2.4 alone.
-- **Catering crew requires a punch** (ruled 2026-09-27). A person is on an
+- **Catering crew requires a punch.** A person is on an
   event's crew only if they punched for it: a punch on the event's Catering
   shift by `shift_id`, or a manual punch (no `shift_id`) by the person
   scheduled on that shift, on the same date, overlapping it. Scheduled with no
@@ -379,7 +376,7 @@ Notes on the ones that surprise people:
   and Withers-time closes a forgotten clock-out at the next clock-in. Every
   change to a submitted run's punches or shifts made after its submittal is
   reported to the next run instead, naming the punch or shift, the person and
-  who changed it (ruled 2026-09-27).
+  who changed it.
 - **1.8 and 1.9 read `store_hours` and `store_hours_seasons`.** A season (migration 47)
   replaces the weekly hours from its first day; with none on file the weekly hours apply
   (`storeHoursFor`, `lib/coverage.ts`). For 1.8 a day whose hours nobody has set is
@@ -387,8 +384,9 @@ Notes on the ones that surprise people:
   the same distinction `lib/coverage.ts` draws for the schedule's Check week button. Both
   rules use open hours (`resolveOpenWindow`), not the staffed hours (`staffedWindow`) the
   button and the coverage reminder measure.
-- **Catering and Marketing shifts are off-site.** They never cover the store and
-  can never be the night's closer.
+- **Catering, Marketing and Training shifts are not in-store**
+  (`shift_types.in_store` false). They never cover the store and can never be the
+  night's closer.
 
 ## Migrations
 

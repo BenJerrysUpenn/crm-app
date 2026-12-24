@@ -1,7 +1,7 @@
 // The control board's content: its categories and their lines (bj-finance
-// #693, variant D accepted 2026-10-14). Categories are data: a new category is
+// #693). Categories are data: a new category is
 // a new entry in CATEGORIES with its lines, and the page's layout does not
-// change. Only the eight below exist today.
+// change. Only the nine below exist today.
 //
 // A line is either STORED (a value an owner sets and reviews: it has an as-of
 // date, a source, a history and a review-by chip) or COMPUTED (worked out from
@@ -11,7 +11,7 @@
 
 import { computeBoard, type BoardInputs, type BoardResults, type Derived, type Trend } from "./math.ts";
 import { capWords, money, monthName, pct, pctFixed, per100 } from "./format.ts";
-import { groupBy, inForce, settingsInForce, type SalaryRow, type SettingRow } from "./settings.ts";
+import { groupBy, inForce, settingsInForce, TRAINING_BUDGET_KEY, type SalaryRow, type SettingRow } from "./settings.ts";
 import type { SalariedProfile } from "./load.ts";
 import { CLOSE_DOWN_KEY, OPEN_UP_KEY } from "../coverage.ts";
 
@@ -227,6 +227,16 @@ export const CATEGORIES: Category[] = [
         }),
       ];
     },
+  },
+  {
+    id: "training",
+    title: "Training",
+    intro: "Training has its own budget and is left out of the labor targets. The trainee's and the trainer's Training shifts both count against it. Salaried staff do not.",
+    lines: ({ d }) => [
+      stored(d, TRAINING_BUDGET_KEY, "Training budget", (c) => `${money(c.value, true)} a month`, {
+        note: "Hourly wages before employer taxes. The Schedule page shows each month's Training shifts against it.",
+      }),
+    ],
   },
   {
     id: "staffed",

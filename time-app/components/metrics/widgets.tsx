@@ -295,15 +295,19 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
     (data.laborTarget?.weeks ?? []).map((w) => [w.start, w.inStoreSales != null && w.deliverySales != null ? w.inStoreSales + w.deliverySales : null]),
   );
   const perHour = full.map((w) => salesPerHour(salesByWeek.get(w.week) ?? null, w.inStoreHours));
-  const hourly = (w: LabourWeek) => w.inStoreHourlyCost + w.cateringHourlyCost + w.marketingHourlyCost;
+  const hourly = (w: LabourWeek) => w.inStoreHourlyCost + w.cateringHourlyCost + w.marketingHourlyCost + w.trainingHourlyCost;
   return (
     <div>
       <Tiles>
         <Tile label="In-store hours, last full week" value={formatValue(last?.inStoreHours ?? null, "hours")} sub={last ? `week of ${shortDay(last.week)}` : undefined} />
         <Tile
-          label="Catering and marketing hours"
-          value={formatValue(last ? last.cateringHours + last.marketingHours : null, "hours")}
-          sub={last ? `${formatValue(last.cateringHours, "hours")} catering, ${formatValue(last.marketingHours, "hours")} marketing` : undefined}
+          label="Catering, marketing and training hours"
+          value={formatValue(last ? last.cateringHours + last.marketingHours + last.trainingHours : null, "hours")}
+          sub={
+            last
+              ? `${formatValue(last.cateringHours, "hours")} catering, ${formatValue(last.marketingHours, "hours")} marketing, ${formatValue(last.trainingHours, "hours")} training`
+              : undefined
+          }
         />
         <Tile label="Hourly labour $, last full week" value={money(last ? hourly(last) : null)} sub="hourly staff only" />
         <Tile
@@ -315,12 +319,13 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
       <div className="space-y-4">
         <Chart
           heading="Hours clocked per week"
-          title="Clocked hours by week: in-store, catering and marketing"
+          title="Clocked hours by week: in-store, catering, marketing and training"
           labels={labels}
           series={[
             { label: "In-store", values: weeks.map((w) => w.inStoreHours), color: "in_store" },
             { label: "Catering", values: weeks.map((w) => w.cateringHours), color: "catering" },
             { label: "Marketing", values: weeks.map((w) => w.marketingHours), color: "orange" },
+            { label: "Training", values: weeks.map((w) => w.trainingHours), color: "other" },
           ]}
           format="hours"
           stacked
@@ -336,6 +341,7 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
             { label: "In-store", values: weeks.map((w) => w.inStoreHourlyCost), color: "in_store" },
             { label: "Catering", values: weeks.map((w) => w.cateringHourlyCost), color: "catering" },
             { label: "Marketing", values: weeks.map((w) => w.marketingHourlyCost), color: "orange" },
+            { label: "Training", values: weeks.map((w) => w.trainingHourlyCost), color: "other" },
           ]}
           format="money"
           stacked
@@ -360,9 +366,9 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
           Weeks run Sunday to Saturday and are named by their Sunday. The lighter bar is the week in progress.
         </p>
         <p>
-          A punch counts by its shift: a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is
+          A punch counts by its shift: a Training shift is training; otherwise a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is
           catering; everything else is in-store. A punch with no shift is in-store, except the part that overlaps the same
-          person&rsquo;s catering or marketing shift that has no punch of its own. The Schedule page and Labor vs target use the
+          person&rsquo;s catering, marketing or training shift that has no punch of its own. The Schedule page and Labor vs target use the
           same rule.
         </p>
         <p>
@@ -547,6 +553,7 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
             <th scope="col" className={head}>Variance hours</th>
             <th scope="col" className={head}>Catering crew (counted)</th>
             <th scope="col" className={head}>Marketing work taken off</th>
+            <th scope="col" className={head}>Training taken off</th>
           </tr>
         </thead>
         <tbody>
@@ -572,6 +579,7 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
                 <td className={`${cell} ${tone}`}>{w.varianceHours == null ? NA : signed(w.varianceHours, "hours")}</td>
                 <td className={plain}>{workCost(w.cateringHours, w.cateringCost)}</td>
                 <td className={plain}>{workCost(w.marketingHours, w.marketingOffset)}</td>
+                <td className={plain}>{workCost(w.trainingHours, w.trainingOffset)}</td>
               </tr>
             );
           })}
@@ -676,11 +684,15 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
           marketing work (taken off).
         </p>
         <p>
+          Training has its own budget too, so punches on Training shifts, the trainee&rsquo;s and the trainer&rsquo;s, are taken off the
+          same way and listed under &ldquo;Show numbers&rdquo;. The Schedule page shows each month&rsquo;s training against its budget.
+        </p>
+        <p>
           Target % = the Targets tab&rsquo;s total payroll target in force on each day{goals.length ? ` (${goals.join(", ")} in these weeks)` : ""}.
         </p>
         <p>
           Variance $ = all labor less target % x sales; above zero (red) is over target. Variance hours = variance $ at the
-          week&rsquo;s own hourly cost per hour (hourly labor / hours paid less marketing hours): the hourly hours the schedule would
+          week&rsquo;s own hourly cost per hour (hourly labor / hours paid less marketing and training hours): the hourly hours the schedule would
           need to lose or could add.
         </p>
         <p>

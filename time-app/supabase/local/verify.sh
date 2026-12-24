@@ -8,8 +8,10 @@
 #
 # stub.sql stands in for the Supabase pieces the migrations use (API roles,
 # auth.uid(), default grants); users.sql adds the logins before the
-# migrations and seed.sql their roles after. Exit status is
-# non-zero if any migration fails to apply or any verify file raises.
+# migrations and seed.sql their roles after. A local/after_<migration file>
+# runs right after that migration, before the next one: it checks what a verify
+# file cannot, such as a rollback and re-run. Exit status is non-zero if any
+# migration fails to apply or any of these checks raises.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,6 +33,9 @@ PSQL=(psql -X -q -v ON_ERROR_STOP=1 -h "$TMP" -p "$PORT" -U postgres -d postgres
 for f in $(ls migration*.sql | grep -v -e _verify -e _down | sort -V); do
   if ! "${PSQL[@]}" -f "$f" >/dev/null 2>"$TMP/err"; then
     cat "$TMP/err"; echo "FAILED applying $f"; exit 1
+  fi
+  if [ -f "local/after_$f" ] && ! "${PSQL[@]}" -f "local/after_$f" >/dev/null 2>"$TMP/err"; then
+    cat "$TMP/err"; echo "FAILED local/after_$f"; exit 1
   fi
 done
 "${PSQL[@]}" -f local/seed.sql

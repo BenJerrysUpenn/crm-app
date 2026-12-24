@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { trendFactor, type Derived, type MonthlySalesRow } from "./math.ts";
 import {
-  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, deliveryShare, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, scheduleLabor, workKind,
+  addDays, DELIVERY_SHARE_DAYS, DELIVERY_SHARE_MIN_DAYS, deliveryShare, isMarketingDeal, MISSING, NO_DELIVERY_SHARE, scheduleLabor, trainingMonth, workKind,
   type LaborPerson, type LaborShift, type ScheduleLaborInput,
 } from "./schedule.ts";
 import { laborVsTarget, type LaborDayRow } from "../metrics/laborTarget.ts";
@@ -499,7 +499,7 @@ test("a past week worked exactly as scheduled: the line's in-store side is the L
     const mon = day === MON;
     return {
       day, hours: 10.5 + (mon ? 7 : 0), wages: 160 + (mon ? 110 : 0), catering_premium: mon ? 4 : 0, solo_close: 30,
-      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0,
+      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0, training_hours: 0, training_wages: 0,
     };
   });
   const [card] = laborVsTarget([WEEK], {
@@ -629,4 +629,53 @@ test("catering crewed on a closed day leaves both sides alone: no target, and it
   close(val(l.days[1].targetHours), 0);
   assert.equal(l.hourlyHours, 0);
   close(l.labor.total, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Training (the owner, 2026-12-10): its own shift type and budget, out of the
+// labor line. Trainee and trainer both count; salaried staff do not.
+// ---------------------------------------------------------------------------
+
+test("Training shifts leave the labor line, and neither trainer nor trainee keeps a closer from closing alone", () => {
+  assert.equal(workKind({ ...shift("ten", MON, "10:00", "12:00", " training "), deal_id: 9 }, new Set([9])), "training", "whatever deal it is on");
+  const closer = shift("ten", MON, "16:00", "23:00"); // 7h x 10, alone, out after 22:00: + 30
+  const l = scheduleLabor(input({
+    shifts: [closer, shift("twenty", MON, "17:00", "23:30", "Training"), shift(null, MON, "17:00", "23:30", "Training")],
+  }));
+  close(l.hourlyHours, 7);
+  close(l.labor.total, 70 + 30);
+  assert.equal(l.totalHours, 7 + 6.5 + 6.5, "still in total hours");
+});
+
+test("a month's training: trainee and trainer at their own rates, an open shift at the average, salaried and overhead out", () => {
+  const people = withPeople({ id: "ovh", name: "Over Head", hourly_rate: 40, pay_type: "hourly", active: true, overhead: true });
+  const t = trainingMonth("2030-10", [
+    shift("ten", MON, "10:00", "14:00", "Training"), // trainee 4h x 10
+    shift("twenty", MON, "10:00", "14:00", "Training"), // trainer 4h x 20
+    shift(null, MON, "10:00", "12:00", "Training"), // open 2h x 15
+    shift("sal", MON, "10:00", "14:00", "Training"), // the GM trains: no draw on the budget
+    shift("ovh", MON, "10:00", "14:00", "Training"),
+    shift("ten", MON, "15:00", "18:00"), // not training
+    shift("ten", "2030-11-01", "10:00", "14:00", "Training"), // next month
+  ], people, [row("budget.training", 500), row("budget.training", 400, {}, "2030-10-20"), row("budget.training", 900, {}, "2030-11-01")]);
+  assert.deepEqual(t, { month: "2030-10", hours: 10, dollars: 150, budget: 400, notCounted: [] });
+});
+
+test("a month's training says what it cannot price, and that no budget is set", () => {
+  const people = new Map<string, LaborPerson>([["new", { id: "new", name: "New Hire", hourly_rate: null, pay_type: "hourly", active: true }]]);
+  const t = trainingMonth("2030-10", [
+    shift("new", MON, "10:00", "14:00", "Training"),
+    shift("gone", MON, "10:00", "11:00", "Training"),
+    shift(null, MON, "10:00", "12:00", "Training"),
+  ], people, []);
+  assert.deepEqual(t, {
+    month: "2030-10", hours: 6, dollars: 0, budget: null,
+    notCounted: ["New Hire: no hourly rate (4.0h)", "open shifts: no hourly rate (2.0h)", "Someone not on the Team page: pay type not set on the Team page (1.0h)"],
+  });
+});
+
+test("a person with no pay type set is named, and never draws on the training budget", () => {
+  const people = new Map<string, LaborPerson>([["mgr", { id: "mgr", name: "A Manager", hourly_rate: 12, pay_type: null, active: true }]]);
+  const t = trainingMonth("2030-10", [shift("mgr", MON, "10:00", "14:00", "Training"), shift("mgr", MON, "15:00", "16:00", "Training")], people, []);
+  assert.deepEqual(t, { month: "2030-10", hours: 0, dollars: 0, budget: null, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] });
 });

@@ -79,7 +79,7 @@ For a week ahead, last year's Catering shift hours in the same week, leaving out
 _Avoid_: Forecast catering, catering pipeline
 
 **Labor %**:
-A past week's all-in labor (hourly wages, catering premium and solo close, salaried pay, employer taxes and workers' comp), over its sales: in-store, delivery and catering (Alina, 2026-11-18: the whole payroll target is the yardstick, and the scoopers make the delivery orders). Catering crews are in it. Marketing work is never in it: it is a separate marketing budget (Alina, 2026-11-16), taken off at the hours actually worked, as paid. Compared with the payroll target on the Labor vs target card. The Schedule page's labor line is narrower: scheduled hourly labor only, against the hourly goal and projected in-store plus delivery sales; it leaves out Catering and Marketing shifts, and every shift on a marketing deal.
+A past week's all-in labor (hourly wages, catering premium and solo close, salaried pay, employer taxes and workers' comp), over its sales: in-store, delivery and catering (the whole payroll target is the yardstick, and the scoopers make the delivery orders). Catering crews are in it. Marketing work is never in it: it is a separate marketing budget, taken off at the hours actually worked, as paid. Training work is never in it either: it has its own budget. Compared with the payroll target on the Labor vs target card. The Schedule page's labor line is narrower: scheduled hourly labor only, against the hourly goal and projected in-store plus delivery sales; it leaves out Catering, Marketing and Training shifts, and every shift on a marketing deal.
 _Avoid_: Labor cost % (that includes salaried pay), LER
 
 **Catering work**:
@@ -87,8 +87,11 @@ Hours staff actually worked on catering, as the clocks recorded them: When I Wor
 _Avoid_: Catering offset, billed crew hours (those are the quote's estimate)
 
 **Marketing work**:
-Hours staff actually worked on marketing, as the clocks recorded them: punches on a Marketing shift or on any shift of a marketing deal (event type starting Marketing, or stage Closed Marketing Event), When I Work's Marketing position before the time app. Priced at each person's own paid rate. It comes off the labor %, and is never also counted as catering. On the Schedule page, those same shifts, scheduled, are left out of the labor line.
+Hours staff actually worked on marketing, as the clocks recorded them: punches on a Marketing shift or on any shift of a marketing deal (event type starting Marketing, or stage Closed Marketing Event; a Training shift aside), When I Work's Marketing position before the time app. Priced at each person's own paid rate. It comes off the labor %, and is never also counted as catering. On the Schedule page, those same shifts, scheduled, are left out of the labor line.
 _Avoid_: Marketing labor (ambiguous between worked and booked), marketing booked hours (those are the days ahead)
+
+**Training work**:
+Hours hourly staff spent training, trainees and trainers alike, as the clocks recorded them: punches on a Training shift, whatever deal it is on, When I Work's Training position before the time app. It comes off the labor %, and is never also counted as catering or marketing. On the Schedule page, Training shifts are left out of the labor line, and each month's are priced against the training budget (dollars of wages, before employer taxes). Salaried and overhead staff never count against it.
 
 **Store-hours season**:
 A period of open hours with a first day (winter, summer). From that day its hours replace the weekly store hours until the next season starts; before the first season the weekly hours apply.

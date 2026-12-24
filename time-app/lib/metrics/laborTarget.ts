@@ -23,13 +23,18 @@
 //                         hourly, non-overhead staff, a pay period's dollars
 //                         spread over its days by hours), catering crews
 //                         included, less the day's marketing wages (migration
-//                         60), plus employer taxes and workers' comp at the
+//                         60) and training wages (migration 62), plus employer taxes and workers' comp at the
 //                         control board's hourly rate in force on the day
 //                         (FICA + FUTA + PA UC + WC, no caps: hourlyLoad).
 //   Marketing work        never in it: marketing has its own budget (Alina,
 //                         2026-11-16) and no sales of its own. Each day's
 //                         marketing_hours and marketing_wages (modules/
 //                         labor_days.py) come off at the hours worked.
+//   Training              never in it: training has its own budget and does
+//                         "not count against labor ratios" (the owner,
+//                         2026-12-10). Each day's training_hours and
+//                         training_wages (migration 62: the trainee's and the
+//                         trainer's Training shifts) come off the same way.
 //   Salaried labor        the board's fixed payroll in force on the day (the
 //                         people salaried that day, inFixedPayroll: salary +
 //                         employer taxes with caps + comp), a 365th a day,
@@ -49,16 +54,17 @@
 //                         it is the same all week.
 //   Variance $            actual $ - target % x sales. Above zero is over.
 //   Variance hours        variance $ at the week's own hourly cost per hour
-//                         (hourly labor / hours paid less marketing hours):
-//                         hourly hours are what the schedule can change.
+//                         (hourly labor / hours paid less marketing and
+//                         training hours): hourly hours are what the
+//                         schedule can change.
 //
 // A week counts only when it is over and all seven of its days have a
-// labor_daily_actuals row with its catering and marketing split, and sales
-// on file; otherwise it is not available, never zero. Nothing is estimated
-// from punches or the schedule.
+// labor_daily_actuals row with its catering, marketing and training split,
+// and sales on file; otherwise it is not available, never zero. Nothing is
+// estimated from punches or the schedule.
 //
-// The same weeks feed weekly LER (feed.ts weeklyLer), with marketing work put
-// back: LER is the whole business's labor.
+// The same weeks feed weekly LER (feed.ts weeklyLer), with marketing work and
+// training put back: LER is the whole business's labor.
 //
 // Pure, so `node --test` runs it.
 
@@ -72,8 +78,8 @@ import { laborWeekStarts } from "./weekRange.ts";
 
 /**
  * A row of public.labor_daily_actuals, as the card reads it. The catering
- * split (migration 59) and the marketing split (migration 60) are null on a
- * day bj-finance has not split yet.
+ * split (migration 59), the marketing split (migration 60) and the training
+ * split (migration 62) are null on a day bj-finance has not split yet.
  */
 export type LaborDayRow = {
   day: string;
@@ -85,6 +91,8 @@ export type LaborDayRow = {
   catering_wages: number | null;
   marketing_hours: number | null;
   marketing_wages: number | null;
+  training_hours: number | null;
+  training_wages: number | null;
 };
 /** A one-off day the shop was shut: a store_hours_exceptions closed day or a day under a "Business closed" note. */
 export type ClosedDay = { date: string; label: string | null };
@@ -119,11 +127,11 @@ export type LaborTargetWeek = {
   inStoreSales: number | null;
   deliverySales: number | null;
   cateringSales: number | null;
-  /** Hours paid, catering and marketing work included. */
+  /** Hours paid, catering, marketing and training included. */
   hours: number | null;
-  /** Hourly hours that count: hours paid less marketing hours. */
+  /** Hourly hours that count: hours paid less marketing and training hours. */
   hourlyHours: number | null;
-  /** Hourly labor all-in (wages + premium + solo, less marketing, with taxes and comp). */
+  /** Hourly labor all-in (wages + premium + solo, less marketing and training, with taxes and comp). */
   hourly: number | null;
   /** Salaried labor all-in: the board's fixed payroll for the week's open days. */
   salaried: number | null;
@@ -141,6 +149,10 @@ export type LaborTargetWeek = {
   marketingHours: number | null;
   /** What that marketing work cost all-in (wages + taxes and comp); not in the actual. */
   marketingOffset: number | null;
+  /** Hours spent training, trainees and trainers, as the clocks recorded them. */
+  trainingHours: number | null;
+  /** What that training cost all-in (wages + taxes and comp); not in the actual. */
+  trainingOffset: number | null;
   /** All labor all-in on the open days: hourly + salaried. */
   actual: number | null;
   actualPct: number | null;
@@ -186,12 +198,12 @@ export const WHY = {
   rates: "payroll tax and workers' comp rates not set on the control board",
   fixed: (needs: string[]) => `salaried payroll needs ${needs.join(", ")}`,
   labor: (n: number) => `hourly payroll on file for ${n} of 7 days`,
-  split: (unsplit: number) => `catering and marketing work not yet split out of the payroll for ${unsplit} of 7 days`,
+  split: (unsplit: number) => `catering, marketing and training work not yet split out of the payroll for ${unsplit} of 7 days`,
   sales: (n: number) => `in-store sales on file for ${n} of 7 days`,
   delivery: (n: number) => `delivery sales on file for ${n} of 7 days`,
   varying: "the week's sales (the target changed during the week)",
-  noHourlyHours: "no hourly hours left once the marketing work is taken off",
-  noHourlyLabor: "hourly labor is zero or less once the marketing work is taken off",
+  noHourlyHours: "no hourly hours left once the marketing work and training are taken off",
+  noHourlyLabor: "hourly labor is zero or less once the marketing work and training are taken off",
 } as const;
 
 function week(
@@ -227,11 +239,15 @@ function week(
   let cateringCost: number | null = null;
   let marketingHours: number | null = null;
   let marketingOffset: number | null = null;
+  let trainingHours: number | null = null;
+  let trainingOffset: number | null = null;
   if (over && laborDays === 7) {
     const rows = laborRows as LaborDayRow[];
     hours = sum(rows, (r) => r.hours);
     const split = rows.filter(
-      (r) => r.catering_hours != null && r.catering_wages != null && r.marketing_hours != null && r.marketing_wages != null,
+      (r) =>
+        r.catering_hours != null && r.catering_wages != null && r.marketing_hours != null && r.marketing_wages != null &&
+        r.training_hours != null && r.training_wages != null,
     ).length;
     if (split < 7) why.push(WHY.split(7 - split));
     const ratesSet = loads.every((l) => l.value != null);
@@ -241,13 +257,15 @@ function week(
     if (split === 7) {
       cateringHours = sum(rows, (r) => r.catering_hours!);
       marketingHours = sum(rows, (r) => r.marketing_hours!);
-      hourlyHours = hours - marketingHours;
+      trainingHours = sum(rows, (r) => r.training_hours!);
+      hourlyHours = hours - marketingHours - trainingHours;
     }
     if (ratesSet && split === 7) {
       const load = (k: number) => 1 + loads[k].value!;
       cateringCost = sum(rows, (r, k) => (r.catering_wages! + r.catering_premium) * load(k));
       marketingOffset = sum(rows, (r, k) => r.marketing_wages! * load(k));
-      hourly = sum(rows, (r, k) => (r.wages - r.marketing_wages! + r.catering_premium + r.solo_close) * load(k));
+      trainingOffset = sum(rows, (r, k) => r.training_wages! * load(k));
+      hourly = sum(rows, (r, k) => (r.wages - r.marketing_wages! - r.training_wages! + r.catering_premium + r.solo_close) * load(k));
     }
     if (!fixedNeeds.length) {
       salaried = sum(fixed, (f, k) => (closedOn.has(days[k]) ? 0 : f.value! / DAYS_A_YEAR));
@@ -311,6 +329,8 @@ function week(
     cateringCost,
     marketingHours,
     marketingOffset,
+    trainingHours,
+    trainingOffset,
     actual,
     actualPct,
     goalPct,

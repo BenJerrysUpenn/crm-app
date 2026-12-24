@@ -60,6 +60,8 @@ const day = (d: string, over: Partial<LaborDayRow> = {}): LaborDayRow => ({
   catering_wages: 0,
   marketing_hours: 0,
   marketing_wages: 0,
+  training_hours: 0,
+  training_wages: 0,
   ...over,
 });
 /** inputs() with some days changed. */
@@ -376,7 +378,7 @@ test("a day whose catering work is not yet split out of the payroll makes the we
   assert.equal(w.cateringCost, null);
   assert.equal(w.hourlyHours, null);
   // The count is of the days NOT yet split: one here.
-  assert.deepEqual(w.why, ["catering and marketing work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
   close(w.sales, 4_800);
   close(w.hours, 70);
   close(w.targetPct.value, 0.25);
@@ -428,9 +430,9 @@ test("a day whose marketing work is not yet split makes the week's labor n/a, an
   assert.equal(w.marketingHours, null);
   assert.equal(w.marketingOffset, null);
   assert.equal(w.cateringHours, null);
-  assert.deepEqual(w.why, ["catering and marketing work not yet split out of the payroll for 3 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 3 of 7 days"]);
   const none = Object.fromEntries(eachDay("2030-10-13", "2030-10-19").map((d) => [d, unsplit]));
-  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering and marketing work not yet split out of the payroll for 7 of 7 days"]);
+  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering, marketing and training work not yet split out of the payroll for 7 of 7 days"]);
 });
 
 test("when marketing takes up every hour paid, the week is n/a and says why, never a variance in hours", () => {
@@ -439,7 +441,7 @@ test("when marketing takes up every hour paid, the week is n/a and says why, nev
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
   close(w.hourlyHours, 0);
-  assert.ok(w.why.includes("no hourly hours left once the marketing work is taken off"), w.why.join("; "));
+  assert.ok(w.why.includes("no hourly hours left once the marketing work and training are taken off"), w.why.join("; "));
 });
 
 test("when the marketing work leaves hourly labor at zero or less, the week is n/a and says why", () => {
@@ -449,7 +451,7 @@ test("when the marketing work leaves hourly labor at zero or less, the week is n
   close(w.hourlyHours, 65);
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
-  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work is taken off"]);
+  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work and training are taken off"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -524,4 +526,27 @@ test("a day with both a closed exception and a Business closed note is named by 
     [{ start_date: "2030-10-09", end_date: "2030-10-09", title: "Note name" }],
   );
   assert.deepEqual(days, [{ date: "2030-10-09", label: "Note name" }]);
+});
+
+// Training (the owner, 2026-12-10): its own budget, "not count against labor ratios".
+
+test("training comes off hourly labor at what it was paid, beside marketing work", () => {
+  // Tuesday the 8th: 4 of its 10 hours were training (paid 60), 2 marketing (paid 30).
+  // (150 - 60 - 30 + 10) x 1.25 = 87.50; the week 6 x 200 + 87.50 = 1,287.50 over 70 - 4 - 2 = 64 hours.
+  const w = octWeeks(withDays({ "2030-10-08": { training_hours: 4, training_wages: 60, marketing_hours: 2, marketing_wages: 30 } })).weeks[0];
+  assert.equal(w.available, true, w.why.join("; "));
+  close(w.hours, 70);
+  close(w.hourlyHours, 64);
+  close(w.trainingHours, 4);
+  close(w.trainingOffset, 75); // 60 x 1.25
+  close(w.marketingOffset, 37.5);
+  close(w.actual, 1_287.5);
+});
+
+test("a day whose training is not yet split makes the week's labor n/a, never zero", () => {
+  const w = octWeeks(withDays({ "2030-10-08": { training_hours: null, training_wages: null } })).weeks[0];
+  assert.equal(w.available, false);
+  assert.equal(w.trainingHours, null);
+  assert.equal(w.trainingOffset, null);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
 });

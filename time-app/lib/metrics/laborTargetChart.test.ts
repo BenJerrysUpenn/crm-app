@@ -16,7 +16,7 @@ const pct = (v: number | null) => ({ value: v, needs: v == null ? ["Total payrol
 function wk(start: string, end: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
     start, end, available: true, why: [], sales: 4_000, inStoreSales: 3_400, deliverySales: 400, cateringSales: 200, hours: 60, hourlyHours: 60,
-    hourly: 1_000, salaried: 0, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0,
+    hourly: 1_000, salaried: 0, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0, trainingHours: 0, trainingOffset: 0,
     actual: 1_000, actualPct: 0.25, goalPct: pct(0.2), targetPct: pct(0.2), targetDollars: 800, varianceDollars: 200, varianceHours: 10, ...over,
   };
 }

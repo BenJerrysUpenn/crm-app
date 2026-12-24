@@ -170,6 +170,10 @@ documentation_map:
     docs: [README.md]
   - paths: ["lib/supabase/admin.ts", "app/api/deals/*/booked-shifts/**"]
     docs: [README.md]
+  - paths: ["time-app/supabase/migration_62*.sql"]
+    docs: [README.md, GLOSSARY.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/app/api/shift-types/**"]
+    docs: [time-app/SETUP-GUIDE.md]
 
 deploy_notes: >-
   This repository deploys through Vercel previews: every branch gets a preview URL, the

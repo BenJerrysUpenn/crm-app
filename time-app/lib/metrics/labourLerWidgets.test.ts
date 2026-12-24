@@ -65,7 +65,7 @@ const sat = (sun: string) => {
 function ltWeek(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
     start, end: sat(start), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500,
-    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200,
+    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
   };
@@ -93,11 +93,11 @@ const FEED: FeedData = { status: "ok", builtAt: "2030-11-04T12:00:00Z", daily: D
 
 /** A Labour week by its Sunday. */
 const lbWeek = (week: string, over: Partial<LabourWeek> = {}): LabourWeek => ({
-  week, inStoreHours: 30, cateringHours: 4, marketingHours: 2, inStoreHourlyCost: 450, cateringHourlyCost: 60, marketingHourlyCost: 30,
+  week, inStoreHours: 30, cateringHours: 4, marketingHours: 2, trainingHours: 0, inStoreHourlyCost: 450, cateringHourlyCost: 60, marketingHourlyCost: 30, trainingHourlyCost: 0,
   salariedHours: 10, noRateHours: 3, ...over,
 });
 const LABOUR = {
-  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3 }), lbWeek("2030-11-03")],
+  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3, trainingHours: 6, trainingHourlyCost: 90 }), lbWeek("2030-11-03")],
   openPunches: 1,
 };
 
@@ -160,7 +160,7 @@ test("weekly LER says owner pay is left out and how the switch adds it, and that
   const t = text(render("weekly_ler", "8w"));
   assert.match(t, /LER = gross profit \/ labor\. Owner pay is left out, since the owners are not paid; the switch adds it at \$1,476 a week/);
   assert.match(t, /Weeks run Sunday to Saturday, the same weeks as Labor vs target/);
-  assert.match(t, /marketing work included/);
+  assert.match(t, /marketing work and training included/);
 });
 
 test("weekly LER with the switch on adds owner pay to the labor: tile, labor and chart", async () => {
@@ -207,14 +207,14 @@ test("last closed month with the switch on: LER with owner pay", async () => {
 
 // ---- Labour ---------------------------------------------------------------------------------
 
-test("the labour card: Sunday weeks, catering and marketing hours together, hourly $ across all three kinds of work", () => {
+test("the labour card: Sunday weeks, catering, marketing and training hours together, hourly $ across every kind of work", () => {
   const html = render("labour", "4w");
   const t = text(html);
   assert.match(t, /In-store hours, last full week 20 h week of Oct 27/);
-  assert.match(t, /Catering and marketing hours 8 h 5 h catering, 3 h marketing/);
-  assert.match(t, /Hourly labour \$, last full week \$540 hourly staff only/);
-  assert.match(html, /aria-label="Clocked hours by week: in-store, catering and marketing/);
-  assert.match(t, /In-store Catering Marketing/);
+  assert.match(t, /Catering, marketing and training hours 14 h 5 h catering, 3 h marketing, 6 h training/);
+  assert.match(t, /Hourly labour \$, last full week \$630 hourly staff only/);
+  assert.match(html, /aria-label="Clocked hours by week: in-store, catering, marketing and training/);
+  assert.match(t, /In-store Catering Marketing Training/);
 });
 
 test("sales per scooper-hour is Labor vs target's in-store + delivery for the same Sunday week, over in-store hours", () => {
@@ -232,8 +232,8 @@ test("the labour card has no Labour % chart, and says how a punch's work is deci
   const t = text(render("labour", "4w"));
   assert.doesNotMatch(t, /Labour %/);
   assert.match(t, /Weeks run Sunday to Saturday and are named by their Sunday/);
-  assert.match(t, /A punch counts by its shift: a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is catering; everything else is in-store\./);
-  assert.match(t, /A punch with no shift is in-store, except the part that overlaps the same person's catering or marketing shift that has no punch of its own\./);
+  assert.match(t, /A punch counts by its shift: a Training shift is training; otherwise a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is catering; everything else is in-store\./);
+  assert.match(t, /A punch with no shift is in-store, except the part that overlaps the same person's catering, marketing or training shift that has no punch of its own\./);
   assert.match(t, /1 punch still open and not counted\./);
 });
 
@@ -247,5 +247,5 @@ test("the widget catalog, shown at the top of each card, describes it by the 202
   assert.match(METRICS.labour.blurb, /marketing/);
   assert.doesNotMatch(METRICS.labor_vs_target.blurb, /catering work left out|in-store sales|all-in target/);
   assert.match(METRICS.labor_vs_target.blurb, /payroll target/);
-  assert.match(text(render("labour", "4w")), /Labour: hours and sales per scooper-hour Clocked hours by week, in-store, catering and marketing/);
+  assert.match(text(render("labour", "4w")), /Labour: hours and sales per scooper-hour Clocked hours by week, in-store, catering, marketing and training/);
 });

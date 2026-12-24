@@ -96,7 +96,7 @@ function labor(over: Partial<ScheduleLaborInput> = {}): ScheduleLaborLoad {
     marketingDeals: new Set(),
     ...over,
   });
-  return { ready: true, labor: l, problems: [] };
+  return { ready: true, labor: l, training: null, problems: [] };
 }
 
 function renderBoard(load: ScheduleLaborLoad) {
@@ -272,4 +272,32 @@ test("the week block is a table whose numbers are right-aligned tabular figures 
     assert.match(c, /\bwhitespace-nowrap\b/);
   }
   assert.doesNotMatch(tableHtml, /\bw-full\b|min-w-/, "sized to its content, so it stays inside a 375px screen");
+});
+
+// ---------------------------------------------------------------------------
+// The training line (the owner, 2026-12-10)
+// ---------------------------------------------------------------------------
+
+const trainingLine = (over: object) => {
+  const load = labor();
+  assert.ok(load.ready);
+  const html = renderBoard({ ...load, training: { month: "2030-10", hours: 12, dollars: 192, budget: 400, notCounted: [], ...over } });
+  const m = html.match(/<div data-testid="training-line">([\s\S]*?)<\/div>/);
+  return m ? text(m[1]) : null;
+};
+
+test("the training line shows the month's training against its budget", () => {
+  assert.equal(trainingLine({}), "Training in October: 12.0h scheduled, $192 of the $400 budget, $208 left. Not in the hourly labor above.");
+  assert.match(trainingLine({ dollars: 450 })!, /\$450 of the \$400 budget, \$50 over\./);
+  assert.match(trainingLine({ notCounted: ["New Hire: no hourly rate (4.0h)"] })!, /Not in the \$: New Hire: no hourly rate \(4\.0h\)\./);
+});
+
+test("with no budget set the line says who sets it; with no training either there is no line", () => {
+  assert.equal(trainingLine({ budget: null }), "Training in October: 12.0h scheduled, $192. No training budget is set; owners set it on the Targets page.");
+  assert.equal(trainingLine({ budget: null, hours: 0, dollars: 0 }), null);
+  assert.match(trainingLine({ hours: 0, dollars: 0 })!, /0\.0h scheduled, \$0 of the \$400 budget/);
+});
+
+test("with no budget set, training left out for an unset pay type is still named", () => {
+  assert.match(trainingLine({ budget: null, hours: 0, dollars: 0, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] }) ?? "no line", /A Manager: pay type not set on the Team page \(5\.0h\)/);
 });
