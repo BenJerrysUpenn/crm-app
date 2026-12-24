@@ -174,13 +174,15 @@ test("a higher-paid person moves the scheduled $, not the target", () => {
   assert.deepEqual(weekLines, ["Target Hourly Labor | 102.7h | $1,540", "Scheduled Hourly Labor | 8.0h | $160"]);
 });
 
-test("a missing target shows as missing, with the red Target missing line, and the Targets-page link only for a board value", () => {
-  // No last-year sales on file: every day's target, and so the week's, is missing. The Targets page cannot supply them.
+test("a target missing for want of last year's sales says so, and does not point to the Targets page, which cannot supply them", () => {
+  // No last-year sales on file: every day's target, and so the week's, is missing.
   const sales = laborLine(renderBoard(labor({ inStoreByDay: new Map() })));
   assert.deepEqual(sales.weekLines, ["Target Hourly Labor | missing | missing", "Scheduled Hourly Labor | 8.0h | $80"]);
   assert.match(text(sales.html), /Target missing: no in-store sales on file for /);
   assert.doesNotMatch(sales.html, /Targets page/);
+});
 
+test("a target missing for want of a board value points to the Targets page", () => {
   const board = laborLine(renderBoard(labor({ settings: BOARD.filter((r) => r.key !== "target.payroll_pct") })));
   assert.deepEqual(board.weekLines[0], "Target Hourly Labor | missing | missing");
   assert.match(text(board.html), /Target missing: .+\. Board values are set on the Targets page\./);
