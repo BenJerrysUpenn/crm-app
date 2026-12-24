@@ -1,7 +1,7 @@
 // The two screens of a ride a staff member paid for themselves (the owner,
 // 2026-12-24): the form's "Uber or Lyft (I paid)" and the Approver's card,
 // rendered into a DOM (happy-dom), fetch answered here. The routes behind them
-// are in personalRides.test.ts. Invented people.
+// are in personallyPaidRides.test.ts. Invented people.
 //
 //   npm test
 

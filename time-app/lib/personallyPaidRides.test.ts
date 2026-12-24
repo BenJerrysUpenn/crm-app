@@ -7,7 +7,7 @@
 // adds its Receipt, which is required. An Approver decides it like any other
 // Travel Reimbursement, and payroll pays the fare. Driven through the route
 // handlers and page loaders against the stand-in Supabase; the screens are in
-// personalRideScreens.test.ts, and the database's copy is
+// personallyPaidRideScreens.test.ts, and the database's copy is
 // supabase/migration_63_verify.sql. Invented people.
 //
 //   npm test
