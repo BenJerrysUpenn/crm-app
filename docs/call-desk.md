@@ -220,10 +220,9 @@ the **Relationship window** facet (`ebr_active`) — *In window* / *Expired*.
 9 a.m. to 7 p.m. Eastern, Monday to Saturday, never on one of the eleven US
 federal legal holidays (5 U.S.C. §6103, with the Saturday→Friday and
 Sunday→Monday observance shifts of §6103(b) / E.O. 11582 — both the day and its
-observed day are closed). That is PA Act 47 of 2026, effective 2026-10-18,
-adopted early because it is the tightest of PA / NJ / federal. The holiday table
-is hardcoded in `compliance.ts` with its source cited; there is no calendar
-service to go stale.
+observed day are closed). That is PA Act 47 of 2026, the tightest of PA / NJ /
+federal. The holiday table is hardcoded in `compliance.ts` with its source
+cited; there is no calendar service to go stale.
 
 A banner sits at the top of the desk when the hours are closed, because the
 alternative is a screen full of greyed buttons with no explanation.

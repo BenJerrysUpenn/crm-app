@@ -137,7 +137,7 @@ nothing about Pennsylvania's own list.
 A number outside its window that no list blocks is dialled from a **striped
 green-and-grey** Call now button instead of a solid green one, and the call is
 written to `outreach_events` with `outside_window: true`, so the record shows
-the cold call was made knowingly (bj-finance #424, 2026-09-10). The stripes
+the cold call was made knowingly (bj-finance #424). The stripes
 mark the duty to scrub; they do not enforce it.
 
 ## 7. Records

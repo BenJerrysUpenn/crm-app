@@ -28,9 +28,8 @@
 //     rather than blocking it (#424): `callRisk` returns 'outside_window', the
 //     button goes striped, and the call is recorded with `outside_window: true`.
 //   * Hours. 9 a.m. – 7 p.m. Eastern, Monday to Saturday, never on a US
-//     federal legal holiday. That is PA Act 47 of 2026 (effective 2026-10-18),
-//     adopted early because it is the tightest of PA / NJ / federal and it
-//     saves changing habits in October.
+//     federal legal holiday. That is PA Act 47 of 2026, the tightest of PA / NJ /
+//     federal.
 
 import type { CallDeskRow, RegistryStatus } from "./types";
 
