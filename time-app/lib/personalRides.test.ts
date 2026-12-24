@@ -57,6 +57,7 @@ beforeEach(() => {
     deals: [{ id: EVENT, stage: "Event Complete", event_date: YESTERDAY, event_start_time: "14:00", company: "Acme", venue_name: "Hall", venue_address: "1 Main St", round_trip_miles: null }],
     travel_reimbursements: [], travel_reimbursement_adjustments: [], notifications: [], quote_jobs: [],
   });
+  db.rpc.event_mileage_caps = () => [{ deal_id: EVENT, cap_cents_per_mile: 0, basis: "no_miles_on_deal" }];
   db.storage[`travel-reimbursements/${RECEIPT}`] = new TextEncoder().encode("jpeg");
   db.storage["travel-reimbursements/adjustments/1/9-e.png"] = new TextEncoder().encode("evidence");
   db.external = async (request) => {
