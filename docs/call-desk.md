@@ -591,8 +591,8 @@ server-side filtering, and no free-text filter on notes.
 
 From #420 / #421: no carrier line-type lookup (mobile vs landline is empty on
 every Salesforce row, and NJ's cell-phone rule is handled by the window gate
-blocking the number like any other), no automatic registry download (the
-subscriptions do not exist yet — the import is a paste), no telemarketer
+blocking the number like any other), no automatic registry download (a manager
+downloads and loads the national lists by hand), no telemarketer
 registration workflow, no per-state rule table (one conservative rule, PA's,
 applies everywhere), no B2B exemption (PA's list covers business lines, so
 claiming it would buy nothing), and no bulk "close all lost".
