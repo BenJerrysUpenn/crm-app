@@ -14,6 +14,8 @@
 // "[Withers Time]", and the kind straight after it: "Travel Reimbursement
 // receipt" or "Lyft ride report". The body is "Key: value" lines, then a blank
 // line and one sentence for a human. Change it only together with the processor.
+// A ride's "Ride fare" line is an extra key: the processor reads the keys it needs
+// and lets others through, and the pay table names the fare itself.
 //
 // Pure, so `node --test` runs it.
 
