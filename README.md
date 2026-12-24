@@ -818,8 +818,8 @@ migration before deploying that card, or it says it could not load. Verify with 
 
 Migration 59 adds each day's catering split to `labor_daily_actuals`: `catering_hours` (of the day's hours, those worked
 on catering) and `catering_wages` (what they cost, each person at their own paid rate), both null on a day not split yet.
-Apply it after the app that reads them deploys green; until bj-finance has split a day, its week reads n/a ("catering work
-not yet split out of the payroll"). bj-finance writes the split with each new pay period and sets it on the days already
+Apply it after the app that reads them deploys green; until bj-finance has split a day, its week reads n/a ("catering,
+marketing and training work not yet split out of the payroll for N of 7 days"). bj-finance writes the split with each new pay period and sets it on the days already
 published with `python -m modules.labor_actuals rebuild --wiw <the When I Work exports>`, which writes a period only when it
 places every day exactly as published. Verify with `migration_59_verify.sql`; roll back with `migration_59_down.sql`.
 
