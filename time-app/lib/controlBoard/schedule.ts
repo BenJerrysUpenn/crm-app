@@ -321,6 +321,26 @@ export function averageHourlyRate(people: Iterable<LaborPerson>): { avgRate: Der
   return { avgRate, over: rated.length, unrated };
 }
 
+/**
+ * What one shift costs in hourly labor: its hours at the person's rate, an open
+ * shift's (`who` null) at the average hourly rate. Null for salaried and
+ * overhead staff, who are never in it. Pay type is read strictly: with none
+ * set, `payTypeSet` is false and the shift is to be named, not counted.
+ * `dollars` is null when there is no rate to price it at.
+ */
+function hourlyCost(s: LaborShift, people: Map<string, LaborPerson>, avgRate: Derived): { who: string | null; hours: number; payTypeSet: boolean; dollars: number | null } | null {
+  const hours = hoursOf(s);
+  if (!s.employee_id) return { who: null, hours, payTypeSet: true, dollars: avgRate.value == null ? null : hours * avgRate.value };
+  const person = people.get(s.employee_id);
+  if (person?.pay_type === "salaried" || person?.overhead) return null;
+  const who = person?.name ?? "Someone not on the Team page";
+  if (person?.pay_type !== "hourly") return { who, hours, payTypeSet: false, dollars: null };
+  const rate = Number(person.hourly_rate ?? 0);
+  return { who, hours, payTypeSet: true, dollars: rate > 0 ? hours * rate : null };
+}
+
+const addHours = (to: Map<string, number>, who: string, h: number) => to.set(who, (to.get(who) ?? 0) + h);
+
 /** A month's Training shifts against the training budget. */
 export type TrainingMonth = {
   /** YYYY-MM. */
@@ -354,18 +374,16 @@ export function trainingMonth(month: string, shifts: LaborShift[], people: Map<s
   const noPayType = new Map<string, number>();
   for (const s of shifts) {
     if (!positionIs(s, TRAINING_POSITION) || nyDate(s.starts_at).slice(0, 7) !== month) continue;
-    const person = s.employee_id ? people.get(s.employee_id) : null;
-    if (person?.pay_type === "salaried" || person?.overhead) continue;
-    const h = hoursOf(s);
-    const who = s.employee_id ? person?.name ?? "Someone not on the Team page" : "open shifts";
-    if (s.employee_id && person?.pay_type !== "hourly") {
-      noPayType.set(who, (noPayType.get(who) ?? 0) + h);
+    const cost = hourlyCost(s, people, avgRate);
+    if (!cost) continue;
+    const who = cost.who ?? "open shifts";
+    if (!cost.payTypeSet) {
+      addHours(noPayType, who, cost.hours);
       continue;
     }
-    hours += h;
-    const rate = s.employee_id ? Number(person?.hourly_rate ?? 0) : avgRate.value ?? 0;
-    if (rate > 0) dollars += h * rate;
-    else unpriced.set(who, (unpriced.get(who) ?? 0) + h);
+    hours += cost.hours;
+    if (cost.dollars == null) addHours(unpriced, who, cost.hours);
+    else dollars += cost.dollars;
   }
   const row = settingsInForce(settings, monthEnd(month)).get(TRAINING_BUDGET_KEY);
   const notCounted = [
@@ -403,31 +421,21 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   for (const s of shifts) {
     // Catering, marketing and training are out of the line, whoever works it.
     if (kind(s)) continue;
-    const h = hoursOf(s);
-    if (!s.employee_id) {
-      hourlyHours += h;
-      if (avgRate.value == null) {
-        openUnpriced += h;
-        continue;
-      }
-      open += h * avgRate.value;
-      priced++;
+    const cost = hourlyCost(s, people, avgRate);
+    if (!cost) continue;
+    const { who, hours, dollars } = cost;
+    if (who != null && !cost.payTypeSet) {
+      addHours(noPayType, who, hours);
       continue;
     }
-    const person = people.get(s.employee_id);
-    if (person?.pay_type === "salaried" || person?.overhead) continue;
-    const who = person?.name ?? "Someone not on the Team page";
-    if (person?.pay_type !== "hourly") {
-      noPayType.set(who, (noPayType.get(who) ?? 0) + h);
+    hourlyHours += hours;
+    if (dollars == null) {
+      if (who == null) openUnpriced += hours;
+      else addHours(noRate, who, hours);
       continue;
     }
-    hourlyHours += h;
-    const rate = person.hourly_rate != null && Number(person.hourly_rate) > 0 ? Number(person.hourly_rate) : null;
-    if (rate == null) {
-      noRate.set(who, (noRate.get(who) ?? 0) + h);
-      continue;
-    }
-    wages += h * rate;
+    if (who == null) open += dollars;
+    else wages += dollars;
     priced++;
   }
 
