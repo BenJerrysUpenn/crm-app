@@ -40,9 +40,9 @@ type Fake = { commands: string[]; port: number };
 /**
  * A scripted Gmail: `loginOk` decides LOGIN; `uids` is what SEARCH finds;
  * `greeting` replaces its hello; `byeOnLogout` hangs up on LOGOUT without
- * finishing the command, as a server may.
+ * finishing the command, as a server may; `onLogin` runs as LOGIN arrives.
  */
-async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: string; byeOnLogout?: boolean } = {}): Promise<Fake> {
+async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: string; byeOnLogout?: boolean; onLogin?: () => void } = {}): Promise<Fake> {
   const fake: Fake = { commands: [], port: 0 };
   server = createServer((sock: Socket) => {
     sock.on("error", () => {
@@ -60,6 +60,7 @@ async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: 
         const cmd = rest.join(" ");
         fake.commands.push(cmd);
         if (cmd.startsWith("LOGIN")) {
+          opts.onLogin?.();
           sock.write(opts.loginOk === false ? `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n` : `${tag} OK authenticated\r\n`);
         } else if (cmd.startsWith("LIST")) {
           sock.write('* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\All \\HasNoChildren) "/" "[Gmail]/All Mail"\r\n');
@@ -299,6 +300,14 @@ test("several machines that all work: one login, not one each", async () => {
   const { routes } = homes(fake.port, { a: "relays", b: "relays", c: "relays" });
   assert.equal((await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("x")).length, 2);
   assert.equal(fake.commands.filter((c) => c.startsWith("LOGIN")).length, 1);
+});
+
+test("several machines: the ones not used are closed before the login is sent", async () => {
+  let endedAtLogin: string[] = [];
+  const fake = await fakeGmail({ onLogin: () => (endedAtLogin = [...ended]) });
+  const { ended, routes } = homes(fake.port, { hung: "is silent", up: "relays", wrong: "answers wrongly" });
+  await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("x");
+  assert.deepEqual(endedAtLogin.sort(), ["hung", "wrong"]);
 });
 
 test("several machines, none reaching Gmail: the error says what happened at each", async () => {
