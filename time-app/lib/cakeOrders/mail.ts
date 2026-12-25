@@ -45,11 +45,14 @@ export type MailReader = {
   search(gmailQuery: string): Promise<MailMessage[]>;
 };
 
+/** One way to reach the mailbox: its name, for errors, and how to open the connection. */
+export type MailRoute = { name: string; open: () => Duplex };
+
 export type ImapOptions = {
   user: string;
   password: string;
-  /** Opens the connection; tests hand a plain socket to a fake server. */
-  connect?: () => Duplex;
+  /** The ways to reach the mailbox, all tried at once; the first the mail server greets is used. Default: straight to Gmail. */
+  routes?: MailRoute[];
   timeoutMs?: number;
 };
 
@@ -138,11 +141,11 @@ export type SshRouteOptions = {
  * Opens the mailbox connection through `ssh -W imap.gmail.com:993 <host>`,
  * where `<host>` is a Host in the service user's ssh config. Gmail refuses
  * the app-password login from bj-box's datacenter address but takes it from
- * the Dell's home one, so on bj-box the connection leaves through the Dell
+ * a home one, so on bj-box the connection leaves through a machine at home
  * (withers-ventures-home droplet/README.md, "The cake order packing
  * reminders"). TLS still runs end to end with Gmail, checked against
- * imap.gmail.com: the Dell relays bytes it cannot read. ssh's own complaints
- * go to stderr, so they land in the unit's journal.
+ * imap.gmail.com: the machine relays bytes it cannot read. ssh's own
+ * complaints go to stderr, so they land in the unit's journal.
  */
 export function throughSsh(host: string, opts: SshRouteOptions = {}): () => Duplex {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(host)) throw new Error(`not an ssh host name: ${JSON.stringify(host)}`);
@@ -159,35 +162,65 @@ export function throughSsh(host: string, opts: SshRouteOptions = {}): () => Dupl
 
 /**
  * How the job's mailbox connection leaves, from its environment:
- * CAKE_ORDERS_IMAP_SSH names an ssh Host to go through (bj-box sets
- * dell-imap, since Gmail refuses its own address); unset or blank, straight
- * to Gmail. Throws, naming the variable, for a value that is not a host name.
+ * CAKE_ORDERS_IMAP_SSH names the ssh Hosts it may go through, separated by
+ * commas or spaces (bj-box lists its home machines, since Gmail refuses its
+ * own address). Each run tries them all and uses the first that reaches
+ * Gmail, so a machine that is off needs no change here. Unset or blank,
+ * straight to Gmail. Throws, naming the variable, for a value that is not a
+ * host name.
  */
-export function mailRoute(env: Record<string, string | undefined>, opts: SshRouteOptions = {}): (() => Duplex) | undefined {
-  const host = env.CAKE_ORDERS_IMAP_SSH?.trim();
-  if (!host) return undefined;
+export function mailRoutes(env: Record<string, string | undefined>, opts: SshRouteOptions = {}): MailRoute[] | undefined {
+  const hosts = (env.CAKE_ORDERS_IMAP_SSH ?? "").split(/[\s,]+/).filter(Boolean);
+  if (!hosts.length) return undefined;
   try {
-    return throughSsh(host, opts);
+    return hosts.map((name) => ({ name, open: throughSsh(name, opts) }));
   } catch (e) {
     throw new Error(`CAKE_ORDERS_IMAP_SSH: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
+/** A connection the mail server has greeted. */
+type Greeted = { socket: Duplex; reader: ImapReader };
+
+/**
+ * Opens every route at once and resolves with the first the mail server
+ * greets. When none is greeted it throws: with one route, that route's own
+ * reason; with more, each route's name and reason.
+ */
+async function firstGreeted(routes: MailRoute[], opened: Greeted[]): Promise<Greeted> {
+  const attempts = routes.map(async ({ open }) => {
+    const socket = open();
+    const connection = { socket, reader: new ImapReader(socket) };
+    opened.push(connection);
+    const { line } = await connection.reader.response();
+    if (!/^\* (OK|PREAUTH)\b/i.test(line)) throw new Error(`IMAP greeting: ${line.slice(0, 200)}`);
+    return connection;
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch (e) {
+    const reasons = (e as AggregateError).errors as Error[];
+    if (reasons.length === 1) throw reasons[0];
+    throw new Error(`no route reached the mailbox: ${reasons.map((r, i) => `${routes[i].name}: ${r.message}`).join("; ")}`);
+  }
+}
+
 /** IMAP over TLS to Gmail, read only. See the top of this file. */
 export function imapMailbox(opts: ImapOptions): MailReader {
-  const open = opts.connect ?? (() => tlsConnect({ host: IMAP_HOST, port: IMAP_PORT, servername: IMAP_HOST }));
+  const routes = opts.routes ?? [{ name: "direct", open: () => tlsConnect({ host: IMAP_HOST, port: IMAP_PORT, servername: IMAP_HOST }) }];
   const timeoutMs = opts.timeoutMs ?? MAIL_TIMEOUT_MS;
   return {
     async search(gmailQuery) {
-      const socket = open();
-      const reader = new ImapReader(socket);
+      const opened: Greeted[] = [];
       const timer = setTimeout(() => {
-        reader.fail(new Error(`the mail server did not answer within ${Math.round(timeoutMs / 1000)}s`));
-        socket.destroy();
+        for (const { reader, socket } of opened) {
+          reader.fail(new Error(`the mail server did not answer within ${Math.round(timeoutMs / 1000)}s`));
+          socket.destroy();
+        }
       }, timeoutMs);
       let n = 0;
       /** Send one command; resolve with its untagged responses once it ends OK, throw on NO or BAD. */
-      const run = async (command: string, what: string): Promise<Untagged[]> => {
+      const runOn = async ({ socket, reader }: Greeted, command: string, what: string): Promise<Untagged[]> => {
         const tag = `C${++n}`;
         socket.write(`${tag} ${command}\r\n`);
         const untagged: Untagged[] = [];
@@ -203,8 +236,10 @@ export function imapMailbox(opts: ImapOptions): MailReader {
         }
       };
       try {
-        const greeting = await reader.response();
-        if (!/^\* (OK|PREAUTH)\b/i.test(greeting.line)) throw new Error(`IMAP greeting: ${greeting.line.slice(0, 200)}`);
+        const connection = await firstGreeted(routes, opened);
+        // The other routes are not needed; ending them ends their ssh.
+        for (const other of opened) if (other !== connection) other.socket.destroy();
+        const run = (command: string, what: string) => runOn(connection, command, what);
         await run(`LOGIN ${imapQuote(opts.user)} ${imapQuote(opts.password)}`, "login");
 
         const listed = await run('LIST "" "*"', "list");
@@ -239,7 +274,7 @@ export function imapMailbox(opts: ImapOptions): MailReader {
         return messages.sort((a, b) => a.uid - b.uid);
       } finally {
         clearTimeout(timer);
-        socket.destroy();
+        for (const { socket } of opened) socket.destroy();
       }
     },
   };
