@@ -6,15 +6,18 @@ export const dynamic = "force-dynamic";
 
 // POST /api/call-desk/dnc/import
 //
-// Load a registry scrub (bj-finance #420). Body:
-//   { csv: string, source: 'national' | 'pa_list', mark_clear?: boolean }
+// Load the Pennsylvania state list (bj-finance #420). Body:
+//   { csv: string, mark_clear?: boolean }
 //
-// `csv` is whatever the registry hands over — one number per line, or a CSV
+// The national registry does not come this way: it is stored whole and looked
+// up on every read (POST /api/call-desk/dnc/registry).
+//
+// `csv` is whatever the list administrator hands over — one number per line, or a CSV
 // with the number in any column. Everything that is not a digit is thrown
 // away and each field is normalised to ten digits, so a file of
 // "2155550134", "(215) 555-0134" and "+1-215-555-0134" all land on one key.
 //
-// Matching prospects are stamped with the registry they appeared on and can
+// Matching prospects are stamped `pa_list` and can
 // never be dialled from the desk again. Non-matching prospects are stamped
 // 'clear' ONLY when mark_clear is true — and the RPC still refuses to clear a
 // number that a registry or the customer has already put beyond reach, so a
@@ -27,8 +30,6 @@ export const dynamic = "force-dynamic";
 // the RPC is SECURITY INVOKER on top of the manager RLS policies.
 
 const MAX_BYTES = 8_000_000;
-const SOURCES = ["national", "pa_list"] as const;
-type Source = (typeof SOURCES)[number];
 
 // Not exported: Next type-checks route files and rejects any export that is
 // not a handler or a route segment option.
@@ -69,13 +70,6 @@ export async function POST(request: Request) {
       { status: 413 },
     );
 
-  const source = raw.source as Source;
-  if (!SOURCES.includes(source))
-    return NextResponse.json(
-      { error: "source must be 'national' or 'pa_list'" },
-      { status: 400 },
-    );
-
   const markClear = raw.mark_clear === true;
 
   const phones = parsePhoneList(csv);
@@ -87,7 +81,7 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabase.rpc("call_desk_dnc_import", {
     p_phones: phones,
-    p_source: source,
+    p_source: "pa_list",
     p_mark_clear: markClear,
   });
   if (error)
@@ -101,7 +95,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    source,
     mark_clear: markClear,
     numbers: result?.numbers ?? phones.length,
     matched: result?.matched ?? 0,

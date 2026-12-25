@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Toast from "@/components/Toast";
 import DispositionSheet from "./DispositionSheet";
@@ -15,6 +16,7 @@ import {
   callRisk,
   CALLING_HOURS_LABEL,
   isWithinCallingHours,
+  registryWarning,
   type BlockReason,
   type CallRisk,
 } from "@/lib/callDesk/compliance";
@@ -485,6 +487,8 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
     [rows, pendingFor],
   );
 
+  const registryLapse = useMemo(() => registryWarning(rows ?? []), [rows]);
+
   // Computed off `updatedAt` rather than at render time so the server render
   // and the first client render agree (both have no rows yet, so neither
   // shows the banner).
@@ -525,6 +529,15 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
         <div className="mt-3 rounded-md border border-amber-800 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
           Outside calling hours. Calls run {CALLING_HOURS_LABEL}. Everything
           else on this page — notes, deals, email work — carries on as normal.
+        </div>
+      )}
+
+      {registryLapse && (
+        <div className="mt-3 rounded-md border border-amber-800 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
+          {registryLapse}{" "}
+          <Link href="/call-desk/dnc-import" className="underline underline-offset-2">
+            Load a new copy
+          </Link>
         </div>
       )}
 

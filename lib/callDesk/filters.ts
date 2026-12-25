@@ -4,13 +4,16 @@
 // tested) without a renderer. The queue is a few hundred rows, so everything
 // here is a straight pass over the array; no indexes, no caches.
 
+import { registryStatus } from "./compliance";
 import { contactTypeLabel } from "./format";
 import {
   dispositionLabel,
   DISPOSITION_VALUES,
   DNC_STATUS_LABEL,
+  REGISTRY_STATUS_LABEL,
   type CallDeskRow,
   type DncStatus,
+  type RegistryStatus,
 } from "./types";
 
 /** The bucket every null / blank value falls into. */
@@ -29,7 +32,8 @@ export type FacetKey =
   | "calls"
   | "ebr_basis"
   | "ebr_active"
-  | "dnc_status";
+  | "dnc_status"
+  | "registry_status";
 
 export type Facet = {
   key: FacetKey;
@@ -120,11 +124,18 @@ export const FACETS: Facet[] = [
     allowedValues: ["purchase", "inquiry", NONE],
   },
   {
+    key: "registry_status",
+    label: "National Do Not Call list",
+    getValue: registryStatus,
+    valueLabel: (v) => REGISTRY_STATUS_LABEL[v as RegistryStatus] ?? v,
+    allowedValues: Object.keys(REGISTRY_STATUS_LABEL),
+  },
+  {
     key: "dnc_status",
-    label: "Registry scrub",
+    label: "Pennsylvania and own lists",
     getValue: (r) => text(r.dnc_status),
     valueLabel: (v) =>
-      v === NONE ? "Never scrubbed" : (DNC_STATUS_LABEL[v as DncStatus] ?? v),
+      v === NONE ? DNC_STATUS_LABEL.unknown : (DNC_STATUS_LABEL[v as DncStatus] ?? v),
     allowedValues: [
       "unknown",
       "clear",
