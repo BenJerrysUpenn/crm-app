@@ -180,7 +180,7 @@ test("IMAP dates and headers", () => {
   assert.equal(headerOf(EMAIL_2, "Message-ID"), "");
 });
 
-// --- through the Dell: `ssh -W imap.gmail.com:993 <host>` ------------------
+// --- through a home machine: `ssh -W imap.gmail.com:993 <host>` ----------
 
 /** A stand-in ssh: its pipes are one plain socket to the fake server. */
 function fakeSsh(port: number) {
