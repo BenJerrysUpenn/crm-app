@@ -179,18 +179,19 @@ export function mailRoutes(env: Record<string, string | undefined>, opts: SshRou
   }
 }
 
-/** A connection the mail server has greeted. */
-type Greeted = { socket: Duplex; reader: ImapReader };
+/** An open connection to the mail server and the reader on it. */
+type Connection = { socket: Duplex; reader: ImapReader };
 
 /**
  * Opens every route at once and resolves with the first the mail server
- * greets. When none is greeted it throws: with one route, that route's own
+ * greets. Each connection is added to `opened` as it opens; the caller closes
+ * them all. When none is greeted it throws: with one route, that route's own
  * reason; with more, each route's name and reason.
  */
-async function firstGreeted(routes: MailRoute[], opened: Greeted[]): Promise<Greeted> {
+async function firstGreeted(routes: MailRoute[], opened: Connection[]): Promise<Connection> {
   const attempts = routes.map(async ({ open }) => {
     const socket = open();
-    const connection = { socket, reader: new ImapReader(socket) };
+    const connection: Connection = { socket, reader: new ImapReader(socket) };
     opened.push(connection);
     const { line } = await connection.reader.response();
     if (!/^\* (OK|PREAUTH)\b/i.test(line)) throw new Error(`IMAP greeting: ${line.slice(0, 200)}`);
@@ -211,7 +212,7 @@ export function imapMailbox(opts: ImapOptions): MailReader {
   const timeoutMs = opts.timeoutMs ?? MAIL_TIMEOUT_MS;
   return {
     async search(gmailQuery) {
-      const opened: Greeted[] = [];
+      const opened: Connection[] = [];
       const timer = setTimeout(() => {
         for (const { reader, socket } of opened) {
           reader.fail(new Error(`the mail server did not answer within ${Math.round(timeoutMs / 1000)}s`));
