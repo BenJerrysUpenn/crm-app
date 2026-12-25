@@ -218,28 +218,27 @@ export function imapMailbox(opts: ImapOptions): MailReader {
           socket.destroy();
         }
       }, timeoutMs);
-      let n = 0;
-      /** Send one command; resolve with its untagged responses once it ends OK, throw on NO or BAD. */
-      const runOn = async ({ socket, reader }: Greeted, command: string, what: string): Promise<Untagged[]> => {
-        const tag = `C${++n}`;
-        socket.write(`${tag} ${command}\r\n`);
-        const untagged: Untagged[] = [];
-        for (;;) {
-          const r = await reader.response();
-          if (r.line.startsWith(`${tag} `)) {
-            const status = r.line.slice(tag.length + 1);
-            if (!/^OK\b/i.test(status)) throw new Error(`IMAP ${what} failed: ${status.slice(0, 200)}`);
-            return untagged;
-          }
-          if (r.line.startsWith("+")) throw new Error(`IMAP ${what}: the server asked for more input`);
-          untagged.push(r);
-        }
-      };
       try {
-        const connection = await firstGreeted(routes, opened);
+        const { socket, reader } = await firstGreeted(routes, opened);
         // The other routes are not needed; ending them ends their ssh.
-        for (const other of opened) if (other !== connection) other.socket.destroy();
-        const run = (command: string, what: string) => runOn(connection, command, what);
+        for (const other of opened) if (other.socket !== socket) other.socket.destroy();
+        let n = 0;
+        /** Send one command; resolve with its untagged responses once it ends OK, throw on NO or BAD. */
+        const run = async (command: string, what: string): Promise<Untagged[]> => {
+          const tag = `C${++n}`;
+          socket.write(`${tag} ${command}\r\n`);
+          const untagged: Untagged[] = [];
+          for (;;) {
+            const r = await reader.response();
+            if (r.line.startsWith(`${tag} `)) {
+              const status = r.line.slice(tag.length + 1);
+              if (!/^OK\b/i.test(status)) throw new Error(`IMAP ${what} failed: ${status.slice(0, 200)}`);
+              return untagged;
+            }
+            if (r.line.startsWith("+")) throw new Error(`IMAP ${what}: the server asked for more input`);
+            untagged.push(r);
+          }
+        };
         await run(`LOGIN ${imapQuote(opts.user)} ${imapQuote(opts.password)}`, "login");
 
         const listed = await run('LIST "" "*"', "list");
