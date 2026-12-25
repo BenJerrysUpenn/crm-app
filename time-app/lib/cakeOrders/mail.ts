@@ -163,8 +163,8 @@ export function throughSsh(host: string, opts: SshRouteOptions = {}): () => Dupl
 /**
  * How the job's mailbox connection leaves, from its environment:
  * CAKE_ORDERS_IMAP_SSH names the ssh Hosts it may go through, separated by
- * commas or spaces (bj-box lists its home machines, since Gmail refuses its
- * own address). Each run tries them all and uses the first that reaches
+ * commas or spaces (bj-box goes through home machines, since Gmail refuses
+ * its own address). Each run tries them all and uses the first that reaches
  * Gmail, so a machine that is off needs no change here. Unset or blank,
  * straight to Gmail. Throws, naming the variable, for a value that is not a
  * host name.
