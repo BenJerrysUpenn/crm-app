@@ -59,10 +59,22 @@ BEGIN
     RAISE EXCEPTION 'the claimed investigation could not be finished';
   END IF;
 
+  -- A queued one, as the backlog writes it, is claimed by its first try.
+  INSERT INTO public.responder_investigations
+         (incident, queue, kind, summary, deviation_ids, mode, status, tries, machine)
+  VALUES (key || '/q', 'verify', 'error', 'x', '{1,2}', 'trial', 'queued', 0, 'dell');
+  UPDATE public.responder_investigations SET status = 'running', tries = tries + 1
+   WHERE incident = key || '/q' AND status = 'queued';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'a queued incident could not be claimed';
+  END IF;
+
   bad := ARRAY[
     -- finished but still running, and done with no finish time
     cols || $s$('b1','v','error','x','{1}','trial','running','dell',now(),NULL,NULL)$s$,
     cols || $s$('b2','v','error','x','{1}','trial','done','dell',NULL,'real',NULL)$s$,
+    -- a queued one that was tried already
+    cols || $s$('b0','v','error','x','{1}','trial','queued','dell',NULL,NULL,NULL)$s$,
     -- done with no verdict; a failed try and a last try with no reason
     cols || $s$('b3','v','error','x','{1}','trial','done','dell',now(),NULL,NULL)$s$,
     cols || $s$('b4','v','error','x','{1}','trial','failed','dell',now(),NULL,NULL)$s$,

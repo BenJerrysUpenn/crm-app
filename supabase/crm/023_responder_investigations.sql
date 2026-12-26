@@ -25,9 +25,11 @@
 --   deviation_ids           the deviations that belong to it; a later one with
 --                           the same cause joins the row.
 --   mode                    trial (changes nothing) | live.
---   status, tries           running (claimed) | done | failed (tried again) |
---                           gave_up (out of tries: a person's).
---   machine, revision       the machine that investigated, and its code.
+--   status, tries           queued (not tried yet) | running (claimed) | done |
+--                           failed (tried again) | gave_up (out of tries: a
+--                           person's).
+--   machine, revision       the machine that investigated, or queued it, and
+--                           its code. started_at is when, for either.
 --   verdict                 real | stale_alarm | transient | needs_person |
 --                           unclear.
 --   severity, reproduced,   what the investigation answered; finding holds the
@@ -52,8 +54,8 @@ CREATE TABLE IF NOT EXISTS public.responder_investigations (
   summary text NOT NULL CHECK (btrim(summary) <> ''),
   deviation_ids bigint[] NOT NULL CHECK (cardinality(deviation_ids) > 0),
   mode text NOT NULL CHECK (mode IN ('trial','live')),
-  status text NOT NULL CHECK (status IN ('running','done','failed','gave_up')),
-  tries integer NOT NULL DEFAULT 1 CHECK (tries > 0),
+  status text NOT NULL CHECK (status IN ('queued','running','done','failed','gave_up')),
+  tries integer NOT NULL DEFAULT 1 CHECK (tries >= 0),
   machine text NOT NULL,
   revision text,
   started_at timestamptz NOT NULL DEFAULT now(),
@@ -66,8 +68,10 @@ CREATE TABLE IF NOT EXISTS public.responder_investigations (
   cost_usd numeric(12,4) NOT NULL DEFAULT 0 CHECK (cost_usd >= 0),
   error text,
   reported_at timestamptz,
-  -- Running means not finished, and only then.
-  CHECK ((status = 'running') = (finished_at IS NULL)),
+  -- Queued or running means not finished, and only then.
+  CHECK ((status IN ('queued','running')) = (finished_at IS NULL)),
+  -- Queued means not tried yet, and only then.
+  CHECK ((status = 'queued') = (tries = 0)),
   -- Done means there is a verdict; a try that failed says why.
   CHECK (status <> 'done' OR verdict IS NOT NULL),
   CHECK (status NOT IN ('failed','gave_up') OR error IS NOT NULL)
