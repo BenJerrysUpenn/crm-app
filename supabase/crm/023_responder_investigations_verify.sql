@@ -5,8 +5,10 @@
 -- Then it claims and finishes an investigation the way the first responder
 -- does, in a transaction it rolls back: nothing it writes is kept (the id
 -- sequence moves on by a few numbers). It checks that an incident is claimed
--- once, that a finished one holds its verdict, and what a row is refused, each
--- by the check that guards it.
+-- once, that a finished one holds its verdict, that a failed one can be tried
+-- again until it is given up, that every verdict, severity, reproduced answer
+-- and mode is stored, and what a row is refused, each by the check that guards
+-- it.
 BEGIN READ ONLY;
 DO $$
 BEGIN
@@ -36,7 +38,8 @@ BEGIN;
 DO $$
 DECLARE
   key text := 'verify/' || gen_random_uuid()::text;
-  n integer; stmt text; bad text[];
+  n integer; stmt text; bad text[]; col text; ok record;
+  upd text := format('UPDATE public.responder_investigations SET %%s WHERE incident = %L', key);
   cols text := 'INSERT INTO public.responder_investigations '
             || '(incident, queue, kind, summary, deviation_ids, mode, status, machine, finished_at, verdict, error) VALUES ';
 BEGIN
@@ -69,6 +72,37 @@ BEGIN
     RAISE EXCEPTION 'a queued incident could not be claimed';
   END IF;
 
+  -- Its try fails, it is tried again, and then it is given up.
+  UPDATE public.responder_investigations
+     SET status = 'failed', finished_at = now(), error = 'timed out'
+   WHERE incident = key || '/q';
+  UPDATE public.responder_investigations
+     SET status = 'running', finished_at = NULL, tries = tries + 1
+   WHERE incident = key || '/q';
+  UPDATE public.responder_investigations
+     SET status = 'gave_up', finished_at = now(), error = 'timed out again'
+   WHERE incident = key || '/q';
+  IF NOT EXISTS (SELECT 1 FROM public.responder_investigations
+                  WHERE incident = key || '/q' AND status = 'gave_up' AND tries = 2
+                    AND error = 'timed out again') THEN
+    RAISE EXCEPTION 'a failed investigation could not be tried again and given up';
+  END IF;
+
+  -- What a finished investigation may answer, in either mode.
+  FOR ok IN SELECT * FROM (VALUES
+      ('real',         'over_bar',  'yes',          'trial'),
+      ('stale_alarm',  'under_bar', 'no',           'live'),
+      ('transient',    'under_bar', 'not_possible', 'trial'),
+      ('needs_person', 'over_bar',  NULL::text,     'live'),
+      ('unclear',      NULL::text,  NULL,           'trial')
+    ) AS v(verdict, severity, reproduced, mode) LOOP
+    INSERT INTO public.responder_investigations
+           (incident, queue, kind, summary, deviation_ids, mode, status, machine,
+            finished_at, verdict, severity, reproduced)
+    VALUES (key || '/' || ok.verdict, 'verify', 'error', 'x', '{1}', ok.mode, 'done', 'dell',
+            now(), ok.verdict, ok.severity, ok.reproduced);
+  END LOOP;
+
   bad := ARRAY[
     -- finished but still running, and done with no finish time
     cols || $s$('b1','v','error','x','{1}','trial','running','dell',now(),NULL,NULL)$s$,
@@ -85,13 +119,34 @@ BEGIN
     cols || $s$('b8','v','error','x','{1}','trial','done','dell',now(),'maybe',NULL)$s$,
     -- no deviation, a blank incident
     cols || $s$('b9','v','error','x','{}','trial','done','dell',now(),'real',NULL)$s$,
-    cols || $s$(' ','v','error','x','{1}','trial','done','dell',now(),'real',NULL)$s$
+    cols || $s$(' ','v','error','x','{1}','trial','done','dell',now(),'real',NULL)$s$,
+    -- the finished investigation above, with one thing made wrong: a blank
+    -- summary; a severity or a reproduced answer outside its set; a finding
+    -- that is not an object; a negative cost; no tries, or fewer than none
+    format(upd, $s$summary = ' '$s$),
+    format(upd, $s$severity = 'medium'$s$),
+    format(upd, $s$reproduced = 'maybe'$s$),
+    format(upd, $s$finding = '[]'$s$),
+    format(upd, $s$cost_usd = -0.01$s$),
+    format(upd, $s$tries = 0$s$),
+    format(upd, $s$tries = -1$s$)
   ];
   FOREACH stmt IN ARRAY bad LOOP
     BEGIN
       EXECUTE stmt;
       RAISE EXCEPTION 'accepted: %', stmt USING ERRCODE = 'P0099';
     EXCEPTION WHEN check_violation THEN NULL;
+    END;
+  END LOOP;
+
+  -- What a row may never be without: a check lets a missing value through, and
+  -- a unique key lets any number of them through.
+  FOREACH col IN ARRAY ARRAY['incident','queue','kind','summary','deviation_ids','mode',
+                             'status','tries','machine','started_at','finding','cost_usd'] LOOP
+    BEGIN
+      EXECUTE format(upd, format('%I = NULL', col));
+      RAISE EXCEPTION 'accepted a row with no %', col USING ERRCODE = 'P0099';
+    EXCEPTION WHEN not_null_violation THEN NULL;
     END;
   END LOOP;
 END $$;
