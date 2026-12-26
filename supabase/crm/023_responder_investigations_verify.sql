@@ -54,6 +54,10 @@ BEGIN
   IF n <> 0 THEN
     RAISE EXCEPTION 'one incident was claimed twice';
   END IF;
+  IF (SELECT (tries, cost_usd) IS DISTINCT FROM (1, 0::numeric)
+        FROM public.responder_investigations WHERE incident = key) THEN
+    RAISE EXCEPTION 'a claimed incident is not on its first try at no cost yet';
+  END IF;
   UPDATE public.responder_investigations
      SET status = 'done', finished_at = now(), cost_usd = 1.5,
          finding = '{"headline":"x","verdict":"real","severity":"over_bar","reproduced":"yes"}'
@@ -118,7 +122,9 @@ BEGIN
     -- finished but still running, and done with no finish time
     cols || $s$('b1','v','error','x','{1}','trial','running','dell',now(),'{}',NULL)$s$,
     cols || $s$('b2','v','error','x','{1}','trial','done','dell',NULL,'{"verdict":"real"}',NULL)$s$,
-    -- a queued one that was tried already
+    -- a queued one that is finished, and one that was tried already
+    replace(cols, 'finding, error)', 'finding, error, tries)')
+         || $s$('b10','v','error','x','{1}','trial','queued','dell',now(),'{}',NULL,0)$s$,
     cols || $s$('b0','v','error','x','{1}','trial','queued','dell',NULL,'{}',NULL)$s$,
     -- done with no verdict; a failed try and a last try with no reason
     cols || $s$('b3','v','error','x','{1}','trial','done','dell',now(),'{}',NULL)$s$,
@@ -131,13 +137,15 @@ BEGIN
     -- no deviation, a blank incident
     cols || $s$('b9','v','error','x','{}','trial','done','dell',now(),'{"verdict":"real"}',NULL)$s$,
     cols || $s$(' ','v','error','x','{1}','trial','done','dell',now(),'{"verdict":"real"}',NULL)$s$,
+    -- a finding that is not an object, on a failed try: a done one would be
+    -- refused for having no verdict
+    cols || $s$('b11','v','error','x','{1}','trial','failed','dell',now(),'[]','timed out')$s$,
     -- the finished investigation above, with one thing made wrong: a blank
-    -- summary; a severity or a reproduced answer outside its set; a finding
-    -- that is not an object; a negative cost; no tries, or fewer than none
+    -- summary; a severity or a reproduced answer outside its set; a negative
+    -- cost; no tries, or fewer than none
     format(upd, $s$summary = ' '$s$),
     format(upd, $s$finding = finding || '{"severity":"medium"}'$s$),
     format(upd, $s$finding = finding || '{"reproduced":"maybe"}'$s$),
-    format(upd, $s$finding = '[]'$s$),
     format(upd, $s$cost_usd = -0.01$s$),
     format(upd, $s$tries = 0$s$),
     format(upd, $s$tries = -1$s$)
