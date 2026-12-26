@@ -31,10 +31,11 @@
 --   machine, revision       the machine that investigated, or queued it, and
 --                           the code that investigated (none while queued).
 --                           started_at is when, for either.
+--   finding                 the investigation's whole checked answer, empty until
+--                           there is one.
 --   verdict                 real | stale_alarm | transient | needs_person |
---                           unclear.
---   severity, reproduced,   what the investigation answered; finding holds the
---   finding                 whole checked answer.
+--                           unclear. Read from finding, as are severity and
+--                           reproduced, so a row holds one copy of its answer.
 --   patch                   the proposed change as a diff, if there is one.
 --   error                   why the last try failed.
 --   reported_at             when the daily summary told a person.
@@ -61,9 +62,12 @@ CREATE TABLE IF NOT EXISTS public.responder_investigations (
   revision text,
   started_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz,
-  verdict text CHECK (verdict IN ('real','stale_alarm','transient','needs_person','unclear')),
-  severity text CHECK (severity IN ('over_bar','under_bar')),
-  reproduced text CHECK (reproduced IN ('yes','no','not_possible')),
+  verdict text GENERATED ALWAYS AS (finding->>'verdict') STORED
+    CHECK (verdict IN ('real','stale_alarm','transient','needs_person','unclear')),
+  severity text GENERATED ALWAYS AS (finding->>'severity') STORED
+    CHECK (severity IN ('over_bar','under_bar')),
+  reproduced text GENERATED ALWAYS AS (finding->>'reproduced') STORED
+    CHECK (reproduced IN ('yes','no','not_possible')),
   finding jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(finding) = 'object'),
   patch text,
   cost_usd numeric(12,4) NOT NULL DEFAULT 0 CHECK (cost_usd >= 0),

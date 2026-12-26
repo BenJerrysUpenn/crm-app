@@ -41,7 +41,7 @@ DECLARE
   n integer; stmt text; bad text[]; col text; ok record;
   upd text := format('UPDATE public.responder_investigations SET %%s WHERE incident = %L', key);
   cols text := 'INSERT INTO public.responder_investigations '
-            || '(incident, queue, kind, summary, deviation_ids, mode, status, machine, finished_at, verdict, error) VALUES ';
+            || '(incident, queue, kind, summary, deviation_ids, mode, status, machine, finished_at, finding, error) VALUES ';
 BEGIN
   INSERT INTO public.responder_investigations
          (incident, queue, kind, summary, deviation_ids, mode, status, machine)
@@ -55,12 +55,22 @@ BEGIN
     RAISE EXCEPTION 'one incident was claimed twice';
   END IF;
   UPDATE public.responder_investigations
-     SET status = 'done', finished_at = now(), verdict = 'real', severity = 'over_bar',
-         reproduced = 'yes', finding = '{"headline":"x"}', cost_usd = 1.5
+     SET status = 'done', finished_at = now(), cost_usd = 1.5,
+         finding = '{"headline":"x","verdict":"real","severity":"over_bar","reproduced":"yes"}'
    WHERE incident = key AND status = 'running';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'the claimed investigation could not be finished';
   END IF;
+  -- The answer's columns are read from the finding, and only from it.
+  IF (SELECT (verdict, severity, reproduced) IS DISTINCT FROM ('real'::text, 'over_bar'::text, 'yes'::text)
+        FROM public.responder_investigations WHERE incident = key) THEN
+    RAISE EXCEPTION 'the answer columns do not say what the finding says';
+  END IF;
+  BEGIN
+    UPDATE public.responder_investigations SET verdict = 'transient' WHERE incident = key;
+    RAISE EXCEPTION 'accepted a verdict beside the finding' USING ERRCODE = 'P0099';
+  EXCEPTION WHEN generated_always THEN NULL;
+  END;
 
   -- A queued one, as the backlog writes it, is claimed by its first try.
   INSERT INTO public.responder_investigations
@@ -98,34 +108,35 @@ BEGIN
     ) AS v(verdict, severity, reproduced, mode) LOOP
     INSERT INTO public.responder_investigations
            (incident, queue, kind, summary, deviation_ids, mode, status, machine,
-            finished_at, verdict, severity, reproduced)
+            finished_at, finding)
     VALUES (key || '/' || ok.verdict, 'verify', 'error', 'x', '{1}', ok.mode, 'done', 'dell',
-            now(), ok.verdict, ok.severity, ok.reproduced);
+            now(), jsonb_build_object('verdict', ok.verdict, 'severity', ok.severity,
+                                      'reproduced', ok.reproduced));
   END LOOP;
 
   bad := ARRAY[
     -- finished but still running, and done with no finish time
-    cols || $s$('b1','v','error','x','{1}','trial','running','dell',now(),NULL,NULL)$s$,
-    cols || $s$('b2','v','error','x','{1}','trial','done','dell',NULL,'real',NULL)$s$,
+    cols || $s$('b1','v','error','x','{1}','trial','running','dell',now(),'{}',NULL)$s$,
+    cols || $s$('b2','v','error','x','{1}','trial','done','dell',NULL,'{"verdict":"real"}',NULL)$s$,
     -- a queued one that was tried already
-    cols || $s$('b0','v','error','x','{1}','trial','queued','dell',NULL,NULL,NULL)$s$,
+    cols || $s$('b0','v','error','x','{1}','trial','queued','dell',NULL,'{}',NULL)$s$,
     -- done with no verdict; a failed try and a last try with no reason
-    cols || $s$('b3','v','error','x','{1}','trial','done','dell',now(),NULL,NULL)$s$,
-    cols || $s$('b4','v','error','x','{1}','trial','failed','dell',now(),NULL,NULL)$s$,
-    cols || $s$('b5','v','error','x','{1}','trial','gave_up','dell',now(),NULL,NULL)$s$,
+    cols || $s$('b3','v','error','x','{1}','trial','done','dell',now(),'{}',NULL)$s$,
+    cols || $s$('b4','v','error','x','{1}','trial','failed','dell',now(),'{}',NULL)$s$,
+    cols || $s$('b5','v','error','x','{1}','trial','gave_up','dell',now(),'{}',NULL)$s$,
     -- a mode, a status or a verdict outside its set
-    cols || $s$('b6','v','error','x','{1}','shadow','done','dell',now(),'real',NULL)$s$,
-    cols || $s$('b7','v','error','x','{1}','trial','parked','dell',now(),'real',NULL)$s$,
-    cols || $s$('b8','v','error','x','{1}','trial','done','dell',now(),'maybe',NULL)$s$,
+    cols || $s$('b6','v','error','x','{1}','shadow','done','dell',now(),'{"verdict":"real"}',NULL)$s$,
+    cols || $s$('b7','v','error','x','{1}','trial','parked','dell',now(),'{"verdict":"real"}',NULL)$s$,
+    cols || $s$('b8','v','error','x','{1}','trial','done','dell',now(),'{"verdict":"maybe"}',NULL)$s$,
     -- no deviation, a blank incident
-    cols || $s$('b9','v','error','x','{}','trial','done','dell',now(),'real',NULL)$s$,
-    cols || $s$(' ','v','error','x','{1}','trial','done','dell',now(),'real',NULL)$s$,
+    cols || $s$('b9','v','error','x','{}','trial','done','dell',now(),'{"verdict":"real"}',NULL)$s$,
+    cols || $s$(' ','v','error','x','{1}','trial','done','dell',now(),'{"verdict":"real"}',NULL)$s$,
     -- the finished investigation above, with one thing made wrong: a blank
     -- summary; a severity or a reproduced answer outside its set; a finding
     -- that is not an object; a negative cost; no tries, or fewer than none
     format(upd, $s$summary = ' '$s$),
-    format(upd, $s$severity = 'medium'$s$),
-    format(upd, $s$reproduced = 'maybe'$s$),
+    format(upd, $s$finding = finding || '{"severity":"medium"}'$s$),
+    format(upd, $s$finding = finding || '{"reproduced":"maybe"}'$s$),
     format(upd, $s$finding = '[]'$s$),
     format(upd, $s$cost_usd = -0.01$s$),
     format(upd, $s$tries = 0$s$),
