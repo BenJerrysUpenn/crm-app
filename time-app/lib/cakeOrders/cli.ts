@@ -13,9 +13,10 @@
 //                              set in the unit, not in this public repo)
 //   CAKE_ORDERS_CLAUDE_BIN     the claude executable (default: claude on PATH)
 //   CAKE_ORDERS_SLACK_CHANNEL  move the channel
-//   CAKE_ORDERS_IMAP_SSH       an ssh Host to reach Gmail's IMAP through
-//                              (`ssh -W`; mail.ts throughSsh). bj-box sets
-//                              dell-imap: Gmail refuses its datacenter address
+//   CAKE_ORDERS_IMAP_SSH       the ssh Hosts to reach Gmail's IMAP through
+//                              (`ssh -W`; mail.ts mailRoutes), all tried, the
+//                              first Gmail greets used. bj-box goes through
+//                              home machines: Gmail refuses its own address
 //
 // The tokens come from Supabase Vault at run time, over the same connection:
 //   slack_cake_orders_bot_token  the "Cake Orders" Slack app's bot token (required)
@@ -39,12 +40,12 @@
 //   0  ran; what was due was posted, or nothing was due
 //   1  a failure: the database, Vault, the mailbox or Slack could not be used,
 //      migration 54 is not applied, or a step of the run failed (each printed)
-//   2  bad usage: CAKE_ORDERS_IMAP_SSH not an ssh host name, an unknown
+//   2  bad usage: CAKE_ORDERS_IMAP_SSH with a bad ssh host name, an unknown
 //      argument, or DATABASE_URL or CAKE_ORDERS_ORDER_ADDRESS missing
 
 import type { AskClaude } from "../cashCount/claudeCli";
 import type { VaultReader } from "../cashCount/cli";
-import { mailRoute, type ImapOptions, type MailReader } from "./mail";
+import { mailRoutes, type ImapOptions, type MailReader } from "./mail";
 import { runCakeOrderReminders, type CakeOrderResult } from "./run";
 import type { SlackClient } from "./slack";
 import type { CakeOrderStore } from "./store";
@@ -75,11 +76,11 @@ const USAGE = "usage: cake-order-reminders [--dry-run]  (DATABASE_URL and CAKE_O
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): Promise<number> {
-  // How the mailbox connection leaves (mail.ts mailRoute), read before
+  // How the mailbox connection leaves (mail.ts mailRoutes), read before
   // anything else, so a bad CAKE_ORDERS_IMAP_SSH is a usage error naming it.
-  let connect: ImapOptions["connect"];
+  let routes: ImapOptions["routes"];
   try {
-    connect = mailRoute(deps.env);
+    routes = mailRoutes(deps.env);
   } catch (e) {
     deps.err(`${TAG} ERROR: ${errText(e)}`);
     return 2;
@@ -127,7 +128,7 @@ export async function runCakeOrderCli(argv: string[], deps: CakeOrderCliDeps): P
         now: deps.now().getTime(),
         store,
         slack: deps.slackFor(slackToken),
-        mail: deps.mailFor({ user: mailUser, password: mailPassword, connect }),
+        mail: deps.mailFor({ user: mailUser, password: mailPassword, routes }),
         orderAddress,
         ask: claudeToken ? deps.claudeFor(claudeToken) : null,
         channel: deps.env.CAKE_ORDERS_SLACK_CHANNEL?.trim() || undefined,
