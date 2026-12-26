@@ -29,7 +29,8 @@
 --                           failed (tried again) | gave_up (out of tries: a
 --                           person's).
 --   machine, revision       the machine that investigated, or queued it, and
---                           its code. started_at is when, for either.
+--                           the code that investigated (none while queued).
+--                           started_at is when, for either.
 --   verdict                 real | stale_alarm | transient | needs_person |
 --                           unclear.
 --   severity, reproduced,   what the investigation answered; finding holds the
