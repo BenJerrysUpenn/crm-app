@@ -294,20 +294,48 @@ test("training is listed under Show numbers, and the card says it has its own bu
   assert.match(text(render({})), /Training has its own budget too, so punches on Training shifts, the trainee.s and the trainer.s, are taken off/);
 });
 
-test("concessions are read on their own: crew over sales for the weeks shown, out of the figures above, saying when sales are still the estimate", () => {
-  const show = { weeks: [
+/** A show across a weekend: 10% labor, both weeks still at expected sales. */
+const SHOW = {
+  weeks: [
     wk("2030-10-06", "2030-10-12", { concessionSales: 2_000, concessionEstimates: ["Test Expo"], concessionHours: 10, concessionCost: 200 }),
     wk("2030-10-13", "2030-10-19", { concessionSales: 1_000, concessionEstimates: ["Test Expo"], concessionHours: 5, concessionCost: 100 }),
-  ], defaultRange: { from: "2030-10-06", to: "2030-10-13" } };
-  const t = text(render({}, show));
-  assert.match(t, /Concessions on their own: 10\.0% labor, \$300 of hourly crew on \$3,000 of sales\. Not in the figures above\. Test Expo at expected sales: enter the actual on the Targets tab\./);
-  assert.match(t, /A salaried manager working an event stays in the store.s salaried labor\./);
-  const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: show.weeks, range: show.defaultRange })));
-  assert.match(rows, /\$2,000 \(estimate\) 10 h, \$200 all-in 10\.0%/);
-  const entered = { ...show, weeks: show.weeks.map((w) => ({ ...w, concessionEstimates: [] })) };
+  ],
+  defaultRange: { from: "2030-10-06", to: "2030-10-13" },
+};
+
+test("the card reads concessions on their own: their crew over their sales, for the weeks shown", () => {
+  assert.match(text(render({}, SHOW)), /Concessions on their own: 10\.0% labor, \$300 of hourly crew on \$3,000 of sales\. Not in the figures above\./);
+  assert.match(text(render({ from: "2030-10-13", to: "2030-10-13" }, SHOW)), /\$100 of hourly crew on \$1,000 of sales/);
+});
+
+test("the card names an event still at expected sales once, however many weeks it falls in", () => {
+  assert.match(text(render({}, SHOW)), /figures above\. Test Expo at expected sales: enter the actual on the Targets tab\./);
+});
+
+test("the card names no event as an estimate once the actuals are in", () => {
+  const entered = { ...SHOW, weeks: SHOW.weeks.map((w) => ({ ...w, concessionEstimates: [] })) };
+  assert.match(text(render({}, entered)), /Concessions on their own/);
   assert.doesNotMatch(text(render({}, entered)), /at expected sales/);
-  // No show in the weeks: no line.
+});
+
+test("an estimate in a week with no crew set apart is not named: its sales are not in the concessions %", () => {
+  const uncrewed = wk("2030-10-20", "2030-10-26", { concessionSales: 500, concessionEstimates: ["Test Fair"] });
+  const t = text(render({}, { weeks: [...SHOW.weeks, uncrewed], defaultRange: { from: "2030-10-06", to: "2030-10-20" } }));
+  assert.match(t, /on \$3,000 of sales\. Not in the figures above\. Test Expo at expected sales/);
+  assert.doesNotMatch(t, /Test Fair/);
+});
+
+test("weeks with no concession event draw no concessions line", () => {
   assert.doesNotMatch(text(render({})), /Concessions on their own/);
+});
+
+test("Show numbers lists each week's concession sales, crew and labor %, marking sales still an estimate", () => {
+  const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: SHOW.weeks, range: SHOW.defaultRange })));
+  assert.match(rows, /\$2,000 \(estimate\) 10 h, \$200 all-in 10\.0% Oct 13/);
+});
+
+test("the card says a salaried manager working an event stays in the store's labor", () => {
+  assert.match(text(render({})), /A salaried manager working an event stays in the store.s salaried labor\./);
 });
 
 test("a show from before the shift type lists its sales with no crew and no %, and draws no line", () => {
