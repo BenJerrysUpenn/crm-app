@@ -614,7 +614,7 @@ test("a week whose show has no crew set apart adds no sales and no estimate to t
   assert.deepEqual(alone.estimates, ["Test Expo"]);
 });
 
-test("a show with no crew set apart (crewed under Catering, before the shift type) has no % of its own, never 0%", () => {
+test("a show with no crew set apart (crewed on Catering shifts) has no % of its own, never 0%", () => {
   assert.equal(concessionsAlone(octWeeks(inputs({ concessions: [show()] })).weeks), null);
   assert.equal(concessionsAlone([]), null);
 });

@@ -391,9 +391,9 @@ export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTarg
 /**
  * Concession events on their own over `weeks`: hourly crew all-in over net
  * sales, whole weeks added up, so an event across a weekend reads as one. Only
- * weeks with a crew set apart count: before the Concessions shift type, shows
- * were crewed under Catering. `estimates` names, once each, the events in those
- * weeks still at their expected sales. Null when none.
+ * weeks with a crew set apart count: a show crewed on Catering shifts has no
+ * crew to read. `estimates` names, once each, the events in those weeks still at
+ * their expected sales. Null when none.
  */
 export function concessionsAlone(weeks: LaborTargetWeek[]): { sales: number; cost: number; pct: number; estimates: string[] } | null {
   const on = weeks.filter((w) => w.concessionHours && w.concessionCost != null && w.concessionSales);

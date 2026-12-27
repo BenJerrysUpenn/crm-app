@@ -338,7 +338,7 @@ test("the card says a salaried manager working an event stays in the store's lab
   assert.match(text(render({})), /A salaried manager working an event stays in the store.s salaried labor\./);
 });
 
-test("a show from before the shift type lists its sales with no crew and no %, and draws no line", () => {
+test("a show with no Concessions crew lists its sales with no crew and no %, and draws no line", () => {
   const show = { weeks: [wk("2030-10-06", "2030-10-12", { concessionSales: 1_000, concessionEstimates: [] })], defaultRange: { from: "2030-10-06", to: "2030-10-06" } };
   assert.doesNotMatch(text(render({}, show)), /Concessions on their own/);
   const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: show.weeks, range: show.defaultRange })));
