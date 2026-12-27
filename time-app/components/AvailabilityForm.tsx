@@ -8,9 +8,10 @@
 import { useState } from "react";
 import Modal from "./Modal";
 import type { Availability } from "@/lib/types";
-import { defaultRepeatUntil, parseRepeatUntil } from "@/lib/repeatUntil";
+import { weekdayOf } from "@/lib/coverage";
+import { defaultRepeatUntil, parseRepeatUntil, shortDate } from "@/lib/repeatUntil";
+import { shortWeekday } from "@/lib/scheduleWeek";
 
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FIELD =
   "bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1.5 text-slate-900 dark:text-slate-100";
 
@@ -41,8 +42,8 @@ export default function AvailabilityForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const weekday = new Date(date + "T12:00:00Z").getUTCDay();
-  const dayText = new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const dayText = shortDate(date);
+  const weekdayText = shortWeekday(date);
 
   async function save() {
     // The server's own check (lib/repeatUntil.ts), asked here first.
@@ -61,7 +62,7 @@ export default function AvailabilityForm({
       end_time: allDay ? null : end + ":00",
       note: note || null,
       status: "approved",
-      ...(repeats ? { weekday, repeat_until: until } : { specific_date: date }),
+      ...(repeats ? { weekday: weekdayOf(date), repeat_until: until } : { specific_date: date }),
     };
     const res = await fetch("/api/availability", {
       method: "POST",
@@ -105,14 +106,14 @@ export default function AvailabilityForm({
       )}
 
       <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-        <input type="checkbox" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats every {DOW[weekday]}
+        <input type="checkbox" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats every {weekdayText}
       </label>
 
       {repeats && (
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           Until
           <input type="date" required value={until} min={today} onChange={(e) => setUntil(e.target.value)} className={FIELD} />
-          <span className="text-xs text-slate-500">the last {DOW[weekday]} it applies</span>
+          <span className="text-xs text-slate-500">the last {weekdayText} it applies</span>
         </label>
       )}
 
