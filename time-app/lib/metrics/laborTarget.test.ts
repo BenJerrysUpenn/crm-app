@@ -628,6 +628,8 @@ test("a crew two weeks from any counted show is not held against it", () => {
   const crew = { concession_hours: 8, concession_wages: 120 };
   const sunday = show({ start_date: "2030-10-06", end_date: "2030-10-06" });
   close(concessionsAlone(octWeeks(withDays({ "2030-10-06": crew, "2030-10-21": crew }, { concessions: [sunday] })).weeks)!.cost, 150);
+  const later = show({ start_date: "2030-10-20", end_date: "2030-10-20" });
+  close(concessionsAlone(octWeeks(withDays({ "2030-10-06": crew, "2030-10-20": crew }, { concessions: [later] })).weeks)!.cost, 150, "two weeks before it");
   assert.equal(concessionsAlone(octWeeks(withDays({ "2030-10-21": crew })).weeks), null);
 });
 
@@ -669,7 +671,8 @@ test("an event is on its estimate until a figure dated after it ends is entered;
 });
 
 test("events that share days add up, and only the one without its actual is named", () => {
-  const entered = show({ name: "Test Fair", start_date: "2030-10-12", end_date: "2030-10-12", expected_net_sales: 500, effective_from: "2030-10-15" });
+  // The same two days of the first week, so every day the estimate is on is a day the actual is on too.
+  const entered = show({ name: "Test Fair", start_date: "2030-10-11", end_date: "2030-10-12", expected_net_sales: 500, effective_from: "2030-10-15" });
   const [first] = octWeeks(inputs({ concessions: [show(), entered] })).weeks;
   close(first.concessionSales, 2_500);
   assert.deepEqual(first.concessionEstimates, ["Test Expo"]);
