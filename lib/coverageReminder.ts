@@ -1,3 +1,4 @@
+import type { Profile } from "../time-app/lib/types";
 import {
   addDays,
   checkWeekCoverage,
@@ -232,7 +233,7 @@ export type RecipientRow = {
   active: boolean;
   archived_at: string | null;
   banned_until: string | null;
-  notif_prefs: Record<string, boolean> | null;
+  notif_prefs: Profile["notif_prefs"];
 };
 
 /** The notif_prefs key that puts a manager on this email. Absent means off. */
