@@ -8,7 +8,8 @@
 //   Store-hours seasons   the store's hours from a first day on, one set of
 //                         hours for every day; "Repeat next year" copies a
 //                         season a year forward. Owners.
-//   Concession events     events at outside venues, with expected net sales.
+//   Concession events     events at outside venues, with their net sales:
+//                         expected, then the actual (isConcessionActual).
 //                         A change is a new dated revision. Past events sit
 //                         in a collapsed list. Owners.
 //   Closed days           store_hours_exceptions, which the Team page edits
