@@ -224,6 +224,16 @@ test("a deleted shift comes back with Undo, and goes again with Redo", async () 
   });
 });
 
+test("the undo bar calls a person with no usable name 'someone'", async () => {
+  Object.assign(db.rows("profiles").find((p) => p.id === SAM)!, { full_name: "staff2@example.com" });
+  await onSchedule(async (page) => {
+    const closer = [...page.querySelectorAll("*")].find((el) => el.children.length === 0 && /PENN Closer/.test(el.textContent ?? ""));
+    await click(closer!);
+    await click(button(page, "Delete"));
+    assert.match(text(page), /Deleted someone's shift, Tue, Sep 17/);
+  });
+});
+
 // ---- Availability a manager adds for someone -------------------------------------
 
 /** The cell control that adds availability for Sam on `day`, or undefined when the day has none. */
