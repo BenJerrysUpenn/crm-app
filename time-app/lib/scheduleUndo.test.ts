@@ -368,3 +368,23 @@ test("My Availability shows a weekly block from its first day, and Undo puts a r
     assert.deepEqual(db.rows("availability").map((r) => [r.weekday, r.repeat_from, r.repeat_until]), [[2, THIS_TUE, "2030-12-17"]]);
   });
 });
+
+test("My Availability shows a weekly block saved with no first date on every one of its weekdays, and Undo puts it back, before migration 64 too", async () => {
+  db.missingColumns = { availability: ["repeat_from"] };
+  db.signIn(SAM);
+  const row = { id: 96, employee_id: SAM, weekday: 2, specific_date: null, start_time: null, end_time: null, is_available: true, status: "approved", preference: "unavailable", note: null, repeat_until: "2030-12-17" };
+  db.tables.availability.push(row);
+  const calendar = React.createElement(AvailabilityCalendar, {
+    monthKey: "2030-09", gridStart: "2030-09-01", specific: [], recurring: [row], timeOff: [], today: WEEK,
+  } as never) as unknown as React.ReactElement;
+  await onPage(calendar, async (page) => {
+    const chips = [...page.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("\u21bb"));
+    assert.equal(chips.length, 6, "every Tuesday from Sep 3 to Oct 8");
+    await click(chips[0]);
+    assert.match(text(page), /Every Tue until Tue, Dec 17/);
+    await click(button(page, "Remove"));
+    assert.deepEqual(savedBlocks(), []);
+    await click(button(page, "Undo"));
+    assert.deepEqual(db.rows("availability").map((r) => [r.weekday, r.repeat_until]), [[2, "2030-12-17"]]);
+  });
+});

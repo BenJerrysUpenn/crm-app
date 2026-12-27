@@ -378,6 +378,20 @@ test("weekly blocks saved with only the repeat-until date moved: every weekday t
   assert.equal(mail(OWNER)[0].text, "Availability changes\n\nSam Lee: every Monday · every Wednesday");
 });
 
+test("weekly blocks saved over one that had not started yet: that weekday changed", async () => {
+  // The same hours and end, but the saved row now starts today, not on Nov 2.
+  db.tables.availability.push(
+    { id: 1, employee_id: SAM, specific_date: null, weekday: 1, start_time: "12:00:00", end_time: "17:00:00", is_available: true, status: "approved", preference: "available", repeat_from: "2026-11-02", repeat_until: "2027-01-08" },
+  );
+  const res = await recurring.PUT(
+    req("PUT", { repeat_until: "2027-01-08", blocks: [{ weekday: 1, start_time: "12:00:00", end_time: "17:00:00" }] }),
+    noParams,
+  );
+  assert.equal(res.status, 200);
+  await tick(edt("2026-10-08", "20:00"));
+  assert.equal(mail(OWNER)[0].text, "Availability changes\n\nSam Lee: every Monday");
+});
+
 test("removing one of your own blocks is a change; removing time off is not one", async () => {
   const day = await addDay("2026-10-13");
   const weekly = await addWeekly(4);
