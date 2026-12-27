@@ -268,7 +268,7 @@ export default function StoreHoursAdmin({
   );
 }
 
-// Seven rows, Sunday first, to match the schedule board's week. Saved as one
+// Seven rows, Sunday first, as Date#getDay numbers the weekdays. Saved as one
 // block so a half-filled week can never reach the database.
 function WeeklyHoursEditor({
   hours,

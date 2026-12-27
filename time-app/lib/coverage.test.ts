@@ -48,6 +48,7 @@ const SHIFT_TYPES = [
   { name: "Catering", in_store: false },
   { name: "Marketing", in_store: false },
   { name: "Staff Meeting", in_store: false },
+  { name: "Training", in_store: false },
 ];
 
 /** Every weekday open 09:00–17:00. */
@@ -187,6 +188,13 @@ test("a Marketing shift does not cover the store", () => {
     shifts: [...without(TUE, fullWeekShifts()), shift(TUE, "09:00", "17:00", { position: "Marketing" })],
   });
   assert.deepEqual(result.gaps, [{ date: TUE, from: "09:00", to: "17:00" }]);
+});
+
+test("a trainer and a trainee do not run the store: someone else has to be on (the owner, 2026-12-10)", () => {
+  const training = [shift(TUE, "09:00", "17:00", { position: "Training" }), shift(TUE, "09:00", "17:00", { position: "Training" })];
+  const rest = without(TUE, fullWeekShifts());
+  assert.deepEqual(check({ shifts: [...rest, ...training] }).gaps, [{ date: TUE, from: "09:00", to: "17:00" }]);
+  assert.deepEqual(check({ shifts: [...rest, ...training, shift(TUE, "09:00", "17:00")] }).gaps, []);
 });
 
 test("an off-floor shift alongside a real one only leaves the hole it does not fill", () => {

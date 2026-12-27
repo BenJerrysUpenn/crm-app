@@ -250,7 +250,7 @@ test("AR: a booked deal with no total is named as missing, never given a balance
 
 // ---- dates ----------------------------------------------------------------------------------
 
-test("weeks run Sunday to Saturday, as the schedule runs them", () => {
+test("weeks run Sunday to Saturday", () => {
   assert.equal(weekOf("2026-10-10"), "2026-10-04"); // a Saturday
   assert.equal(weekOf("2026-10-11"), "2026-10-11"); // a Sunday
   assert.equal(weekOf("2026-10-12"), "2026-10-11"); // a Monday

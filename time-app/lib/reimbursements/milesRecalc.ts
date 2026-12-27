@@ -92,6 +92,7 @@ type Capped = {
  * deal's miles and the deal has none yet (milesPending; the owner, 2026-11-16).
  */
 function waitsOnDealMiles(r: Capped): boolean {
+  if (r.mileage_mode === "ride") return false; // an Uber or Lyft fare: no miles to wait for
   return r.mileage_cap?.basis === "no_miles_on_deal" || milesPending({ mileage_mode: r.mileage_mode, miles: r.miles ?? 0, mileage_cap: r.mileage_cap });
 }
 

@@ -13,7 +13,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   for (const k of ["name", "color", "sort_order", "active"]) if (k in body) patch[k] = body[k];
   for (const k of ["default_start", "default_end"]) if (k in body) patch[k] = body[k] || null;
   // Only in-store shift types count toward store coverage; Catering,
-  // Marketing and Staff Meeting do not.
+  // Marketing, Training and Staff Meeting do not.
   if ("in_store" in body) patch.in_store = !!body.in_store;
   const supabase = createClient();
   let { data, error } = await supabase

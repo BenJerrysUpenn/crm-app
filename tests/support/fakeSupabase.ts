@@ -109,7 +109,7 @@ function builder(db: FakeDb, table: string) {
         const id = (db.nextId[table] = (db.nextId[table] ?? 1000) + 1);
         rows().push({ id, ...r });
       }
-      return { data: null, error: null };
+      return { data: returning ? rows().slice(-inserted.length) : null, error: null };
     }
     const matched = rows().filter((r) => filters.every((f) => f(r)));
     if (op === "update") {
@@ -209,6 +209,12 @@ function builder(db: FakeDb, table: string) {
     async maybeSingle() {
       const { data, error } = run();
       return { data: Array.isArray(data) ? data[0] ?? null : null, error };
+    },
+    async single() {
+      const { data, error } = run();
+      const found = Array.isArray(data) ? data : [];
+      if (!error && found.length !== 1) throw new Error(`fake supabase: single() got ${found.length} rows`);
+      return { data: found[0] ?? null, error };
     },
     then<T>(resolve: (v: { data: unknown; error: FakeError | null }) => T, reject?: (e: unknown) => T) {
       try {

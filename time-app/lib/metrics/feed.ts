@@ -176,7 +176,7 @@ export type LerWeek = {
   /** In-store + delivery + catering + concessions. */
   sales: number | null;
   grossProfit: number | null;
-  /** All labor all-in, marketing work included: the whole business's labor. */
+  /** All labor all-in, marketing work and training included: the whole business's labor. */
   labour: number | null;
   ler: number | null;
   withOwnerPay: number | null;
@@ -187,7 +187,8 @@ export type LerWeek = {
  * target counts: the week's sales (in-store, delivery and catering as that
  * card counts them, plus concessions from the feed when it has them) times
  * (1 - trailing COGS %), an estimate because COGS is only known at the month
- * close, over the week's labor from that card with marketing work put back.
+ * close, over the week's labor from that card with marketing work and training
+ * put back.
  * A week that card cannot count has no LER.
  */
 export function weeklyLer(weeks: LaborTargetWeek[], cogsPct: number | null, d: DailySnapshot | null): LerWeek[] {
@@ -197,7 +198,10 @@ export function weeklyLer(weeks: LaborTargetWeek[], cogsPct: number | null, d: D
     const sales = w.sales == null ? null : cents(w.sales + days.reduce((a, x) => a + (concessions.get(x) ?? 0), 0));
     const grossProfit = sales == null || cogsPct == null ? null : cents(sales * (1 - cogsPct));
     // The salary paid on days the shop was shut is still labor (Labor vs target keeps it off its bar only).
-    const labour = w.actual == null || w.marketingOffset == null ? null : cents(w.actual + (w.closedSalary ?? 0) + w.marketingOffset);
+    const labour =
+      w.actual == null || w.marketingOffset == null || w.trainingOffset == null
+        ? null
+        : cents(w.actual + (w.closedSalary ?? 0) + w.marketingOffset + w.trainingOffset);
     return { week: w.start, sales, grossProfit, labour, ...lerBoth(grossProfit, labour, "week") };
   });
 }

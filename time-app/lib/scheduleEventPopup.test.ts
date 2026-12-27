@@ -62,7 +62,7 @@ after(async () => {
 
 const MANAGER = "00000000-0000-0000-0000-00000000000a";
 const SAM = "00000000-0000-0000-0000-00000000000b";
-const WEEK = "2030-09-15"; // a Sunday
+const WEEK = "2030-09-16"; // a Monday: weeks run Monday to Sunday
 
 function edt(date: string, hhmm: string) {
   return new Date(`${date}T${hhmm}:00-04:00`).toISOString();

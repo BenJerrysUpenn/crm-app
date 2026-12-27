@@ -11,6 +11,7 @@ import {
 } from "@/lib/dateFormat";
 import { calledAtFormValue, callEditBody } from "@/lib/callLog";
 import { createClient } from "@/lib/supabase/client";
+import { saveDealEdits } from "@/lib/dealUpdate";
 import { lastPicklistFailure } from "@/lib/picklistJob";
 import {
   FLAVOR_NAMES,
@@ -282,35 +283,26 @@ export default function DealDetailDrawer({
     setEdits((prev) => ({ ...prev, [key]: value }));
   }
 
+  // The deal's payment status changed outside this editor (the card's pill,
+  // or the Event Complete ask's "It's paid in full"): an unsaved pick here is
+  // older than it, so drop it rather than let Save write it back.
+  useEffect(() => {
+    setEdits((prev) => {
+      if (!("payment_status" in prev)) return prev;
+      const { payment_status: _stale, ...rest } = prev;
+      return rest;
+    });
+  }, [deal.payment_status]);
+
   async function save() {
     if (!hasChanges || saving) return;
     setError(null);
     setSaving(true);
-    const updates: Record<string, unknown> = {
-      ...edits,
-      updated_at: new Date().toISOString(),
-    };
-    // Keep cart_service column in sync with whether "Ice Cream Cart"
-    // is present in the extras list. They're stored separately but
-    // semantically the same signal; without this sync the staff math
-    // keeps forcing min 2 staff on a deal where the cart was removed.
-    if ("extras" in edits) {
-      const extrasStr =
-        typeof edits.extras === "string" ? edits.extras : current.extras ?? "";
-      const hasCart = /ice\s*cream\s*cart/i.test(extrasStr);
-      updates.cart_service = hasCart ? 1 : 0;
-    }
-    const { error } = await supabase
-      .from("deals")
-      .update(updates)
-      .eq("id", deal.id);
+    const saved = await saveDealEdits(supabase, deal, edits);
     setSaving(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    onDealUpdate?.({ ...deal, ...edits, updated_at: String(updates.updated_at) } as Deal);
-    setEdits({});
+    if (saved.deal) onDealUpdate?.(saved.deal);
+    setEdits(saved.edits);
+    setError(saved.message);
   }
 
   function discard() {

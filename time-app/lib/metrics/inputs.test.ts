@@ -66,9 +66,11 @@ test("a punch's work is its shift's: Marketing or a marketing deal's shift is ma
     inStoreHours: 17,
     cateringHours: 3,
     marketingHours: 3,
+    trainingHours: 0,
     inStoreHourlyCost: 105,
     cateringHourlyCost: 45,
     marketingHourlyCost: 45,
+    trainingHourlyCost: 0,
     salariedHours: 8,
     noRateHours: 2,
   });
@@ -96,9 +98,11 @@ test("a punch with no shift is in-store, except the part overlapping the same pe
     inStoreHours: 2 + 4 + 4 + 2 + 4,
     cateringHours: 3 + 2,
     marketingHours: 2,
+    trainingHours: 0,
     inStoreHourlyCost: 12 * 15 + 4 * 20,
     cateringHourlyCost: 5 * 15,
     marketingHourlyCost: 2 * 15,
+    trainingHourlyCost: 0,
     salariedHours: 0,
     noRateHours: 0,
   });
@@ -137,9 +141,11 @@ test("salaried staff and people with no rate on catering or marketing work: hour
     inStoreHours: 1,
     cateringHours: 3 + 2,
     marketingHours: 2,
+    trainingHours: 0,
     inStoreHourlyCost: 0,
     cateringHourlyCost: 0,
     marketingHourlyCost: 0,
+    trainingHourlyCost: 0,
     salariedHours: 3 + 3,
     noRateHours: 2,
   });
@@ -253,4 +259,12 @@ test("forward 14 days: catering balances on their event day, scheduled hourly wa
   assert.equal(out.days[1].scheduledWages, 60);
   assert.equal(out.overdue, 300);
   assert.equal(out.uncostedShifts, 2);
+});
+
+test("a Training shift's punches are training, the trainee's and the trainer's; an unlinked punch over one is too", () => {
+  const shifts = [shift(40, "sam", 6, 14, 18, "Training"), shift(41, "kim", 6, 14, 18, "Training")];
+  // Sam punched onto the shift; Kim clocked in without picking hers, and stayed 2h more in-store.
+  const { weeks } = labourByWeek([punch("sam", 6, 14, 18, 40), punch("kim", 6, 14, 20)], shifts, new Set(), people, WEEK);
+  assert.deepEqual([weeks[0].trainingHours, weeks[0].trainingHourlyCost], [8, 4 * 15 + 4 * 20]);
+  assert.deepEqual([weeks[0].inStoreHours, weeks[0].inStoreHourlyCost], [2, 2 * 20]);
 });
