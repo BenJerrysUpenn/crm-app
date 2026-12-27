@@ -988,7 +988,7 @@ command line.
 Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours
 plus the open-up and close-down minutes on the Targets tab) and every booked
 catering event in two Sun–Sat weeks that nobody is scheduled for (bj-finance
-#709, daily since #753). No gaps, no email. The two
+#709). No gaps, no email. The two
 weeks start the Sunday after the most recent Thursday (a Thursday run counts
 itself), because the schedule is made on Wednesdays: Thursday, Friday and
 Saturday runs check the next two weeks; Sunday to Wednesday runs check the
