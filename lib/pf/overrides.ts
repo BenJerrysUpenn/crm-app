@@ -130,7 +130,9 @@ const COLS = "id, scope, txn_id, merchant, category, created_at";
 const isMissingTable = (error: { code?: string }) =>
   error.code === "42P01" || error.code === "PGRST205";
 
-/** Every saved correction, oldest first. The table not existing before crm/011
+/** The saved corrections, newest first: Supabase returns at most 1,000 rows a
+ *  request, so if the table ever outgrows that, the oldest are the ones left
+ *  out (applyOverrides sorts for itself). The table not existing before crm/011
  *  is applied is expected and silent. Any other read failure (a permission or
  *  network error) is logged — it must not pass unnoticed (CODING_STANDARDS.md
  *  fail-loudly) — and still degrades to no corrections, so the page renders
@@ -139,7 +141,7 @@ export async function loadOverrides(db: OverridesTable): Promise<PfOverride[]> {
   const { data, error } = await db
     .from("pf_category_overrides")
     .select(COLS)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: false });
   if (error) {
     if (!isMissingTable(error))
       console.error(

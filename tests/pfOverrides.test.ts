@@ -37,6 +37,7 @@ const state = vi.hoisted(() => ({
   insertError: null as null | { message: string; code?: string },
   saved: [] as unknown[],
   readError: null as unknown,
+  order: null as unknown,
 }));
 
 // The server client lib/pf/access reads: the signed-in user, then that user's
@@ -73,7 +74,10 @@ function fakeDb(rows: unknown[] | null = [], readError: unknown = null) {
   return {
     from: () => ({
       select: () => ({
-        order: async () => ({ data: rows, error: readError }),
+        order: async (col: string, opts: { ascending: boolean }) => {
+          state.order = { col, ...opts };
+          return { data: rows, error: readError };
+        },
       }),
       insert: (row: Record<string, unknown>) => ({
         select: () => ({
@@ -265,6 +269,11 @@ describe("the overrides table", () => {
     const one = [{ id: "a" }];
     expect(await loadOverrides(fakeDb(one) as never)).toEqual(one);
     expect(await loadOverrides(fakeDb(null) as never)).toEqual([]);
+  });
+
+  it("asks for the newest first, so a full page drops the oldest correction", async () => {
+    await loadOverrides(fakeDb() as never);
+    expect(state.order).toEqual({ col: "created_at", ascending: false });
   });
 
   it("is silent when the table is not there yet, loud on any other error", async () => {
