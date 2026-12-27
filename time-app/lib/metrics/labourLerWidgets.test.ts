@@ -116,8 +116,8 @@ function render(metric: string, period: string, over: Partial<MetricsData> = {})
 
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&rsquo;|’/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-/** The card in a DOM with its "Include owner pay" switch pressed; returns the page's text and HTML. */
-async function withOwnerPay(metric: string, period: string): Promise<{ text: string; html: string; checked: boolean }> {
+/** Draws the card in a DOM, hands it to `use`, and takes it down again. */
+async function mounted<T>(metric: string, period: string, use: (container: HTMLElement) => Promise<T>): Promise<T> {
   browser.localStorage.setItem(
     "withers-metrics-views:v1:u1",
     JSON.stringify({ views: [{ id: "v1", name: "Labor", position: 0, widgets: [{ id: "w1", metric, settings: { period } }] }], activeId: "v1" }),
@@ -127,19 +127,25 @@ async function withOwnerPay(metric: string, period: string): Promise<{ text: str
   const root = createRoot(container);
   try {
     await act(() => root.render(React.createElement(MetricsBoard, { data: metricsData(), initial: { mode: "local" }, userId: "u1" })));
-    const box = [...container.querySelectorAll("label")].find((l) => /Include owner pay/.test(l.textContent ?? ""))?.querySelector("input");
-    assert.ok(box, "the card has an Include owner pay switch");
-    assert.equal((box as unknown as HTMLInputElement).checked, false, "off by default: the owners are not paid");
-    await act(async () => {
-      (box as unknown as HTMLInputElement).click();
-    });
-    return { text: text(container.innerHTML), html: container.innerHTML, checked: (box as unknown as HTMLInputElement).checked };
+    return await use(container);
   } finally {
     await act(() => root.unmount());
     container.remove();
     browser.localStorage.clear();
   }
 }
+
+/** The card with its "Include owner pay" switch pressed; returns the page's text and HTML. */
+const withOwnerPay = (metric: string, period: string): Promise<{ text: string; html: string; checked: boolean }> =>
+  mounted(metric, period, async (container) => {
+    const box = [...container.querySelectorAll("label")].find((l) => /Include owner pay/.test(l.textContent ?? ""))?.querySelector("input");
+    assert.ok(box, "the card has an Include owner pay switch");
+    assert.equal(box.checked, false, "off by default: the owners are not paid");
+    await act(async () => {
+      box.click();
+    });
+    return { text: text(container.innerHTML), html: container.innerHTML, checked: box.checked };
+  });
 
 // ---- Weekly LER ---------------------------------------------------------------------------
 
@@ -216,6 +222,18 @@ test("the labour card: Sunday weeks, catering, marketing, training and concessio
   assert.match(t, /Hourly labour \$, last full week \$735 hourly staff only/);
   assert.match(html, /aria-label="Clocked hours by week: in-store, catering, marketing, training and concessions/);
   assert.match(t, /In-store Catering Marketing Training Concessions/);
+});
+
+test("the labour card's Show numbers list each week's concessions hours and $ beside the other work", async () => {
+  const t = await mounted("labour", "4w", async (container) => {
+    for (const b of [...container.querySelectorAll("button")].filter((x) => x.textContent === "Show numbers"))
+      await act(async () => {
+        b.click();
+      });
+    return text(container.innerHTML);
+  });
+  assert.match(t, /Oct 27 20 h 5 h 3 h 6 h 7 h /);
+  assert.match(t, /Oct 27 \$450\.00 \$60\.00 \$30\.00 \$90\.00 \$105\.00 /);
 });
 
 test("sales per scooper-hour is Labor vs target's in-store + delivery for the same Sunday week, over in-store hours", () => {
