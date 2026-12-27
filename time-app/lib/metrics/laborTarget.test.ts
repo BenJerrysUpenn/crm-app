@@ -631,6 +631,30 @@ test("a crew two weeks from any counted show is not held against it", () => {
   assert.equal(concessionsAlone(octWeeks(withDays({ "2030-10-21": crew })).weeks), null);
 });
 
+test("a crew beside a show that was crewed on Catering shifts is not held against another show", () => {
+  // Test Fair, on the 21st, has no crew set apart, so its pack-out on the 28th has nothing to be read against.
+  const crew = { concession_hours: 8, concession_wages: 120 };
+  const expo = show({ start_date: "2030-10-06", end_date: "2030-10-06" });
+  const fair = show({ name: "Test Fair", start_date: "2030-10-21", end_date: "2030-10-21" });
+  const weeks = octWeeks(withDays({ "2030-10-06": crew, "2030-10-28": crew }, { concessions: [expo, fair] })).weeks;
+  close(concessionsAlone(weeks)!.cost, 150); // 120 x 1.25
+});
+
+test("a crew two weeks after a show is not held against it by way of the pack-out week between", () => {
+  const crew = { concession_hours: 8, concession_wages: 120 };
+  const expo = show({ start_date: "2030-10-06", end_date: "2030-10-06" });
+  const weeks = octWeeks(withDays({ "2030-10-06": crew, "2030-10-14": crew, "2030-10-21": crew }, { concessions: [expo] })).weeks;
+  close(concessionsAlone(weeks)!.cost, 300); // (120 + 120) x 1.25
+});
+
+test("a crew in a week whose sales are not on file stays out of the concessions %, even beside a show", () => {
+  const crew = { concession_hours: 8, concession_wages: 120 };
+  const labor = withDays({ "2030-10-06": crew, "2030-10-14": crew }).labor;
+  const expo = show({ start_date: "2030-10-06", end_date: "2030-10-06" });
+  const weeks = octWeeks(withSales({ "2030-10-15": { delivery: null } }, { labor, concessions: [expo] })).weeks;
+  close(concessionsAlone(weeks)!.cost, 150); // 120 x 1.25
+});
+
 test("a show with no crew set apart (crewed on Catering shifts) has no % of its own, never 0%", () => {
   assert.equal(concessionsAlone(octWeeks(inputs({ concessions: [show()] })).weeks), null);
   assert.equal(concessionsAlone([]), null);
