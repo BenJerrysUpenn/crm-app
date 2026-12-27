@@ -224,7 +224,7 @@ test("a deleted shift comes back with Undo, and goes again with Redo", async () 
   });
 });
 
-// ---- Availability a manager adds for someone (2026-12-26) ------------------------
+// ---- Availability a manager adds for someone -------------------------------------
 
 /** The cell control that adds availability for Sam on `day`, or undefined when the day has none. */
 const addFor = (page: HTMLElement, day: string) =>
