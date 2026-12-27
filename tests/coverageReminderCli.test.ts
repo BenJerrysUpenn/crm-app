@@ -26,8 +26,8 @@ import {
 const NOON_THURSDAY = new Date("2026-10-15T16:00:00Z");
 const FROM = "sender@example.test";
 
-const OWNER = { email: "owner@example.test", role: "owner", archived_at: null, banned_until: null };
-const MANAGER = { email: "manager@example.test", role: "manager", active: true, archived_at: null, banned_until: null };
+const OWNER = { email: "owner@example.test", role: "owner", active: false, archived_at: null, banned_until: null, notif_prefs: {} };
+const MANAGER = { email: "manager@example.test", role: "manager", active: true, archived_at: null, banned_until: null, notif_prefs: {} };
 
 // Saturdays open 2–6 PM; Sat Oct 31 is covered, Sat Oct 24 is not.
 const WITH_GAP: ReminderSnapshot = {

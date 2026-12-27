@@ -229,18 +229,30 @@ export function reminderEmail(lines: string[]): { subject: string; body: string 
 export type RecipientRow = {
   email: string | null;
   role: string;
+  active: boolean;
   archived_at: string | null;
   banned_until: string | null;
+  notif_prefs: Record<string, boolean> | null;
 };
 
+/** The notif_prefs key that puts a manager on this email. Absent means off. */
+export const SCHEDULE_GAPS_PREF = "schedule_gaps";
+
 /**
- * Who gets the reminder: every owner, leaving out anyone archived or banned.
- * Managers do not (owner decision, 2026-11-02). notif_prefs is ignored.
- * Addresses come from the database, never from code.
+ * Who gets the reminder: every owner, plus each manager an owner has asked to
+ * add, leaving out anyone archived or banned. A manager is added by setting
+ * notif_prefs.schedule_gaps to true on their profile, and drops off when they
+ * leave the schedule. Unlike the other notif_prefs keys this one is opt-in for
+ * managers, and an owner's prefs are ignored. Addresses come from the
+ * database, never from code.
  */
 export function selectRecipients(rows: RecipientRow[]): string[] {
   const emails = rows
-    .filter((r) => r.role === "owner")
+    .filter(
+      (r) =>
+        r.role === "owner" ||
+        (r.role === "manager" && r.active && r.notif_prefs?.[SCHEDULE_GAPS_PREF] === true),
+    )
     .filter((r) => r.archived_at === null && r.banned_until === null)
     .map((r) => r.email?.trim() ?? "")
     .filter((e) => e !== "");
