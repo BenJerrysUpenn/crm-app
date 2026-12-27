@@ -180,7 +180,7 @@ documentation_map:
     docs: [README.md, docs/call-desk.md]
   - paths: ["app/api/unsubscribe/**", "lib/outreach/unsubscribeToken.ts", "lib/outreach/unsubscribePage.ts", "supabase/crm/005_unsubscribe.sql"]
     docs: [docs/unsubscribe.md, README.md]
-  - paths: ["lib/callDesk/compliance.ts", "app/api/call-desk/prospects/*/calls/**", "app/call-desk/dnc-import/**", "components/callDesk/DncImportForm.tsx", "app/api/call-desk/dnc/import/**", "components/callDesk/DispositionSheet.tsx", "app/api/call-desk/calls/*/recording-url/**", "components/callDesk/RecordingUploader.tsx", "supabase/crm/003_*.sql"]
+  - paths: ["app/api/call-desk/prospects/*/calls/**", "app/api/call-desk/dnc/import/**", "components/callDesk/DispositionSheet.tsx", "app/api/call-desk/calls/*/recording-url/**", "components/callDesk/RecordingUploader.tsx", "supabase/crm/003_*.sql"]
     docs: [docs/call-desk-do-not-call-policy.md]
   - paths: ["indeed-cv-downloader/indeed_downloader.py", "indeed-cv-downloader/requirements.txt", "indeed-cv-downloader/.env.example"]
     docs: [indeed-cv-downloader/README.md]
