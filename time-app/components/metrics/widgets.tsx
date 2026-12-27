@@ -295,7 +295,7 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
     (data.laborTarget?.weeks ?? []).map((w) => [w.start, w.inStoreSales != null && w.deliverySales != null ? w.inStoreSales + w.deliverySales : null]),
   );
   const perHour = full.map((w) => salesPerHour(salesByWeek.get(w.week) ?? null, w.inStoreHours));
-  const hourly = (w: LabourWeek) => w.inStoreHourlyCost + w.cateringHourlyCost + w.marketingHourlyCost + w.trainingHourlyCost;
+  const hourly = (w: LabourWeek) => w.inStoreHourlyCost + w.cateringHourlyCost + w.marketingHourlyCost + w.trainingHourlyCost + w.concessionsHourlyCost;
   return (
     <div>
       <Tiles>

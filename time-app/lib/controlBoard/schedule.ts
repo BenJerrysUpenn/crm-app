@@ -48,7 +48,8 @@
 // ratios"): the trainee's Training shift and the trainer's, whatever deal it
 // is on. Neither runs the store. What a month's Training shifts cost is shown
 // against the training budget instead (trainingMonth below), salaried staff
-// left out. The target is in-store only: nothing is added for
+// left out. A concession event's Concessions shifts are out too: the event is
+// read on its own (Labor vs target). The target is in-store only: nothing is added for
 // a booked deal, so a deal's quote (labor_hours, staff_count) is never read
 // and a deal with no shifts, a pickup or a deal missing its quote fields
 // cannot move the line or make it missing. The page shows scheduled hours

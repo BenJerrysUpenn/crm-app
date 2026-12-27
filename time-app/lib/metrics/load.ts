@@ -237,16 +237,16 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
  * Labor vs target (bj-finance #696): public.labor_daily_actuals (migration
  * 46) and public.sales_daily_in_store (migration 41, with its delivery
  * column, migration 61) over the weeks on offer, with each day's catering
- * split (migration 59), marketing split (migration 60) and training split
- * (migration 62), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
+ * split (migration 59), marketing split (migration 60), training split
+ * (migration 62) and concessions split (migration 64), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
  * reads the Targets tab makes). Any of them failing fails the card: a target
  * without its actuals, or the reverse, is not shown. Catering sales come
  * from the deals the page already reads (buildMetricsData). The days the shop
  * was shut (closed store_hours_exceptions and "Business closed" notes) put
  * their salaried pay beside each week's bar, not in it (Alina, 2026-12-09).
- * Concession events (migration 47; none before it) add their net sales on
- * their days, as each stands today: the actual once entered, else the
- * estimate (Alina, 2026-12-26).
+ * Concession events (migration 47; none before it) are read beside the store,
+ * their net sales on their days, as each stands today: the actual once
+ * entered, else the estimate (Alina, 2026-12-26).
  */
 async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise<Omit<LaborTargetInputs, "today" | "catering">> {
   const { from, to } = laborWindow(today);

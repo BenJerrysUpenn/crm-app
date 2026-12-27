@@ -97,7 +97,7 @@ const lbWeek = (week: string, over: Partial<LabourWeek> = {}): LabourWeek => ({
   salariedHours: 10, noRateHours: 3, ...over,
 });
 const LABOUR = {
-  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3, trainingHours: 6, trainingHourlyCost: 90, concessionsHours: 7 }), lbWeek("2030-11-03")],
+  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3, trainingHours: 6, trainingHourlyCost: 90, concessionsHours: 7, concessionsHourlyCost: 105 }), lbWeek("2030-11-03")],
   openPunches: 1,
 };
 
@@ -208,14 +208,14 @@ test("last closed month with the switch on: LER with owner pay", async () => {
 
 // ---- Labour ---------------------------------------------------------------------------------
 
-test("the labour card: Sunday weeks, catering, marketing and training hours together, hourly $ across every kind of work", () => {
+test("the labour card: Sunday weeks, catering, marketing, training and concessions hours together, hourly $ across every kind of work", () => {
   const html = render("labour", "4w");
   const t = text(html);
   assert.match(t, /In-store hours, last full week 20 h week of Oct 27/);
   assert.match(t, /Catering, marketing, training and concessions hours 21 h 5 h catering, 3 h marketing, 6 h training, 7 h concessions/);
-  assert.match(t, /Hourly labour \$, last full week \$630 hourly staff only/);
+  assert.match(t, /Hourly labour \$, last full week \$735 hourly staff only/);
   assert.match(html, /aria-label="Clocked hours by week: in-store, catering, marketing, training and concessions/);
-  assert.match(t, /In-store Catering Marketing Training/);
+  assert.match(t, /In-store Catering Marketing Training Concessions/);
 });
 
 test("sales per scooper-hour is Labor vs target's in-store + delivery for the same Sunday week, over in-store hours", () => {
