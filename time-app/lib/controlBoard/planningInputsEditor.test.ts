@@ -152,6 +152,25 @@ test("each season shows its open hours and its staffed hours", async () => {
   }
 });
 
+test("a concession event reads expected until a figure dated after it ends is entered, then actual; a placeholder stays expected", async () => {
+  // Invented: a show Oct 11 to 13, over by TODAY.
+  const revision = { id: 1, event_key: "test-expo-2030", name: "Test Expo", start_date: "2030-10-11", end_date: "2030-10-13", expected_net_sales: 3_000, provisional: false, effective_from: "2030-09-01", recorded_at: "2030-09-01T12:00:00Z", cancelled: false, ...NOTE };
+  const later = { ...revision, id: 2, expected_net_sales: 4_000, effective_from: "2030-10-15", recorded_at: "2030-10-15T12:00:00Z" };
+  const shown = async (concession: PlanningInputsData["concession"]) => {
+    const card = await mount({ data: { ...DATA, concession } });
+    try {
+      return card.text();
+    } finally {
+      await card.unmount();
+    }
+  };
+  assert.match(await shown([revision]), /\$3,000 expected net sales/);
+  const entered = await shown([revision, later]);
+  assert.match(entered, /\$4,000 actual net sales/);
+  assert.doesNotMatch(entered, /\$3,000/);
+  assert.match(await shown([revision, { ...later, provisional: true }]), /\$4,000 expected net sales, placeholder/);
+});
+
 test("before migration 47 the seasons and events say why they are not there; closed days still work", async () => {
   const card = await mount({ data: { ...DATA, unavailable: "The planning inputs need migration 47.", seasons: [] } });
   try {
