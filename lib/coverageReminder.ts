@@ -236,7 +236,7 @@ export type RecipientRow = {
 };
 
 /** The notif_prefs key that puts a manager on this email. Absent means off. */
-export const SCHEDULE_GAPS_PREF = "schedule_gaps";
+const SCHEDULE_GAPS_PREF = "schedule_gaps";
 
 /**
  * Who gets the reminder: every owner, plus each manager an owner has asked to
