@@ -644,10 +644,12 @@ describe("reminderEmail", () => {
 describe("selectRecipients", () => {
   // Fake addresses only: this repository is public.
   function person(email: string, over: Record<string, unknown> = {}) {
-    return { email, role: "employee", archived_at: null, banned_until: null, ...over } as RecipientRow;
+    return {
+      email, role: "employee", active: true, archived_at: null, banned_until: null, notif_prefs: {}, ...over,
+    } as RecipientRow;
   }
 
-  it("owners only: a manager on the schedule is not a recipient (owner decision, 2026-11-02)", () => {
+  it("a manager on the schedule is not a recipient unless opted in", () => {
     const rows = [
       person("owner-a@example.test", { role: "owner" }),
       person("owner-b@example.test", { role: "owner" }),
@@ -658,7 +660,37 @@ describe("selectRecipients", () => {
     expect(selectRecipients(rows)).toEqual(["owner-a@example.test", "owner-b@example.test"]);
   });
 
-  it("no owners means nobody, even with managers on file", () => {
+  it("adds a manager whose schedule_gaps preference is true, and only that manager", () => {
+    const rows = [
+      person("owner-a@example.test", { role: "owner" }),
+      person("manager-in@example.test", { role: "manager", notif_prefs: { schedule_gaps: true } }),
+      person("manager-off@example.test", { role: "manager", notif_prefs: { schedule_gaps: false } }),
+      person("manager-other@example.test", { role: "manager", notif_prefs: { missed_clockin: true } }),
+      person("manager-null@example.test", { role: "manager", notif_prefs: null }),
+    ];
+    expect(selectRecipients(rows)).toEqual(["manager-in@example.test", "owner-a@example.test"]);
+  });
+
+  it("an opted-in manager who is off the schedule, archived or banned is left out", () => {
+    const optedIn = { role: "manager", notif_prefs: { schedule_gaps: true } };
+    const rows = [
+      person("owner-a@example.test", { role: "owner" }),
+      person("off@example.test", { ...optedIn, active: false }),
+      person("archived@example.test", { ...optedIn, archived_at: "2026-09-01T00:00:00Z" }),
+      person("banned@example.test", { ...optedIn, banned_until: "2999-01-01T00:00:00Z" }),
+    ];
+    expect(selectRecipients(rows)).toEqual(["owner-a@example.test"]);
+  });
+
+  it("the preference never adds an employee, and never removes an owner", () => {
+    const rows = [
+      person("owner-a@example.test", { role: "owner", active: false, notif_prefs: { schedule_gaps: false } }),
+      person("staff@example.test", { notif_prefs: { schedule_gaps: true } }),
+    ];
+    expect(selectRecipients(rows)).toEqual(["owner-a@example.test"]);
+  });
+
+  it("nobody, when the only person on file is a manager who is not opted in", () => {
     expect(selectRecipients([person("manager-a@example.test", { role: "manager", active: true })])).toEqual([]);
   });
 
