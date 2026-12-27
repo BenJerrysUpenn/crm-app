@@ -325,8 +325,8 @@ test("labor vs target: booked deals add their sales on the event day and never t
 const SHOW = { event_key: "test-expo-2026", name: "Test Expo", start_date: "2026-09-10", end_date: "2026-09-13", review_by: null, source: "invented", method: null, recorded_by: null, cancelled: false };
 const estimate = { ...SHOW, id: 1, expected_net_sales: "2000.00", provisional: true, effective_from: "2026-07-01", recorded_at: "2026-07-01T12:00:00Z" };
 const actual = { ...SHOW, id: 2, expected_net_sales: "4000.00", provisional: false, effective_from: "2026-09-20", recorded_at: "2026-09-20T12:00:00Z" };
-const septWeek = async () => {
-  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+const septWeek = async (answer?: Answer) => {
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(answer), NOW));
   return { data, week: data.laborTarget?.weeks.find((w) => w.start === "2026-09-06") };
 };
 
@@ -342,6 +342,14 @@ test("labor vs target: a concession event counts at its estimate, then at its ac
   assert.equal(after.concessionSales, 3_000);
   assert.equal(after.sales, 7_900);
   assert.deepEqual(after.concessionEstimates, []);
+});
+
+test("labor vs target: a figure dated ahead leaves the event at its estimate until that day", async () => {
+  seedLaborTarget();
+  db.tables.concession_events = [estimate, { ...actual, effective_from: "2026-10-11" }]; // NOW is Oct 10
+  const week = (await septWeek()).week!;
+  assert.equal(week.concessionSales, 1_500);
+  assert.deepEqual(week.concessionEstimates, ["Test Expo"]);
 });
 
 test("labor vs target: an event taken off adds nothing", async () => {
@@ -360,19 +368,11 @@ test("labor vs target: before migration 47 there are no concession events, and t
 
 test("labor vs target: concession events that cannot be read fail the card, never a show's crew without its sales", async () => {
   seedLaborTarget();
-  const project = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input instanceof Request ? input.url : input).includes("/rest/v1/concession_events")
-      ? new Response(JSON.stringify({ code: "XX000", details: null, hint: null, message: "read failed" }), { status: 400, headers: { "content-type": "application/json" } })
-      : project(input, init)) as typeof fetch;
-  let data;
-  try {
-    ({ data } = await septWeek());
-  } finally {
-    globalThis.fetch = project;
-  }
+  const { data } = await septWeek((url) =>
+    url.pathname.endsWith("/concession_events") ? refusal(403, "42501", "permission denied for table concession_events") : undefined,
+  );
   assert.equal(data.laborTarget, null);
-  assert.ok(data.problems.some((p) => p.startsWith("labor vs target: concession events:")), data.problems.join("; "));
+  assert.ok(data.problems.includes("labor vs target: concession events: permission denied for table concession_events"), data.problems.join("; "));
 });
 
 test("labor vs target: a day from before migration 61 (delivery null) reads n/a for its week, never as zero delivery", async () => {
