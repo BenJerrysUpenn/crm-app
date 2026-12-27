@@ -338,7 +338,7 @@ Switching off *When someone changes their availability* (or email) in
 
 ### Weekly availability repeats until a date
 
-Ticking **Repeats every …** on the Availability calendar now asks for an
+Ticking **Repeats every …** on the Availability calendar asks for an
 **Until** date, filled in three months from the day clicked; it can't be saved
 without one. The block starts on the day clicked (`migration_64.sql`), not
 before. After its last date the weekly block stops counting everywhere: the schedule's
