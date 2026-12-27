@@ -248,7 +248,7 @@ test("the card says sales are in-store, delivery, catering and concessions (Alin
   const t = text(render({}));
   assert.match(t, /Sales = in-store \(register and online pickup\) \+ delivery .* \+ booked catering by\s+event date, before tax \+ concession events .* Delivery counts because the scoopers make those orders, and\s+concessions because their crews. pay is in the labor\./);
   assert.match(t, /catering crews included/);
-  // The 2026-11-16 catering exclusion is gone from the method.
+  // Catering crews' labor counts, so the method takes off no catering and counts more than in-store sales.
   assert.doesNotMatch(t, /never counts in the labor %/);
   assert.doesNotMatch(t, /less all catering and marketing work/);
   assert.doesNotMatch(t, /in-store only/i);
