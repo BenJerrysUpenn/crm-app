@@ -894,6 +894,10 @@ availability answers 503 with a message.
   owner plus every active manager, not archived or banned. Off with
   notif_prefs `availability_change` or `email`. Time-off requests, a scheduler's own changes and a
   manager's edits to someone else's rows are left out.
+- **Adding for someone else**: on the Schedule page a manager or owner clicks the availability line
+  in a person's day to add a block for them (`components/AvailabilityForm.tsx`, the form staff use on
+  My Availability). `/api/availability` POST takes `employee_id` from managers and owners only, and
+  never for time off.
 - **Repeat-until** (`lib/repeatUntil.ts`): `availability.repeat_until` is the last date, inclusive,
   a weekly row applies. Saving a weekly block requires it (the calendar fills in three months
   out). `resolveDay` in `lib/availabilityCheck.ts` drops a weekly row after it, so the save and

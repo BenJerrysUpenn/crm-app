@@ -4,6 +4,7 @@ import { notifyManagers } from "@/lib/notify";
 import { fmtDate } from "@/lib/format";
 import { blockChange, queueAvailabilityChange } from "@/lib/availabilityNotice";
 import { missingRepeatUntilColumn, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { isManager } from "@/lib/roles";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -15,11 +16,23 @@ function addDays(d: string, n: number) {
 function todayEastern() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
+
+// Add availability or ask for time off. It is the signed-in person's own unless
+// the body names someone else (employee_id), which only a manager or owner may
+// do, and only for a block: time off is asked for by the person themselves.
 export async function POST(request: Request) {
   const profile = await getProfile();
   if (!profile) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const body = await request.json();
   const supabase = createClient();
+
+  const employeeId: string = body.employee_id || profile.id;
+  const forSomeoneElse = employeeId !== profile.id;
+  if (forSomeoneElse) {
+    if (!isManager(profile)) return NextResponse.json({ error: "Managers only" }, { status: 403 });
+    if (body.start_date || body.is_available === false)
+      return NextResponse.json({ error: "Time off has to be requested by the person taking it." }, { status: 400 });
+  }
 
   // Time-off range: start_date .. end_date (inclusive) -> one row per day,
   // tied by a shared request_group so it can be approved/deleted as a unit.
@@ -105,7 +118,7 @@ export async function POST(request: Request) {
   const { data, error } = await supabase
     .from("availability")
     .insert({
-      employee_id: profile.id,
+      employee_id: employeeId,
       weekday: body.weekday ?? null,
       specific_date: body.specific_date ?? null,
       start_time: body.start_time ?? null,
@@ -125,8 +138,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
   // The schedulers hear of it on their bell now and by email at 8pm
-  // (lib/availabilityNotice.ts).
-  if (body.is_available !== false) {
+  // (lib/availabilityNotice.ts), unless a scheduler made the change for them.
+  if (body.is_available !== false && !forSomeoneElse) {
     await queueAvailabilityChange(profile, blockChange(body));
   }
   return NextResponse.json({ availability: data });

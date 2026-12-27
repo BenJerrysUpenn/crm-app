@@ -3,6 +3,7 @@
 import { shortWeekday } from "@/lib/scheduleWeek";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AvailabilityForm from "./AvailabilityForm";
 import Modal from "./Modal";
 import CheckWeekButton from "./CheckWeekButton";
 import { fmtTime } from "@/lib/format";
@@ -15,9 +16,10 @@ import {
   type AvailabilityMismatch,
   type AvailabilityRow,
 } from "@/lib/availabilityCheck";
+import { shortDate } from "@/lib/repeatUntil";
 import { availabilityCell, type CellAvailability, type CellLine } from "@/lib/availabilityCell";
 import { managerAssignsOnly } from "@/lib/managerAssigns";
-import type { Profile, Shift, ShiftWithEmployee, Location, ShiftRequest, ShiftType, Annotation } from "@/lib/types";
+import type { Availability, Profile, Shift, ShiftWithEmployee, Location, ShiftRequest, ShiftType, Annotation } from "@/lib/types";
 import type { ScheduleLaborLoad } from "@/lib/controlBoard/scheduleLoad";
 import ScheduleLaborLine from "./ScheduleLaborLine";
 import { useUndo } from "./UndoProvider";
@@ -187,6 +189,8 @@ export default function ScheduleBoard({
   const [eventPick, setEventPick] = useState<EventPick>(null);
   const [otherDayEvents, setOtherDayEvents] = useState<Record<string, ScheduleEvent[] | "loading" | "failed">>({});
   const [eventListOpen, setEventListOpen] = useState(false);
+  // Whose availability a manager is adding, and for which day.
+  const [availAdd, setAvailAdd] = useState<{ employeeId: string; date: string } | null>(null);
   const draftKey = (d: Draft | null) => (d ? `${d.employee_id}|${d.starts_at}|${d.ends_at}` : "");
   const availConfirmed = availSave !== null && availSave.key === draftKey(draft);
 
@@ -228,6 +232,19 @@ export default function ScheduleBoard({
         redo: async () => { await send(`/api/annotations/${id}`, "DELETE"); },
       });
     }
+    router.refresh();
+  }
+
+  // Availability a manager added for someone, as an undo step.
+  function availabilityAdded(name: string, date: string, saved: Availability, fields: Record<string, unknown>) {
+    const when = saved.specific_date ? shortDate(saved.specific_date) : `every ${shortWeekday(date)}`;
+    let id = saved.id;
+    record({
+      label: `Added availability for ${name}, ${when}`,
+      undo: async () => { await send(`/api/availability/${id}`, "DELETE"); },
+      redo: async () => { id = (await send<{ availability: Availability }>("/api/availability", "POST", fields)).availability.id; },
+    });
+    setAvailAdd(null);
     router.refresh();
   }
 
@@ -798,6 +815,8 @@ export default function ScheduleBoard({
           fmtTime={fmtTime}
           dayLabel={dayLabel}
           availability={availability}
+          addAvailability={(employeeId, date) => setAvailAdd({ employeeId, date })}
+          today={today}
           badges={badges}
           eventNames={eventNames}
         />
@@ -1127,6 +1146,19 @@ export default function ScheduleBoard({
           </div>
         </Modal>
       )}
+
+      {availAdd && (() => {
+        const name = nameById.get(availAdd.employeeId) ?? "this person";
+        return (
+          <AvailabilityForm
+            date={availAdd.date}
+            today={today}
+            person={{ id: availAdd.employeeId, name }}
+            onClose={() => setAvailAdd(null)}
+            onSaved={(saved, fields) => availabilityAdded(name, availAdd.date, saved, fields)}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -1146,6 +1178,8 @@ function ManagerMatrix({
   fmtTime,
   dayLabel,
   availability,
+  addAvailability,
+  today,
   badges,
   eventNames,
 }: {
@@ -1160,6 +1194,8 @@ function ManagerMatrix({
   fmtTime: (iso: string | null) => string;
   dayLabel: (d: string) => string;
   availability: AvailabilityRow[];
+  addAvailability: (employeeId: string, d: string) => void;
+  today: string;
   badges: Map<number, EventBadge>;
   eventNames: Record<number, string>;
 }) {
@@ -1226,7 +1262,23 @@ function ManagerMatrix({
           const avail = id === null || inactive ? null : availabilityCell(resolveDay(id, d, availability));
           return (
             <div key={i} className={`min-w-0 px-1.5 py-1.5 border-r border-slate-200 dark:border-slate-800 min-h-[56px] ${tint ? "bg-emerald-50/40 dark:bg-emerald-950/10" : avail ? CELL_BG[avail.state] : ""}`}>
-              {avail && <AvailabilityNote a={avail} />}
+              {avail && id !== null && (
+                // Not on a day gone by, nor over approved time off, which
+                // outranks anything added under it.
+                d < today || avail.state === "time_off" ? (
+                  <AvailabilityNote a={avail} />
+                ) : (
+                  <button
+                    onClick={() => addAvailability(id, d)}
+                    title={`${avail.title}. Click to add availability.`}
+                    aria-label={`Add availability for ${label}, ${shortDate(d)}`}
+                    className="flex w-full items-start justify-between gap-1 text-left rounded hover:bg-slate-200/70 dark:hover:bg-slate-700/50"
+                  >
+                    <span className="min-w-0"><AvailabilityNote a={avail} /></span>
+                    <span aria-hidden className="text-[11px] leading-none text-slate-400">+</span>
+                  </button>
+                )
+              )}
               {cs.map((s) => <Chip key={s.id} s={s} />)}
               {!inactive && (
                 <button

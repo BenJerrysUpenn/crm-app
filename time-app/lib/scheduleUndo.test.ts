@@ -44,6 +44,9 @@ const { default: ScheduleBoard } = await loadAppModule<{ default: (props: never)
 const { default: UndoProvider } = await loadAppModule<{ default: (props: { children?: React.ReactNode }) => React.ReactElement }>("components/UndoProvider.tsx");
 const shiftById = await loadAppModule<{ PATCH: Handler; DELETE: Handler }>("app/api/shifts/[id]/route.ts");
 const shiftsRoute = await loadAppModule<{ POST: (request: Request) => Promise<Response> }>("app/api/shifts/route.ts");
+const { default: AvailabilityCalendar } = await loadAppModule<{ default: (props: never) => React.ReactElement }>("components/AvailabilityCalendar.tsx");
+const availabilityRoute = await loadAppModule<{ POST: (request: Request) => Promise<Response> }>("app/api/availability/route.ts");
+const availabilityById = await loadAppModule<{ DELETE: Handler }>("app/api/availability/[id]/route.ts");
 const copyWeek = await loadAppModule<{ POST: (request: Request) => Promise<Response> }>("app/api/shifts/copy-week/route.ts");
 
 after(async () => {
@@ -78,6 +81,7 @@ beforeEach(() => {
     shift_notices: [],
     annotations: [],
     availability: [],
+    availability_notices: [],
     notifications: [],
   });
   db.signIn(MANAGER);
@@ -93,6 +97,9 @@ beforeEach(() => {
     if (byId && method === "DELETE") return shiftById.DELETE(request, { params: { id: byId[1] } });
     if (url === "/api/shifts" && method === "POST") return shiftsRoute.POST(request);
     if (url === "/api/shifts/copy-week" && method === "POST") return copyWeek.POST(request);
+    const availId = url.match(/^\/api\/availability\/(\d+)$/);
+    if (availId && method === "DELETE") return availabilityById.DELETE(request, { params: { id: availId[1] } });
+    if (url === "/api/availability" && method === "POST") return availabilityRoute.POST(request);
     throw new Error(`the board asked for ${method} ${url}, which this test does not answer`);
   }) as typeof fetch;
 });
@@ -104,7 +111,7 @@ afterEach(() => {
 const router = { refresh() { refreshes++; }, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
 
 /** The board for WEEK, as the page would load it, inside the app's undo history. */
-async function onSchedule(fn: (page: HTMLElement) => Promise<void>) {
+async function onSchedule(fn: (page: HTMLElement) => Promise<void>, today = WEEK) {
   const shifts = db.rows("shifts").map((s) => ({ ...s, profiles: { id: SAM, full_name: "Sam Test" } }));
   const board = React.createElement(ScheduleBoard, {
     isManager: true,
@@ -114,14 +121,19 @@ async function onSchedule(fn: (page: HTMLElement) => Promise<void>) {
     locations: db.rows("locations"),
     dropRequests: [],
     shiftTypes: [],
-    today: WEEK,
+    availability: db.rows("availability"),
+    today,
   } as never) as unknown as React.ReactElement;
+  await onPage(board, fn);
+}
+
+async function onPage(screen: React.ReactElement, fn: (page: HTMLElement) => Promise<void>) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
     await act(() =>
-      root.render(React.createElement(AppRouterContext.Provider, { value: router }, React.createElement(UndoProvider, null, board))),
+      root.render(React.createElement(AppRouterContext.Provider, { value: router }, React.createElement(UndoProvider, null, screen))),
     );
     await fn(container);
   } finally {
@@ -202,5 +214,70 @@ test("a deleted shift comes back with Undo, and goes again with Redo", async () 
 
     await click(button(page, "Redo"));
     assert.equal(db.rows("shifts").some((s) => s.position === "PENN Closer"), false);
+  });
+});
+
+// ---- Availability a manager adds for someone (2026-12-26) ------------------------
+
+/** The cell control that adds availability for Sam on `day`, or undefined when the day has none. */
+const addFor = (page: HTMLElement, day: string) =>
+  [...page.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === `Add availability for Sam Test, ${day}`);
+const savedBlocks = () =>
+  db.rows("availability").map((r) => [r.employee_id, r.specific_date ?? null, r.weekday ?? null, r.preference, r.start_time, r.end_time, r.status]);
+
+test("a manager adds a scooper's availability from the schedule, and can undo and redo it", async () => {
+  await onSchedule(async (page) => {
+    await click(addFor(page, "Tue, Sep 17")!);
+    assert.match(text(page), /Add availability for Sam Test, Tue, Sep 17/);
+    await click(button(page, "Save"));
+    const block = [SAM, THIS_TUE, null, "unavailable", "09:00:00", "17:00:00", "approved"];
+    assert.deepEqual(savedBlocks(), [block]);
+    assert.doesNotMatch(text(page), /Can't work/, "the popup closes");
+    assert.match(text(page), /Added availability for Sam Test, Tue, Sep 17/);
+
+    await click(button(page, "Undo"));
+    assert.deepEqual(savedBlocks(), []);
+    await click(button(page, "Redo"));
+    assert.deepEqual(savedBlocks(), [block]);
+  });
+});
+
+test("a manager can add a day every week, all day, that the person prefers to work", async () => {
+  await onSchedule(async (page) => {
+    await click(addFor(page, "Tue, Sep 17")!);
+    const input = (label: RegExp) => [...page.querySelectorAll("label")].find((l) => label.test(l.textContent ?? ""))!.querySelector("input")!;
+    await click(input(/Prefers to work/));
+    await click(input(/All day/));
+    await click(input(/Repeats every Tue/));
+    await click(button(page, "Save"));
+    assert.deepEqual(savedBlocks(), [[SAM, null, 2, "preferred", null, null, "approved"]]);
+    assert.ok(db.rows("availability")[0].repeat_until);
+    assert.match(text(page), /Added availability for Sam Test, every Tue/);
+  });
+});
+
+test("availability cannot be added to a day gone by or over approved time off", async () => {
+  db.tables.availability.push({ id: 90, employee_id: SAM, weekday: null, specific_date: "2030-09-19", start_time: null, end_time: null, is_available: false, status: "approved", preference: "available" });
+  await onSchedule(async (page) => {
+    assert.equal(addFor(page, "Mon, Sep 16"), undefined);
+    assert.ok(addFor(page, "Tue, Sep 17"));
+    assert.equal(addFor(page, "Thu, Sep 19"), undefined);
+  }, THIS_TUE);
+});
+
+test("My Availability still adds the signed-in person's own", async () => {
+  db.signIn(SAM);
+  const calendar = React.createElement(AvailabilityCalendar, {
+    monthKey: "2030-09", gridStart: "2030-09-01", specific: [], recurring: [], timeOff: [], today: WEEK,
+  } as never) as unknown as React.ReactElement;
+  await onPage(calendar, async (page) => {
+    const day = (n: string) => [...page.querySelectorAll("span")].find((x) => x.textContent === n)!;
+    await click(day("14"));
+    assert.doesNotMatch(text(page), /Add preference/, "a day gone by is locked");
+    await click(day("17"));
+    assert.match(text(page), /Add preference — Tue, Sep 17/);
+    await click(button(page, "Save"));
+    assert.deepEqual(savedBlocks(), [[SAM, THIS_TUE, null, "unavailable", "09:00:00", "17:00:00", "approved"]]);
+    assert.doesNotMatch(text(page), /Add preference/);
   });
 });
