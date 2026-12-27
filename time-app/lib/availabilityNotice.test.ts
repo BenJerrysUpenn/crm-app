@@ -459,20 +459,26 @@ test("a manager or an owner can add someone else's availability, and it does not
   assert.deepEqual(db.rows("notifications"), []);
 });
 
-test("staff cannot add someone else's availability, and nobody can ask for time off as someone else", async () => {
-  const block = { employee_id: JO, specific_date: "2026-10-13", is_available: true, preference: "preferred" };
-  const refused = await availability.POST(req("POST", block), noParams);
-  assert.equal(refused.status, 403);
-  // Naming yourself is the same as naming nobody.
-  await addDay("2026-10-13", { employee_id: SAM });
+test("staff cannot add someone else's availability", async () => {
+  const res = await availability.POST(req("POST", { employee_id: JO, specific_date: "2026-10-13", is_available: true, preference: "preferred" }), noParams);
+  assert.equal(res.status, 403);
+  assert.deepEqual(db.rows("availability"), []);
+});
 
+test("staff who name themselves save their own availability, and it counts", async () => {
+  await addDay("2026-10-13", { employee_id: SAM });
+  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM]);
+  assert.deepEqual(bells().map(([who]) => who).sort(), [OWNER, MANAGER].sort());
+});
+
+test("a manager cannot ask for time off as someone else, by range or by day", async () => {
   as(MANAGER);
   for (const body of [
-    { employee_id: JO, start_date: "2026-10-20", end_date: "2026-10-21", is_available: false },
+    { employee_id: JO, start_date: "2026-10-20", end_date: "2026-10-21" },
     { employee_id: JO, specific_date: "2026-10-20", is_available: false },
   ]) {
     const res = await availability.POST(req("POST", body), noParams);
     assert.equal(res.status, 400);
   }
-  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM]);
+  assert.deepEqual(db.rows("availability"), []);
 });
