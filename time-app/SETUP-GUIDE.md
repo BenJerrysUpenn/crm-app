@@ -339,11 +339,13 @@ Switching off *When someone changes their availability* (or email) in
 ### Weekly availability repeats until a date
 
 Ticking **Repeats every …** on the Availability calendar now asks for an
-**Until** date, filled in three months from today; it can't be saved without
-one. After that date the weekly block stops counting everywhere: the schedule's
+**Until** date, filled in three months from the day clicked; it can't be saved
+without one. The block starts on the day clicked (`migration_64.sql`), not
+before. After its last date the weekly block stops counting everywhere: the schedule's
 availability warnings and cells, auto-fill, the Team availability view and the
 person's own calendar. Weekly blocks saved before `migration_48.sql` have no end
-date and keep repeating until the person saves them again.
+date and keep repeating until the person saves them again; ones saved before
+`migration_64.sql` start on the day they were saved.
 
 ### Cash count reminders in Slack #cash-count
 

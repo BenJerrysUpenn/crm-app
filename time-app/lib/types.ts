@@ -124,6 +124,9 @@ export type Availability = {
   // Weekly rows only (migration 48): the last date, inclusive, the row repeats
   // on. Null or absent: open-ended, as every row was before migration 48.
   repeat_until?: string | null;
+  // Weekly rows only (migration 64): the first date the row applies. Null or
+  // absent: the day it was saved.
+  repeat_from?: string | null;
 };
 
 export type ShiftRequest = {

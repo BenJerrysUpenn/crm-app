@@ -7,9 +7,9 @@
 // specific_date), so a reader that only asks for dated rows sees them as
 // having no availability at all.
 //
-// created_at is read because a weekly row only applies from the date it was
-// created, and repeat_until (migration 48) because it stops after that date
-// (see resolveDay in lib/availabilityCheck.ts).
+// repeat_from (migration 64) is read because a weekly row only applies from that
+// date, created_at because a row without one starts on the day it was created,
+// and repeat_until (migration 48) because it stops after that date (see resolveDay in lib/availabilityCheck.ts).
 //
 // Every column ("*"), not a list naming repeat_until: before migration 48 is
 // applied a list naming it would fail the whole read, and every schedule check

@@ -69,12 +69,13 @@ type Block = {
   preference?: string | null;
   is_available?: boolean | null;
   repeat_until?: string | null;
+  repeat_from?: string | null;
 };
 
 function signature(blocks: Block[]): string {
   return blocks
     // "09:00" and "09:00:00" are the same time.
-    .map((b) => [(b.start_time ?? "").slice(0, 5), (b.end_time ?? "").slice(0, 5), b.preference ?? "available", b.is_available === false ? 0 : 1, (b.repeat_until ?? "").slice(0, 10)].join("|"))
+    .map((b) => [(b.start_time ?? "").slice(0, 5), (b.end_time ?? "").slice(0, 5), b.preference ?? "available", b.is_available === false ? 0 : 1, (b.repeat_until ?? "").slice(0, 10), b.repeat_from ?? ""].join("|"))
     .sort()
     .join(";");
 }

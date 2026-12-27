@@ -4,7 +4,7 @@
 //
 // The stories:
 //   * Saving a weekly block needs a repeat-until date; the editor starts it
-//     three months from today. A date in the past, or none, is refused.
+//     three months from the day the block starts. A date in the past, or none, is refused.
 //   * A weekly row speaks for dates up to and including its repeat-until date
 //     and for none after, in every reader: the save check and auto-fill, the
 //     schedule grid cell, the team grid, the person's own calendar.
@@ -24,12 +24,15 @@ import { loadAppModule, startFakeSupabase, type FakeSupabase } from "./testing/f
 import {
   defaultRepeatUntil,
   parseRepeatUntil,
+  REPEAT_FROM_AFTER_UNTIL,
+  REPEAT_FROM_INVALID,
   REPEAT_UNTIL_NOT_READY,
   REPEAT_UNTIL_PAST,
   REPEAT_UNTIL_REQUIRED,
   weeklyRowApplies,
 } from "./repeatUntil.ts";
 import { resolveDay, type AvailabilityRow } from "./availabilityCheck.ts";
+import { addDays } from "./coverage.ts";
 import { availabilityCell } from "./availabilityCell.ts";
 import { buildTeamGrid } from "./teamAvailability.ts";
 
@@ -74,7 +77,7 @@ function weeklyRow(employee_id: string, weekday: number, extra: Partial<Availabi
 
 // ---- the date itself ------------------------------------------------------------
 
-test("the editor starts the repeat-until date three months from today, on a day the month has", () => {
+test("the editor starts the repeat-until date three months from the first day, on a day the month has", () => {
   assert.equal(defaultRepeatUntil("2026-10-08"), "2027-01-08");
   assert.equal(defaultRepeatUntil("2026-11-30"), "2027-02-28");
   assert.equal(defaultRepeatUntil("2027-11-30"), "2028-02-29");
@@ -131,6 +134,23 @@ test("the person's own calendar shows the chip up to the date and not after", ()
   assert.equal(weeklyRowApplies(row, "2026-10-12", 1), false);
 });
 
+test("a weekly row starts on its repeat_from date, whenever it was saved", () => {
+  const later = [weeklyRow(SAM, 2, { repeat_from: LAST_TUE, repeat_until: null })];
+  const before = addDays(LAST_TUE, -7);
+  assert.deepEqual(resolveDay(SAM, before, later).blocks, [], "not the weeks before it");
+  assert.equal(resolveDay(SAM, LAST_TUE, later).blocks.length, 1);
+  assert.equal(resolveDay(SAM, NEXT_TUE, later).blocks.length, 1);
+  // Put back by Undo: saved again after its first day, it still counts from it.
+  const restored = [weeklyRow(SAM, 2, { repeat_from: before, created_at: `${NEXT_TUE}T12:00:00Z`, repeat_until: null })];
+  assert.equal(resolveDay(SAM, LAST_TUE, restored).blocks.length, 1);
+  // An overnight block's spill belongs to the day it starts on.
+  const overnight = [weeklyRow(SAM, 1, { repeat_from: LAST_TUE, start_time: "20:00:00", end_time: "02:00:00", repeat_until: null })];
+  assert.deepEqual(resolveDay(SAM, LAST_TUE, overnight).blocks, []);
+
+  assert.equal(weeklyRowApplies(later[0], before, 2), false);
+  assert.equal(weeklyRowApplies(later[0], LAST_TUE, 2), true);
+});
+
 // ---- through the routes ----------------------------------------------------------
 
 let db: FakeSupabase;
@@ -171,6 +191,32 @@ test("saving a weekly block without a repeat-until date is refused; with one, it
   const saved = await availability.POST(req("POST", { ...body, repeat_until: "2027-01-08" }), noParams);
   assert.equal(saved.status, 200);
   assert.deepEqual(db.rows("availability").map((r) => [r.weekday, r.repeat_until]), [[2, "2027-01-08"]]);
+});
+
+test("the first date of a weekly block is saved with it, and refused when it isn't a date or is after the last", async () => {
+  db.signIn(SAM);
+  const body = { weekday: 2, is_available: true, preference: "preferred", status: "approved", repeat_until: "2027-01-08" };
+  for (const [repeat_from, error] of [["2027-01-12", REPEAT_FROM_AFTER_UNTIL], ["2026-02-30", REPEAT_FROM_INVALID], [5, REPEAT_FROM_INVALID]]) {
+    const refused = await availability.POST(req("POST", { ...body, repeat_from }), noParams);
+    assert.equal(refused.status, 400);
+    assert.equal((await refused.json()).error, error);
+  }
+  assert.equal(db.rows("availability").length, 0);
+
+  // An earlier first date is Undo putting a removed block back as it was.
+  for (const repeat_from of ["2026-10-20", "2026-09-01"]) {
+    assert.equal((await availability.POST(req("POST", { ...body, repeat_from }), noParams)).status, 200);
+  }
+  assert.deepEqual(db.rows("availability").map((r) => r.repeat_from), ["2026-10-20", "2026-09-01"]);
+});
+
+test("before migration 64, a block with a first date is refused with a message, and nothing is saved", async () => {
+  db.missingColumns = { availability: ["repeat_from"] };
+  db.signIn(SAM);
+  const res = await availability.POST(req("POST", { weekday: 2, is_available: true, preference: "preferred", status: "approved", repeat_from: "2026-10-20", repeat_until: "2027-01-08" }), noParams);
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error, REPEAT_UNTIL_NOT_READY);
+  assert.deepEqual(db.rows("availability"), []);
 });
 
 test("a dated block needs no repeat-until date and is saved without one", async () => {

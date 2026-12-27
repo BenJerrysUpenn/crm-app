@@ -8,6 +8,10 @@
 //     it (resolveDay in lib/availabilityCheck.ts, which every reader goes
 //     through: the save and auto-fill checks, the schedule grid cells, the
 //     team grid; and weeklyRowApplies below for the person's own calendar).
+//   * It starts on the day it was added to (repeat_from, migration 64): "every
+//     Mon" added on a Monday three weeks out leaves the Mondays before it alone.
+//     Rows saved before migration 64 have none and start on the day they were
+//     saved.
 //   * Rows saved before migration 48 have none and stay open-ended until the
 //     person saves them again.
 //
@@ -27,12 +31,12 @@ function isRealDate(value: string): boolean {
 }
 
 /**
- * The editor's starting repeat-until date: three months from `today` (New
- * York). A day the target month does not have is the month's last day: Nov 30
+ * The editor's starting repeat-until date: three months from `from`, the day
+ * the block starts. A day the target month does not have is the month's last day: Nov 30
  * + 3 months is Feb 28 (or 29).
  */
-export function defaultRepeatUntil(today: string): string {
-  return addMonths(today, REPEAT_UNTIL_DEFAULT_MONTHS);
+export function defaultRepeatUntil(from: string): string {
+  return addMonths(from, REPEAT_UNTIL_DEFAULT_MONTHS);
 }
 
 export const REPEAT_UNTIL_REQUIRED = "Pick the last date this repeats until.";
@@ -50,14 +54,29 @@ export function parseRepeatUntil(value: unknown, today: string): { ok: true; val
   return { ok: true, value: v };
 }
 
+export const REPEAT_FROM_INVALID = "The day this starts isn't a real date.";
+export const REPEAT_FROM_AFTER_UNTIL = "The repeat-until date can't be before the day it starts.";
+
+/**
+ * The first date a weekly block applies, checked against its repeat-until date.
+ * Null when the save names none: the row then starts on the day it is saved. A
+ * past date is allowed: undoing a removal puts a block back as it was.
+ */
+export function parseRepeatFrom(value: unknown, until: string): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (value === null || value === undefined) return { ok: true, value: null };
+  if (typeof value !== "string" || !isRealDate(value)) return { ok: false, error: REPEAT_FROM_INVALID };
+  if (value > until) return { ok: false, error: REPEAT_FROM_AFTER_UNTIL };
+  return { ok: true, value };
+}
+
 /**
  * Does a weekly row speak for `date` on the person's own calendar? It must be
- * that weekday and not past its repeat-until date. (The calendar has always
- * shown a weekly row on every matching date, before its created_at too; only
- * the end is new.)
+ * that weekday, not before its repeat_from date and not past its repeat-until
+ * date. (A row with no repeat_from shows on every matching date before its end,
+ * before its created_at too.)
  */
-export function weeklyRowApplies(row: { weekday: number | null; repeat_until?: string | null }, date: string, weekday: number): boolean {
-  return row.weekday === weekday && repeatsOn(row.repeat_until, date);
+export function weeklyRowApplies(row: { weekday: number | null; repeat_from?: string | null; repeat_until?: string | null }, date: string, weekday: number): boolean {
+  return row.weekday === weekday && (!row.repeat_from || date >= row.repeat_from) && repeatsOn(row.repeat_until, date);
 }
 
 /**
@@ -80,14 +99,14 @@ export function shortDate(date: string): string {
 }
 
 /**
- * True for the error PostgREST gives when availability has no repeat_until
- * column yet (migration 48 not applied): a save carrying one is refused with
- * a message saying so, never saved without its end date.
+ * True for the error PostgREST gives when availability has no repeat_until or
+ * repeat_from column yet (migration 48 or 64 not applied): a save carrying one
+ * is refused with a message saying so, never saved without its dates.
  */
-export function missingRepeatUntilColumn(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+export function missingRepeatColumn(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!error) return false;
-  return (error.code === "PGRST204" || error.code === "42703") && /repeat_until/.test(error.message ?? "");
+  return (error.code === "PGRST204" || error.code === "42703") && /repeat_(until|from)/.test(error.message ?? "");
 }
 
 export const REPEAT_UNTIL_NOT_READY =
-  "Weekly availability can't be saved until the repeat-until update (migration 48) is applied. Ask a manager.";
+  "Weekly availability can't be saved until a database update (migrations 48 and 64) is applied. Ask a manager.";
