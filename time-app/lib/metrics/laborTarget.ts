@@ -392,11 +392,12 @@ export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTarg
  * Concession events on their own over `weeks`: hourly crew all-in over net
  * sales, whole weeks added up, so an event across a weekend reads as one. Only
  * weeks with a crew set apart count: before the Concessions shift type, shows
- * were crewed under Catering. Null when none.
+ * were crewed under Catering. `estimates` names, once each, the events in those
+ * weeks still at their expected sales. Null when none.
  */
-export function concessionsAlone(weeks: LaborTargetWeek[]): { sales: number; cost: number; pct: number; starts: string[] } | null {
+export function concessionsAlone(weeks: LaborTargetWeek[]): { sales: number; cost: number; pct: number; estimates: string[] } | null {
   const on = weeks.filter((w) => w.concessionHours && w.concessionCost != null && w.concessionSales);
   const sales = sum(on, (w) => w.concessionSales!);
   const cost = sum(on, (w) => w.concessionCost!);
-  return sales > 0 ? { sales, cost, pct: cost / sales, starts: on.map((w) => w.start) } : null;
+  return sales > 0 ? { sales, cost, pct: cost / sales, estimates: [...new Set(on.flatMap((w) => w.concessionEstimates ?? []))] } : null;
 }

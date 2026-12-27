@@ -607,7 +607,6 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
   const unavailable = weeks.filter((w) => !w.available);
   const shut = weeks.filter((w) => w.closedDays?.length);
   const concessions = concessionsAlone(weeks);
-  const estimates = [...new Set(weeks.filter((w) => concessions?.starts.includes(w.start)).flatMap((w) => w.concessionEstimates ?? []))];
   const c = laborTargetChart(weeks);
   const t = c.totals;
   const counted = `${t.complete} of ${plural(t.weeks, "week")} complete`;
@@ -653,7 +652,7 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
         <p className="mt-2 text-sm text-slate-900 dark:text-slate-100" data-testid="concessions-alone">
           Concessions on their own: <strong>{formatValue(concessions.pct, "pct")}</strong> labor, {money(concessions.cost)} of hourly crew on{" "}
           {money(concessions.sales)} of sales. Not in the figures above.
-          {estimates.length > 0 && <> {estimates.join(" and ")} at expected sales: enter the actual on the Targets tab.</>}
+          {concessions.estimates.length > 0 && <> {concessions.estimates.join(" and ")} at expected sales: enter the actual on the Targets tab.</>}
         </p>
       )}
       {unavailable.length > 0 && (

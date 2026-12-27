@@ -601,15 +601,17 @@ test("concessions on their own: the weeks' crew over the weeks' sales, an event 
   close(alone.sales, 3_000);
   close(alone.cost, 300); // (160 + 80) x 1.25
   close(alone.pct, 0.1);
-  assert.deepEqual(alone.starts, ["2030-10-06", "2030-10-13"]);
+  assert.deepEqual(alone.estimates, ["Test Expo"]);
 });
 
-test("a week whose show has no crew set apart adds no sales to the concessions %", () => {
-  // The Sunday was crewed under Catering: its $1,000 has no crew to be read against.
-  const weeks = octWeeks(withDays({ "2030-10-11": { concession_hours: 8, concession_wages: 160 } }, { concessions: [show()] })).weeks;
+test("a week whose show has no crew set apart adds no sales and no estimate to the concessions %", () => {
+  // The 13th was crewed under Catering: its sales have no crew to be read against, and Test Fair was only that day.
+  const fair = show({ name: "Test Fair", start_date: "2030-10-13", expected_net_sales: 500 });
+  const weeks = octWeeks(withDays({ "2030-10-11": { concession_hours: 8, concession_wages: 160 } }, { concessions: [show(), fair] })).weeks;
   const alone = concessionsAlone(weeks)!;
   close(alone.sales, 2_000);
   close(alone.pct, 0.1); // 160 x 1.25 over 2,000
+  assert.deepEqual(alone.estimates, ["Test Expo"]);
 });
 
 test("a show with no crew set apart (crewed under Catering, before the shift type) has no % of its own, never 0%", () => {
