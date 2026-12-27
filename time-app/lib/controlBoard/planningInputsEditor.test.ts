@@ -171,6 +171,40 @@ test("a concession event reads expected until a figure dated after it ends is en
   assert.match(await shown([revision, { ...later, provisional: true }]), /\$4,000 expected net sales, placeholder/);
 });
 
+test("a finished event still on its estimate stays one through a notes-only save; a new figure, or unticking, makes it the actual", async () => {
+  // Invented: a confirmed estimate, so only the form can keep it from reading as the actual once saved after the show.
+  const revision = { id: 1, event_key: "test-expo-2030", name: "Test Expo", start_date: "2030-10-11", end_date: "2030-10-13", expected_net_sales: 3_000, provisional: false, effective_from: "2030-09-01", recorded_at: "2030-09-01T12:00:00Z", cancelled: false, ...NOTE };
+  const saved = async (concession: PlanningInputsData["concession"], change: (card: Awaited<ReturnType<typeof mount>>) => Promise<unknown>) => {
+    const card = await mount({ data: { ...DATA, concession } });
+    try {
+      await card.click(/^Test Expo/);
+      const words = card.text();
+      await change(card);
+      await card.click(/^Save/);
+      return { words, body: sent.at(-1)!.body as { provisional: boolean; expected_net_sales: string } };
+    } finally {
+      await card.unmount();
+    }
+  };
+  const SALES = "Net sales ($): expected, then actual";
+  const notesOnly = await saved([revision], async () => {});
+  assert.match(notesOnly.words, /Still the estimate \(untick if this is the actual\)/);
+  assert.equal(notesOnly.body.provisional, true);
+  const figure = await saved([revision], (card) => card.fill(SALES, "4000"));
+  assert.deepEqual([figure.body.provisional, figure.body.expected_net_sales], [false, "4000"]);
+  // Typed and put back: still the estimate.
+  const back = await saved([revision], async (card) => { await card.fill(SALES, "4000"); await card.fill(SALES, "3000"); });
+  assert.equal(back.body.provisional, true);
+  // A show that made exactly its estimate.
+  const same = await saved([revision], (card) => card.tick("label input[type=checkbox]"));
+  assert.equal(same.body.provisional, false);
+  // Once the actual is in, a later change to it leaves it the actual.
+  const actual = { ...revision, id: 2, expected_net_sales: 4_000, effective_from: "2030-10-15", recorded_at: "2030-10-15T12:00:00Z" };
+  const after = await saved([revision, actual], async () => {});
+  assert.doesNotMatch(after.words, /Still the estimate/);
+  assert.equal(after.body.provisional, false);
+});
+
 test("before migration 47 the seasons and events say why they are not there; closed days still work", async () => {
   const card = await mount({ data: { ...DATA, unavailable: "The planning inputs need migration 47.", seasons: [] } });
   try {

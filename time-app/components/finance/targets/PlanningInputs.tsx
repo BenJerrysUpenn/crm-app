@@ -465,11 +465,20 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
   const [start, setStart] = useState(c?.start_date ?? "");
   const [end, setEnd] = useState(c?.end_date ?? "");
   const [sales, setSales] = useState(c ? String(c.expected_net_sales) : "");
-  const [provisional, setProvisional] = useState(c?.provisional ?? false);
+  // Over, with no actual yet: a save dated today would read as the actual
+  // (isConcessionActual), so the estimate stays marked as one until a new
+  // figure is typed or an owner unticks it. A change to the notes alone never
+  // turns the estimate into the actual.
+  const awaiting = !!c && c.end_date < today && !isConcessionActual(c);
+  const [provisional, setProvisional] = useState(awaiting || (c?.provisional ?? false));
   const [cancelled, setCancelled] = useState(c?.cancelled ?? false);
   const [asOf, setAsOf] = useState(today);
   const [note, setNote] = useState(noteDraft(c ?? null, today));
   const { busy, err, run } = useSave(send, onDone);
+  const typeSales = (v: string) => {
+    setSales(v);
+    if (awaiting) setProvisional(v.trim() === "" || Number(v) === Number(c.expected_net_sales));
+  };
   return (
     <div>
       <div className="mb-2 text-slate-500">{entry ? "Change it (adds a revision)" : "New event"}</div>
@@ -477,10 +486,10 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
         <Field label="First day"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} /></Field>
         <Field label="Last day"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} /></Field>
-        <Field label="Net sales ($): expected, then actual"><input inputMode="decimal" value={sales} onChange={(e) => setSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
+        <Field label="Net sales ($): expected, then actual"><input inputMode="decimal" value={sales} onChange={(e) => typeSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
         <label className="flex items-center gap-1.5 self-end text-slate-700 dark:text-slate-300">
           <input type="checkbox" checked={provisional} onChange={(e) => setProvisional(e.target.checked)} />
-          Placeholder (still to confirm)
+          {awaiting ? "Still the estimate (untick if this is the actual)" : "Placeholder (still to confirm)"}
         </label>
         <RevisionFields asOf={asOf} setAsOf={setAsOf} cancelled={cancelled} setCancelled={setCancelled} existing={!!entry} />
         <NoteFields v={note} set={setNote} />

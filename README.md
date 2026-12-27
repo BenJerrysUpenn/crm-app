@@ -523,7 +523,8 @@ catering deals by event date, before tax (`lib/metrics/catering.ts`), and each c
 (`concession_events`, migration 47, the revision in force today) spread evenly over its days, since the crews' pay is in the
 labor. An event counts at its expected sales until a revision dated after its last day, and not a placeholder, gives the
 actual (`isConcessionActual`); the card names the weeks still on an estimate. Owners enter the actual on the Targets tab,
-under Concession events, Past. The hours a quote billed
+under Concession events, Past; the form keeps a finished event marked as an estimate until a new figure is typed or the
+tick is taken off, so a change to its notes alone never makes the estimate the actual. The hours a quote billed
 (`labor_hours` x `staff_count`) are not read as labor. The Schedule page's labor line is hourly only (see "The Schedule
 page's labor line"). Every board value is the one in force on the day, so a past week is judged by the board as it stood
 then. Variance hours price the variance at the week's own hourly cost per hour, since hourly hours are what the schedule
