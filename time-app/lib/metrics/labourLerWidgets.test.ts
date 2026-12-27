@@ -73,14 +73,14 @@ function ltWeek(start: string, over: Partial<LaborTargetWeek> = {}): LaborTarget
 
 const LT_WEEKS: LaborTargetWeek[] = [
   ltWeek("2030-10-13"),
-  ltWeek("2030-10-20"), // the feed adds 500 of concessions on its Sunday
+  ltWeek("2030-10-20"),
   ltWeek("2030-10-27", { inStoreSales: 4_000, deliverySales: 500, sales: 5_000 }),
   ltWeek("2030-11-03", { available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null, actual: null }),
 ];
 
 const DAILY = parseDaily({
   schema: 1, kind: "daily", as_of: "2030-11-04", cash: null,
-  sales_by_day: [{ date: "2030-10-20", in_store: 1, delivery: 1, concessions: 500, basis: "booked" }],
+  sales_by_day: [{ date: "2030-10-27", in_store: 1, delivery: 1, concessions: 500, basis: "booked" }],
   wages_by_week: [], cogs_pct_trailing: 0.25, cogs_basis: "invented", forward_cash: null,
 })!;
 const MONTH = parseClosedMonth({
@@ -147,6 +147,7 @@ test("weekly LER: one line without owner pay, on Labor vs target's weeks, sales 
   const html = render("weekly_ler", "8w");
   const t = text(html);
   // The last week over is Oct 27 (Nov 3 is in progress): 5,000 x 0.75 / 2,200.
+  // The feed's own 500 of concessions that Sunday is not added on top.
   assert.match(t, /LER, last full week 1\.70 week of Oct 27/);
   assert.match(t, /Sales that week \$5,000/);
   assert.match(t, /Gross profit \(estimate\) \$3,750 COGS 25\.0%/);
