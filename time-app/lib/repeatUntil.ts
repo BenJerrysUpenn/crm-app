@@ -3,7 +3,7 @@
 // than repeat forever."
 //
 //   * Saving a weekly block ("Repeats every …") needs a repeat-until date. The
-//     editor fills in three months from today; the person can move it.
+//     editor fills in three months from the day clicked; the person can move it.
 //   * The date is inclusive: a weekly row speaks for that date and stops after
 //     it (resolveDay in lib/availabilityCheck.ts, which every reader goes
 //     through: the save and auto-fill checks, the schedule grid cells, the
