@@ -143,8 +143,8 @@ type Scheduler = Person & { email: string };
 /**
  * Is this person a scheduler: an owner, or a manager on the schedule, not
  * archived? (Banned is read from their login, in loadSchedulers.) Not the
- * coverage reminder's rule: that email goes to owners only (selectRecipients in
- * the repo root's lib/coverageReminder.ts).
+ * coverage reminder's rule: that email goes to owners and only the managers
+ * opted in to it (selectRecipients in the repo root's lib/coverageReminder.ts).
  */
 function schedulerByProfile(p: Person): boolean {
   if (p.archived_at) return false;

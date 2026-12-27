@@ -985,7 +985,7 @@ mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad a
 command line.
 
 ## Schedule coverage reminder (droplet command)
-Every day at noon ET, emails the owners every staffed store hour (open hours
+Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours
 plus the open-up and close-down minutes on the Targets tab) and every booked
 catering event in two Sun–Sat weeks that nobody is scheduled for (bj-finance
 #709, daily since #753). No gaps, no email. The two
@@ -1007,9 +1007,11 @@ event with no start time stays a gap. A deal with `staff_count` exactly 0 needs
 nobody (a customer pickup at the store): it is never listed and takes no
 hand-placed shift. A `staff_count` that is not set is checked like any other
 event. Crew size is not otherwise checked. Recipients are
-read from the database (`profiles` joined to `auth.users`): every owner, leaving
-out anyone archived or banned. Managers do not get this email (owner decision,
-2026-11-02). Logic: `lib/coverageReminder.ts`, with the hand-placed rule in
+read from the database (`profiles` joined to `auth.users`): every owner, plus
+each manager on the schedule (`active`) whose `notif_prefs.schedule_gaps` is
+`true`, leaving out anyone archived or banned. An absent key is off, and no other
+`notif_prefs` setting is read. The account page has no toggle for it: set it on
+the profile. Logic: `lib/coverageReminder.ts`, with the hand-placed rule in
 `time-app/lib/handPlacedCrew.ts` (re-exported by `lib/handPlacedCrew.ts`);
 command: `lib/coverageReminderCli.ts`; reads: `lib/coverageReminderPg.ts`;
 send: `lib/gmailSend.ts`.

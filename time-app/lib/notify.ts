@@ -23,7 +23,8 @@ type NotifyArgs = {
 };
 
 // A person's notif_prefs: alert types and channels ("email", "sms"), each on
-// unless set to false (opt-out model).
+// unless set to false (opt-out model). schedule_gaps, read only by the repo
+// root's lib/coverageReminder.ts, is opt-in instead.
 export type NotifPrefs = Record<string, boolean>;
 
 export function wants(prefs: NotifPrefs, key: string): boolean {
