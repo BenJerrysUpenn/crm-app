@@ -2,7 +2,8 @@
 // end to end against an in-memory schedule and a recording mailer.
 //
 // The stories:
-//   * gaps -> one "Schedule gaps" email to the owners the database names;
+//   * gaps -> one "Schedule gaps" email to the owners the database names, and
+//     to a manager who is opted in;
 //   * no gaps -> nothing sent;
 //   * --dry-run prints the recipients and the email and sends nothing;
 //   * any failure (DB read, recipient lookup, Gmail send) emails
@@ -92,7 +93,7 @@ function harness(
 }
 
 describe("a live run", () => {
-  it("emails the gap list to the database's owners and no manager, from the configured sender", async () => {
+  it("emails the gap list to the database's owners and no manager without the setting, from the configured sender", async () => {
     const h = harness();
     expect(await runCoverageReminderCli([], h.deps)).toBe(0);
     expect(h.sent).toEqual([
@@ -104,6 +105,14 @@ describe("a live run", () => {
       },
     ]);
     expect(h.out.join("\n")).toContain("sent 1 gap to 1 recipients");
+  });
+
+  it("emails a manager who is opted in along with the owners", async () => {
+    const h = harness({ recipients: [OWNER, { ...MANAGER, notif_prefs: { schedule_gaps: true } }] });
+    expect(await runCoverageReminderCli([], h.deps)).toBe(0);
+    expect(h.sent.map((e) => [e.subject, e.to])).toEqual([
+      ["Schedule gaps", ["manager@example.test", "owner@example.test"]],
+    ]);
   });
 
   it("counts every gap in the summary line", async () => {
@@ -197,7 +206,7 @@ describe("failures email the failure address and exit 1", () => {
     expect(h.sent.map((e) => e.from)).toEqual(["sender@example.test"]);
   });
 
-  it("a recipient lookup that finds no owner, even with a manager on file", async () => {
+  it("a recipient lookup that finds no owner, only a manager who is not opted in", async () => {
     const h = harness({ recipients: [MANAGER] });
     expect(await runCoverageReminderCli([], h.deps)).toBe(1);
     expect(h.sent.map((e) => e.subject)).toEqual(["Coverage reminder could not run"]);

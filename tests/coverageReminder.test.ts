@@ -690,7 +690,7 @@ describe("selectRecipients", () => {
     expect(selectRecipients(rows)).toEqual(["owner-a@example.test"]);
   });
 
-  it("no owners means nobody, even with managers on file", () => {
+  it("nobody, when the only person on file is a manager who is not opted in", () => {
     expect(selectRecipients([person("manager-a@example.test", { role: "manager", active: true })])).toEqual([]);
   });
 
