@@ -17,7 +17,7 @@ import { feedSales } from "@/lib/metrics/feed";
 import { salesPerHour, type LabourWeek } from "@/lib/metrics/labour";
 import { addDays } from "@/lib/metrics/dates";
 import { laborTargetChart } from "@/lib/metrics/laborTargetChart";
-import type { LaborTargetWeek } from "@/lib/metrics/laborTarget";
+import { concessionsAlone, type LaborTargetWeek } from "@/lib/metrics/laborTarget";
 import { rangeLabel, shownRange, type WeekRange } from "@/lib/metrics/weekRange";
 import type { PlanningWeek } from "@/lib/metrics/laborPlanning";
 import { planningWeekCount } from "@/lib/metrics/planningWeeks";
@@ -301,11 +301,11 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
       <Tiles>
         <Tile label="In-store hours, last full week" value={formatValue(last?.inStoreHours ?? null, "hours")} sub={last ? `week of ${shortDay(last.week)}` : undefined} />
         <Tile
-          label="Catering, marketing and training hours"
-          value={formatValue(last ? last.cateringHours + last.marketingHours + last.trainingHours : null, "hours")}
+          label="Catering, marketing, training and concessions hours"
+          value={formatValue(last ? last.cateringHours + last.marketingHours + last.trainingHours + last.concessionsHours : null, "hours")}
           sub={
             last
-              ? `${formatValue(last.cateringHours, "hours")} catering, ${formatValue(last.marketingHours, "hours")} marketing, ${formatValue(last.trainingHours, "hours")} training`
+              ? `${formatValue(last.cateringHours, "hours")} catering, ${formatValue(last.marketingHours, "hours")} marketing, ${formatValue(last.trainingHours, "hours")} training, ${formatValue(last.concessionsHours, "hours")} concessions`
               : undefined
           }
         />
@@ -319,13 +319,14 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
       <div className="space-y-4">
         <Chart
           heading="Hours clocked per week"
-          title="Clocked hours by week: in-store, catering, marketing and training"
+          title="Clocked hours by week: in-store, catering, marketing, training and concessions"
           labels={labels}
           series={[
             { label: "In-store", values: weeks.map((w) => w.inStoreHours), color: "in_store" },
             { label: "Catering", values: weeks.map((w) => w.cateringHours), color: "catering" },
             { label: "Marketing", values: weeks.map((w) => w.marketingHours), color: "orange" },
             { label: "Training", values: weeks.map((w) => w.trainingHours), color: "other" },
+            { label: "Concessions", values: weeks.map((w) => w.concessionsHours), color: "concessions" },
           ]}
           format="hours"
           stacked
@@ -342,6 +343,7 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
             { label: "Catering", values: weeks.map((w) => w.cateringHourlyCost), color: "catering" },
             { label: "Marketing", values: weeks.map((w) => w.marketingHourlyCost), color: "orange" },
             { label: "Training", values: weeks.map((w) => w.trainingHourlyCost), color: "other" },
+            { label: "Concessions", values: weeks.map((w) => w.concessionsHourlyCost), color: "concessions" },
           ]}
           format="money"
           stacked
@@ -366,9 +368,9 @@ export function LabourWidget({ data, settings }: { data: MetricsData; settings: 
           Weeks run Sunday to Saturday and are named by their Sunday. The lighter bar is the week in progress.
         </p>
         <p>
-          A punch counts by its shift: a Training shift is training; otherwise a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is
+          A punch counts by its shift: a Training shift is training and a Concessions shift is concessions; otherwise a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is
           catering; everything else is in-store. A punch with no shift is in-store, except the part that overlaps the same
-          person&rsquo;s catering, marketing or training shift that has no punch of its own. The Schedule page and Labor vs target use the
+          person&rsquo;s catering, marketing, training or concessions shift that has no punch of its own. The Schedule page and Labor vs target use the
           same rule.
         </p>
         <p>
@@ -543,7 +545,6 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
             <th scope="col" className={head}>In-store</th>
             <th scope="col" className={head}>Delivery</th>
             <th scope="col" className={head}>Catering</th>
-            <th scope="col" className={head}>Concessions</th>
             <th scope="col" className={head}>All labor</th>
             <th scope="col" className={head}>Hourly</th>
             <th scope="col" className={head}>Salaried</th>
@@ -555,11 +556,15 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
             <th scope="col" className={head}>Catering crew (counted)</th>
             <th scope="col" className={head}>Marketing work taken off</th>
             <th scope="col" className={head}>Training taken off</th>
+            <th scope="col" className={head}>Concession sales</th>
+            <th scope="col" className={head}>Concession crew</th>
+            <th scope="col" className={head}>Concession labor %</th>
           </tr>
         </thead>
         <tbody>
           {weeks.map((w) => {
             const over = w.varianceDollars != null && w.varianceDollars > 0;
+            const alone = concessionsAlone([w]);
             const tone = over ? "text-red-700 dark:text-red-300 font-medium" : "text-slate-900 dark:text-slate-100";
             return (
               <tr key={w.start} className="border-t border-slate-100 dark:border-slate-800">
@@ -570,7 +575,6 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
                 <td className={plain}>{w.inStoreSales == null ? NA : money(w.inStoreSales)}</td>
                 <td className={plain}>{w.deliverySales == null ? NA : money(w.deliverySales)}</td>
                 <td className={plain}>{w.cateringSales == null ? NA : money(w.cateringSales)}</td>
-                <td className={plain}>{w.concessionSales == null ? NA : w.concessionSales ? `${money(w.concessionSales)}${w.concessionEstimates?.length ? " (estimate)" : ""}` : ""}</td>
                 <td className={plain}>{w.actual == null ? NA : money(w.actual)}</td>
                 <td className={plain}>{w.hourly == null ? NA : money(w.hourly)}</td>
                 <td className={plain}>{w.salaried == null ? NA : money(w.salaried)}</td>
@@ -582,6 +586,9 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
                 <td className={plain}>{workCost(w.cateringHours, w.cateringCost)}</td>
                 <td className={plain}>{workCost(w.marketingHours, w.marketingOffset)}</td>
                 <td className={plain}>{workCost(w.trainingHours, w.trainingOffset)}</td>
+                <td className={plain}>{w.concessionSales == null ? NA : w.concessionSales ? `${money(w.concessionSales)}${w.concessionEstimates?.length ? " (estimate)" : ""}` : ""}</td>
+                <td className={plain}>{workCost(w.concessionHours, w.concessionCost)}</td>
+                <td className={plain}>{alone ? formatValue(alone.pct, "pct") : ""}</td>
               </tr>
             );
           })}
@@ -599,7 +606,8 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
   const goals = [...new Set(weeks.map((w) => w.goalPct.value).filter((v): v is number => v != null).map((v) => formatValue(v, "pct")))];
   const unavailable = weeks.filter((w) => !w.available);
   const shut = weeks.filter((w) => w.closedDays?.length);
-  const estimated = weeks.filter((w) => w.concessionEstimates?.length);
+  const concessions = concessionsAlone(weeks);
+  const estimates = [...new Set(weeks.filter((w) => concessions?.starts.includes(w.start)).flatMap((w) => w.concessionEstimates ?? []))];
   const c = laborTargetChart(weeks);
   const t = c.totals;
   const counted = `${t.complete} of ${plural(t.weeks, "week")} complete`;
@@ -641,14 +649,12 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
           ))}
         </ul>
       )}
-      {estimated.length > 0 && (
-        <ul aria-label="Weeks counting a concession event's expected sales" className="mt-2 text-xs text-slate-600 dark:text-slate-400 max-w-prose">
-          {estimated.map((w) => (
-            <li key={w.start}>
-              {shortDay(w.start)}: {w.concessionEstimates!.join(" and ")} counted at expected sales. Enter the actual on the Targets tab.
-            </li>
-          ))}
-        </ul>
+      {concessions && (
+        <p className="mt-2 text-sm text-slate-900 dark:text-slate-100" data-testid="concessions-alone">
+          Concessions on their own: <strong>{formatValue(concessions.pct, "pct")}</strong> labor, {money(concessions.cost)} of hourly crew on{" "}
+          {money(concessions.sales)} of sales. Not in the figures above.
+          {estimates.length > 0 && <> {estimates.join(" and ")} at expected sales: enter the actual on the Targets tab.</>}
+        </p>
       )}
       {unavailable.length > 0 && (
         <ul aria-label="Weeks not available (n/a), never counted as zero" className="mt-2 text-xs text-slate-600 dark:text-slate-400 max-w-prose">
@@ -675,9 +681,7 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
         </p>
         <p>
           Sales = in-store (register and online pickup) + delivery (DoorDash, Uber Eats, Grubhub, by payout date) + booked catering by
-          event date, before tax + concession events (what the venue leaves us, spread evenly over the event&rsquo;s days: the expected
-          figure on the Targets tab until the actual is entered there). Delivery counts because the scoopers make those orders, and
-          concessions because their crews&rsquo; pay is in the labor.
+          event date, before tax. Delivery counts because the scoopers make those orders.
         </p>
         <p>
           All labor = hourly + salaried. Hourly = wages, catering premium and solo-close bonuses as QBO Payroll paid them to hourly
@@ -702,11 +706,17 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
           same way and listed under &ldquo;Show numbers&rdquo;. The Schedule page shows each month&rsquo;s training against its budget.
         </p>
         <p>
+          Concession events are read on their own: neither their sales nor their crew is in the store&rsquo;s figures. Their labor % =
+          what hourly staff on Concessions shifts were paid, with taxes and comp, over what the venue leaves us (spread evenly over
+          the event&rsquo;s days: the expected figure on the Targets tab until the actual is entered there). A salaried manager working
+          an event stays in the store&rsquo;s salaried labor. &ldquo;Show numbers&rdquo; lists each week&rsquo;s.
+        </p>
+        <p>
           Target % = the Targets tab&rsquo;s total payroll target in force on each day{goals.length ? ` (${goals.join(", ")} in these weeks)` : ""}.
         </p>
         <p>
           Variance $ = all labor less target % x sales; above zero (red) is over target. Variance hours = variance $ at the
-          week&rsquo;s own hourly cost per hour (hourly labor / hours paid less marketing and training hours): the hourly hours the schedule would
+          week&rsquo;s own hourly cost per hour (hourly labor / hours paid less marketing, training and concession hours): the hourly hours the schedule would
           need to lose or could add.
         </p>
         <p>

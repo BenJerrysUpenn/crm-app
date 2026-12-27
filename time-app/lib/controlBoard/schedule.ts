@@ -86,14 +86,17 @@ const MARKETING_POSITION = "Marketing";
 /** The shift position of training: the trainee's shift and the trainer's (migration 62). */
 export const TRAINING_POSITION = "Training";
 
+/** The shift position of a concession event's crew (migration 64). */
+export const CONCESSIONS_POSITION = "Concessions";
+
 /** The stage a marketing event closes at. */
 const MARKETING_STAGE = "Closed Marketing Event";
 
 /**
  * A marketing deal, as bj-finance modules/labor_days.py reads one for the
  * Labor vs target card: its event type starts "Marketing" (any case) or its
- * stage is Closed Marketing Event. Any shift on it but a Training shift is
- * marketing work.
+ * stage is Closed Marketing Event. Any shift on it but a Training or
+ * Concessions shift is marketing work.
  */
 export function isMarketingDeal(d: { event_type: string | null; stage: string | null }): boolean {
   return /^\s*marketing/i.test(d.event_type ?? "") || d.stage === MARKETING_STAGE;
@@ -103,12 +106,14 @@ const positionIs = (s: LaborShift, position: string) => (s.position ?? "").trim(
 
 /**
  * Which work a shift is, as the Labor vs target card splits its punches:
- * training (a Training position, whatever deal it is on), marketing (a Marketing position, or any shift on a marketing deal),
+ * training or concessions (a Training or Concessions position, whatever deal
+ * it is on), marketing (a Marketing position, or any shift on a marketing deal),
  * catering (a Catering position on any other deal or none), else null:
  * in-store.
  */
-export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | "training" | null {
+export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | "training" | "concessions" | null {
   if (positionIs(s, TRAINING_POSITION)) return "training";
+  if (positionIs(s, CONCESSIONS_POSITION)) return "concessions";
   if (positionIs(s, MARKETING_POSITION) || (s.deal_id != null && marketingDeals.has(s.deal_id))) return "marketing";
   if (positionIs(s, CATERING_POSITION)) return "catering";
   return null;
@@ -435,7 +440,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   const dateSet = new Set(dates);
   const shifts = input.shifts.filter((s) => dateSet.has(nyDate(s.starts_at)));
   const kind = (s: LaborShift) => workKind(s, input.marketingDeals);
-  // Catering, marketing and training never put someone behind the counter.
+  // Catering, marketing, training and concessions never put someone behind the counter.
   const isInStore = (s: LaborShift) => {
     if (kind(s)) return false;
     const key = s.position?.trim();
@@ -456,7 +461,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   let openUnpriced = 0;
 
   for (const s of shifts) {
-    // Catering, marketing and training are out of the line, whoever works it.
+    // Catering, marketing, training and concessions are out of the line, whoever works it.
     if (kind(s)) continue;
     const cost = hourlyCost(s, people, avgRate);
     if (!cost) continue;

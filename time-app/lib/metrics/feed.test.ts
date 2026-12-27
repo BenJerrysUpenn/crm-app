@@ -67,16 +67,16 @@ function week(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWe
   end.setUTCDate(end.getUTCDate() + 6);
   return {
     start, end: end.toISOString().slice(0, 10), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500, concessionSales: 0,
-    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0,
+    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0, concessionHours: 0, concessionCost: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
   };
 }
 
-test("weekly LER: Labor vs target's sales (concessions already in them) x (1 - trailing COGS %), over its labor with marketing put back", () => {
-  const [r] = weeklyLer([week("2026-10-04", { sales: 6_000, concessionSales: 500 })], 0.25);
+test("weekly LER: Labor vs target's sales plus its concession sales x (1 - trailing COGS %), over its labor with marketing and concession crews put back", () => {
+  const [r] = weeklyLer([week("2026-10-04", { concessionSales: 500, marketingOffset: 150, concessionCost: 50 })], 0.25);
   assert.equal(r.week, "2026-10-04");
-  assert.equal(r.sales, 6_000); // the card's own total: concessions are not added again
+  assert.equal(r.sales, 6_000); // 5,500 + 500: the whole business's
   assert.equal(r.grossProfit, 4_500); // x 0.75, an estimate
   assert.equal(r.labour, 2_200);
   assert.equal(r.ler, 2.05); // 4,500 / 2,200, owner pay left out
@@ -134,4 +134,13 @@ test("weekly LER puts training back too: it is still labor of the business", () 
   assert.equal(r.labour, 2_500); // 2,000 + 200 of marketing + 300 of training
   const [unsplit] = weeklyLer([week("2026-10-04", { trainingOffset: null })], 0.25);
   assert.equal(unsplit.labour, null);
+});
+
+test("weekly LER of a week whose concession crew or sales are not known is unknown, never short", () => {
+  const [noCrew] = weeklyLer([week("2026-10-04", { concessionCost: null })], 0.25);
+  assert.equal(noCrew.labour, null);
+  assert.equal(noCrew.ler, null);
+  const [noSales] = weeklyLer([week("2026-10-04", { concessionSales: null })], 0.25);
+  assert.equal(noSales.sales, null);
+  assert.equal(noSales.ler, null);
 });

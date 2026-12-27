@@ -254,7 +254,7 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
     paged<Record<string, unknown>>(() =>
       supabase
         .from("labor_daily_actuals")
-        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages, training_hours, training_wages")
+        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages, training_hours, training_wages, concession_hours, concession_wages")
         .gte("day", from)
         .lte("day", to)
         .order("day"),
@@ -284,6 +284,8 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
         marketing_wages: r.marketing_wages == null ? null : Number(r.marketing_wages),
         training_hours: r.training_hours == null ? null : Number(r.training_hours),
         training_wages: r.training_wages == null ? null : Number(r.training_wages),
+        concession_hours: r.concession_hours == null ? null : Number(r.concession_hours),
+        concession_wages: r.concession_wages == null ? null : Number(r.concession_wages),
       }),
     ),
     sales: sales.map((r): SalesDayRow => ({ day: String(r.day), in_store: Number(r.in_store), delivery: r.delivery == null ? null : Number(r.delivery) })),

@@ -225,7 +225,7 @@ function seedLaborTarget() {
   db.tables.profile_salaries = [];
   // Each day 10 hours and 160 paid (as PostgREST sends numerics: strings), 200 with taxes and comp; sales 600 in-store + 100 delivery a day.
   db.tables.labor_daily_actuals = SEPT_WEEK.map((day) => ({
-    day, hours: "10.00", wages: "150.00", catering_premium: "0.00", solo_close: "10.00", catering_hours: "0.00", catering_wages: "0.00", marketing_hours: "0.00", marketing_wages: "0.00", training_hours: "0.00", training_wages: "0.00", period_start: "2026-08-31", period_end: "2026-09-13", source: "punches", built_by: "test", updated_at: "2026-09-15T00:00:00Z",
+    day, hours: "10.00", wages: "150.00", catering_premium: "0.00", solo_close: "10.00", catering_hours: "0.00", catering_wages: "0.00", marketing_hours: "0.00", marketing_wages: "0.00", training_hours: "0.00", training_wages: "0.00", concession_hours: "0.00", concession_wages: "0.00", period_start: "2026-08-31", period_end: "2026-09-13", source: "punches", built_by: "test", updated_at: "2026-09-15T00:00:00Z",
   }));
   db.tables.sales_daily_in_store = SEPT_WEEK.map((day) => ({ day, in_store: "600.00", delivery: "100.00", basis: "booked", source: "square" }));
 }
@@ -298,7 +298,7 @@ test("labor vs target: a day the marketing split has not reached reads n/a, neve
   const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
   const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
   assert.equal(first.available, false);
-  assert.deepEqual(first.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(first.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"]);
 });
 
 test("labor vs target: booked deals add their sales on the event day and never the labor, a deal with no billed crew hours or a drop-off with no crew included", async () => {
@@ -330,17 +330,17 @@ const septWeek = async (answer?: Answer) => {
   return { data, week: data.laborTarget?.weeks.find((w) => w.start === "2026-09-06") };
 };
 
-test("labor vs target: a concession event counts at its estimate, then at its actual once entered, never both", async () => {
+test("labor vs target: a concession event is read beside the store at its estimate, then at its actual once entered, never both", async () => {
   seedLaborTarget();
   db.tables.concession_events = [estimate];
   const before = (await septWeek()).week!;
   assert.equal(before.concessionSales, 1_500); // three of its four days
-  assert.equal(before.sales, 6_400);
+  assert.equal(before.sales, 4_900); // the store's own
   assert.deepEqual(before.concessionEstimates, ["Test Expo"]);
   db.tables.concession_events = [estimate, actual];
   const after = (await septWeek()).week!;
   assert.equal(after.concessionSales, 3_000);
-  assert.equal(after.sales, 7_900);
+  assert.equal(after.sales, 4_900);
   assert.deepEqual(after.concessionEstimates, []);
 });
 
@@ -398,7 +398,7 @@ test("labor vs target: a day bj-finance has not split yet reads n/a for its week
   const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
   assert.equal(first.available, false);
   assert.equal(first.actual, null);
-  assert.ok(first.why.includes("catering, marketing and training work not yet split out of the payroll for 1 of 7 days"), first.why.join("; "));
+  assert.ok(first.why.includes("catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"), first.why.join("; "));
 });
 
 // A past week is judged by the board as it stood that week (bj-finance #696):
@@ -637,5 +637,20 @@ test("labor vs target: a day the training split has not reached reads n/a, never
   const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
   assert.equal(first.available, false);
   assert.equal(first.actual, null);
-  assert.deepEqual(first.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(first.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"]);
+});
+
+test("labor vs target: a concession crew recorded on a day comes off at what it was paid, all-in", async () => {
+  seedLaborTarget();
+  laborDay("2026-09-08", { concession_hours: "4.00", concession_wages: "60.00" });
+  const week = (await septWeek()).week!;
+  assert.deepEqual([week.concessionHours, week.concessionCost, week.actual], [4, 75, 1_325]);
+});
+
+test("labor vs target: a day the concessions split has not reached reads n/a, never zero", async () => {
+  seedLaborTarget();
+  laborDay("2026-09-08", { concession_hours: null, concession_wages: null });
+  const week = (await septWeek()).week!;
+  assert.equal(week.available, false);
+  assert.equal(week.concessionCost, null);
 });

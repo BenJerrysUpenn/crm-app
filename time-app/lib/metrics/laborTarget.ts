@@ -6,8 +6,7 @@
 // sets: total payroll (salaried and hourly, with taxes and comp) at the
 // payroll target % of total sales.
 //
-//   Sales                 in-store + delivery + catering + concessions, each
-//                         day:
+//   Sales                 in-store + delivery + catering, each day:
 //                           in-store  public.sales_daily_in_store.in_store
 //                                     (migration 41: register and online
 //                                     pickup);
@@ -17,13 +16,6 @@
 //                                     2026-11-18);
 //                           catering  booked deals by event date, before
 //                                     tax (catering.ts cateringByDay);
-//                           concessions  each concession event's net sales
-//                                     (public.concession_events, the revision
-//                                     in force today), spread evenly over its
-//                                     days. The crews' pay is in the labor, so
-//                                     the sales count (Alina, 2026-12-26): the
-//                                     estimate until the actual is entered
-//                                     (isConcessionActual).
 //                         A day with no in-store or no delivery figure on
 //                         file makes the week's sales not available.
 //   Hourly labor          wages + catering premium + solo close as QBO paid
@@ -31,7 +23,8 @@
 //                         hourly, non-overhead staff, a pay period's dollars
 //                         spread over its days by hours), catering crews
 //                         included, less the day's marketing wages (migration
-//                         60) and training wages (migration 62), plus employer taxes and workers' comp at the
+//                         60), training wages (migration 62) and concession
+//                         wages (migration 64), plus employer taxes and workers' comp at the
 //                         control board's hourly rate in force on the day
 //                         (FICA + FUTA + PA UC + WC, no caps: hourlyLoad).
 //   Marketing work        never in it: marketing has its own budget (Alina,
@@ -43,6 +36,17 @@
 //                         2026-12-10). Each day's training_hours and
 //                         training_wages (migration 62: the trainee's and the
 //                         trainer's Training shifts) come off the same way.
+//   Concessions           never in it, sales or crew: an event is read on its
+//                         own (the owner, 2026-12-26). Its crew is each day's
+//                         concession_hours and concession_wages (migration 64:
+//                         hourly staff's Concessions shifts), with taxes and
+//                         comp; its sales are the event's net sales
+//                         (public.concession_events, the revision in force
+//                         today) spread evenly over its days, the estimate
+//                         until the actual is entered (isConcessionActual).
+//                         A salaried manager working an event stays in the
+//                         salaried labor here: their pay is never held
+//                         against the event.
 //   Salaried labor        the board's fixed payroll in force on the day (the
 //                         people salaried that day, inFixedPayroll: salary +
 //                         employer taxes with caps + comp), a 365th a day,
@@ -62,17 +66,17 @@
 //                         it is the same all week.
 //   Variance $            actual $ - target % x sales. Above zero is over.
 //   Variance hours        variance $ at the week's own hourly cost per hour
-//                         (hourly labor / hours paid less marketing and
-//                         training hours): hourly hours are what the
+//                         (hourly labor / hours paid less marketing,
+//                         training and concession hours): hourly hours are what the
 //                         schedule can change.
 //
 // A week counts only when it is over and all seven of its days have a
-// labor_daily_actuals row with its catering, marketing and training split,
-// and sales on file; otherwise it is not available, never zero. Nothing is
+// labor_daily_actuals row with its catering, marketing, training and
+// concessions split, and sales on file; otherwise it is not available, never zero. Nothing is
 // estimated from punches or the schedule.
 //
-// The same weeks feed weekly LER (feed.ts weeklyLer), with marketing work and
-// training put back: LER is the whole business's labor.
+// The same weeks feed weekly LER (feed.ts weeklyLer), with marketing work,
+// training and concessions put back: LER is the whole business's labor.
 //
 // Pure, so `node --test` runs it.
 
@@ -87,8 +91,8 @@ import { laborWeekStarts } from "./weekRange.ts";
 
 /**
  * A row of public.labor_daily_actuals, as the card reads it. The catering
- * split (migration 59), the marketing split (migration 60) and the training
- * split (migration 62) are null on a day bj-finance has not split yet.
+ * split (migration 59), the marketing split (migration 60), the training
+ * split (migration 62) and the concessions split (migration 64) are null on a day bj-finance has not split yet.
  */
 export type LaborDayRow = {
   day: string;
@@ -102,6 +106,8 @@ export type LaborDayRow = {
   marketing_wages: number | null;
   training_hours: number | null;
   training_wages: number | null;
+  concession_hours: number | null;
+  concession_wages: number | null;
 };
 /** A one-off day the shop was shut: a store_hours_exceptions closed day or a day under a "Business closed" note. */
 export type ClosedDay = { date: string; label: string | null };
@@ -133,20 +139,24 @@ export type LaborTargetWeek = {
   available: boolean;
   /** Why something in the row is not available, in words. */
   why: string[];
-  /** In-store + delivery + catering + concessions. */
+  /** In-store + delivery + catering. */
   sales: number | null;
   inStoreSales: number | null;
   deliverySales: number | null;
   cateringSales: number | null;
-  /** Concession events' net sales on the week's days. */
+  /** Concession events' net sales on the week's days; not in the sales. */
   concessionSales: number | null;
   /** The events among them still at their expected sales, the actual not entered yet. */
   concessionEstimates?: string[];
-  /** Hours paid, catering, marketing and training included. */
+  /** Hourly staff's hours on Concessions shifts, as the clocks recorded them. */
+  concessionHours: number | null;
+  /** What that crew cost all-in (wages + taxes and comp); not in the actual. */
+  concessionCost: number | null;
+  /** Hours paid, catering, marketing, training and concessions included. */
   hours: number | null;
-  /** Hourly hours that count: hours paid less marketing and training hours. */
+  /** Hourly hours that count: hours paid less marketing, training and concession hours. */
   hourlyHours: number | null;
-  /** Hourly labor all-in (wages + premium + solo, less marketing and training, with taxes and comp). */
+  /** Hourly labor all-in (wages + premium + solo, less marketing, training and concessions, with taxes and comp). */
   hourly: number | null;
   /** Salaried labor all-in: the board's fixed payroll for the week's open days. */
   salaried: number | null;
@@ -213,12 +223,12 @@ export const WHY = {
   rates: "payroll tax and workers' comp rates not set on the control board",
   fixed: (needs: string[]) => `salaried payroll needs ${needs.join(", ")}`,
   labor: (n: number) => `hourly payroll on file for ${n} of 7 days`,
-  split: (unsplit: number) => `catering, marketing and training work not yet split out of the payroll for ${unsplit} of 7 days`,
+  split: (unsplit: number) => `catering, marketing, training and concessions work not yet split out of the payroll for ${unsplit} of 7 days`,
   sales: (n: number) => `in-store sales on file for ${n} of 7 days`,
   delivery: (n: number) => `delivery sales on file for ${n} of 7 days`,
   varying: "the week's sales (the target changed during the week)",
-  noHourlyHours: "no hourly hours left once the marketing work and training are taken off",
-  noHourlyLabor: "hourly labor is zero or less once the marketing work and training are taken off",
+  noHourlyHours: "no hourly hours left once the marketing work, training and concessions are taken off",
+  noHourlyLabor: "hourly labor is zero or less once the marketing work, training and concessions are taken off",
 } as const;
 
 function week(
@@ -257,13 +267,15 @@ function week(
   let marketingOffset: number | null = null;
   let trainingHours: number | null = null;
   let trainingOffset: number | null = null;
+  let concessionHours: number | null = null;
+  let concessionCost: number | null = null;
   if (over && laborDays === 7) {
     const rows = laborRows as LaborDayRow[];
     hours = sum(rows, (r) => r.hours);
     const split = rows.filter(
       (r) =>
         r.catering_hours != null && r.catering_wages != null && r.marketing_hours != null && r.marketing_wages != null &&
-        r.training_hours != null && r.training_wages != null,
+        r.training_hours != null && r.training_wages != null && r.concession_hours != null && r.concession_wages != null,
     ).length;
     if (split < 7) why.push(WHY.split(7 - split));
     const ratesSet = loads.every((l) => l.value != null);
@@ -274,14 +286,16 @@ function week(
       cateringHours = sum(rows, (r) => r.catering_hours!);
       marketingHours = sum(rows, (r) => r.marketing_hours!);
       trainingHours = sum(rows, (r) => r.training_hours!);
-      hourlyHours = hours - marketingHours - trainingHours;
+      concessionHours = sum(rows, (r) => r.concession_hours!);
+      hourlyHours = hours - marketingHours - trainingHours - concessionHours;
     }
     if (ratesSet && split === 7) {
       const load = (k: number) => 1 + loads[k].value!;
       cateringCost = sum(rows, (r, k) => (r.catering_wages! + r.catering_premium) * load(k));
       marketingOffset = sum(rows, (r, k) => r.marketing_wages! * load(k));
       trainingOffset = sum(rows, (r, k) => r.training_wages! * load(k));
-      hourly = sum(rows, (r, k) => (r.wages - r.marketing_wages! - r.training_wages! + r.catering_premium + r.solo_close) * load(k));
+      concessionCost = sum(rows, (r, k) => r.concession_wages! * load(k));
+      hourly = sum(rows, (r, k) => (r.wages - r.marketing_wages! - r.training_wages! - r.concession_wages! + r.catering_premium + r.solo_close) * load(k));
     }
     if (!fixedNeeds.length) {
       salaried = sum(fixed, (f, k) => (closedOn.has(days[k]) ? 0 : f.value! / DAYS_A_YEAR));
@@ -297,12 +311,11 @@ function week(
   if (over && inStoreDays < 7) why.push(WHY.sales(inStoreDays));
   else if (over && deliveryDays < 7) why.push(WHY.delivery(deliveryDays));
   const salesKnown = over && deliveryDays === 7;
-  const concessionOn = (d: string) => concessions.get(d)?.sales ?? 0;
-  const daySales = days.map((d, k) => (salesKnown ? salesRows[k]!.in_store + salesRows[k]!.delivery! + (i.catering[d] ?? 0) + concessionOn(d) : 0));
+  const daySales = days.map((d, k) => (salesKnown ? salesRows[k]!.in_store + salesRows[k]!.delivery! + (i.catering[d] ?? 0) : 0));
   const inStoreSales = salesKnown ? sum(salesRows, (r) => r!.in_store) : null;
   const deliverySales = salesKnown ? sum(salesRows, (r) => r!.delivery!) : null;
   const cateringSales = salesKnown ? sum(days, (d) => i.catering[d] ?? 0) : null;
-  const concessionSales = salesKnown ? sum(days, concessionOn) : null;
+  const concessionSales = salesKnown ? sum(days, (d) => concessions.get(d)?.sales ?? 0) : null;
   const concessionEstimates = salesKnown
     ? [...new Set(days.flatMap((d) => concessions.get(d)?.events ?? []).filter((e) => !isConcessionActual(e)).map((e) => e.name))]
     : [];
@@ -341,6 +354,8 @@ function week(
     cateringSales,
     concessionSales,
     concessionEstimates,
+    concessionHours,
+    concessionCost,
     hours,
     hourlyHours,
     hourly,
@@ -371,4 +386,17 @@ export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTarg
   const closedOn = new Map((i.closedDays ?? []).map((c) => [c.date, c]));
   const concessions = concessionSalesByDay(i.concessions ?? []);
   return starts.map((start) => week(start, i, labor, sales, closedOn, concessions));
+}
+
+/**
+ * Concession events on their own over `weeks`: hourly crew all-in over net
+ * sales, whole weeks added up, so an event across a weekend reads as one. Only
+ * weeks with a crew set apart count: before the Concessions shift type, shows
+ * were crewed under Catering. Null when none.
+ */
+export function concessionsAlone(weeks: LaborTargetWeek[]): { sales: number; cost: number; pct: number; starts: string[] } | null {
+  const on = weeks.filter((w) => w.concessionHours && w.concessionCost != null && w.concessionSales);
+  const sales = sum(on, (w) => w.concessionSales!);
+  const cost = sum(on, (w) => w.concessionCost!);
+  return sales > 0 ? { sales, cost, pct: cost / sales, starts: on.map((w) => w.start) } : null;
 }

@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
+import { DAYS_A_YEAR, closedDaysIn, concessionsAlone, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
 import type { ConcessionRevision } from "./laborPlanning.ts";
 import { monthWeeks } from "./weekRange.ts";
 import { addDays, eachDay } from "./dates.ts";
@@ -63,6 +63,8 @@ const day = (d: string, over: Partial<LaborDayRow> = {}): LaborDayRow => ({
   marketing_wages: 0,
   training_hours: 0,
   training_wages: 0,
+  concession_hours: 0,
+  concession_wages: 0,
   ...over,
 });
 /** inputs() with some days changed. */
@@ -379,7 +381,7 @@ test("a day whose catering work is not yet split out of the payroll makes the we
   assert.equal(w.cateringCost, null);
   assert.equal(w.hourlyHours, null);
   // The count is of the days NOT yet split: one here.
-  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"]);
   close(w.sales, 4_800);
   close(w.hours, 70);
   close(w.targetPct.value, 0.25);
@@ -431,9 +433,9 @@ test("a day whose marketing work is not yet split makes the week's labor n/a, an
   assert.equal(w.marketingHours, null);
   assert.equal(w.marketingOffset, null);
   assert.equal(w.cateringHours, null);
-  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 3 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 3 of 7 days"]);
   const none = Object.fromEntries(eachDay("2030-10-13", "2030-10-19").map((d) => [d, unsplit]));
-  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering, marketing and training work not yet split out of the payroll for 7 of 7 days"]);
+  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering, marketing, training and concessions work not yet split out of the payroll for 7 of 7 days"]);
 });
 
 test("when marketing takes up every hour paid, the week is n/a and says why, never a variance in hours", () => {
@@ -442,7 +444,7 @@ test("when marketing takes up every hour paid, the week is n/a and says why, nev
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
   close(w.hourlyHours, 0);
-  assert.ok(w.why.includes("no hourly hours left once the marketing work and training are taken off"), w.why.join("; "));
+  assert.ok(w.why.includes("no hourly hours left once the marketing work, training and concessions are taken off"), w.why.join("; "));
 });
 
 test("when the marketing work leaves hourly labor at zero or less, the week is n/a and says why", () => {
@@ -452,7 +454,7 @@ test("when the marketing work leaves hourly labor at zero or less, the week is n
   close(w.hourlyHours, 65);
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
-  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work and training are taken off"]);
+  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work, training and concessions are taken off"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -549,28 +551,55 @@ test("a day whose training is not yet split makes the week's labor n/a, never ze
   assert.equal(w.available, false);
   assert.equal(w.trainingHours, null);
   assert.equal(w.trainingOffset, null);
-  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"]);
 });
 
-// ---- Concession events (Alina, 2026-12-26) --------------------------------------------------
+// ---- Concession events, on their own (the owner, 2026-12-26) ---------------------------------
 
 /** A show from Friday Oct 11 to Sunday Oct 13 2030: two days in the week of the 6th, one in the next. */
 const show = (over: Partial<ConcessionRevision> = {}): ConcessionRevision => ({
   name: "Test Expo", start_date: "2030-10-11", end_date: "2030-10-13", expected_net_sales: 3_000, provisional: false, effective_from: "2030-09-01", ...over,
 });
 
-test("a concession event's net sales count on its days, in each week it falls in, against the same labor", () => {
-  const [first, second, third] = octWeeks(inputs({ concessions: [show()] })).weeks;
-  close(first.concessionSales, 2_000); // Friday and Saturday
-  close(first.sales, 6_800);
-  close(first.actual, 1_400);
-  close(first.actualPct, 1_400 / 6_800);
-  close(first.targetDollars, 1_700);
-  close(first.varianceDollars, -300);
-  close(second.concessionSales, 1_000); // Sunday
-  close(second.sales, 5_800);
-  close(third.concessionSales, 0);
-  close(third.sales, 4_800);
+test("a concession event's sales are spread over its days and never move the store's sales, target or %", () => {
+  const without = octWeeks(inputs()).weeks;
+  const weeks = octWeeks(inputs({ concessions: [show()] })).weeks;
+  assert.deepEqual(weeks.map((w) => w.concessionSales), [2_000, 1_000, 0, 0]);
+  weeks.forEach((w, k) => {
+    for (const f of ["sales", "actual", "actualPct", "targetDollars", "varianceDollars", "varianceHours"] as const) assert.equal(w[f], without[k][f], f);
+  });
+});
+
+test("a concession crew comes off hourly labor at what it was paid, all-in, and salaried labor never moves", () => {
+  const before = octWeeks(inputs()).weeks[0];
+  const w = octWeeks(withDays({ "2030-10-11": { concession_hours: 4, concession_wages: 60 } }, { concessions: [show()] })).weeks[0];
+  close(w.concessionHours, 4);
+  close(w.concessionCost, 75); // 60 x 1.25
+  close(w.hourly, before.hourly! - 75);
+  close(w.hourlyHours, before.hourlyHours! - 4);
+  close(w.salaried, before.salaried!);
+  close(w.sales, before.sales!);
+});
+
+test("a day whose concessions are not yet split makes the week's labor n/a, never zero", () => {
+  const w = octWeeks(withDays({ "2030-10-08": { concession_hours: null, concession_wages: null } })).weeks[0];
+  assert.equal(w.actual, null);
+  assert.equal(w.concessionCost, null);
+  assert.deepEqual(w.why, ["catering, marketing, training and concessions work not yet split out of the payroll for 1 of 7 days"]);
+});
+
+test("concessions on their own: the weeks' crew over the weeks' sales, an event across a weekend read as one", () => {
+  const weeks = octWeeks(withDays({ "2030-10-11": { concession_hours: 8, concession_wages: 160 }, "2030-10-13": { concession_hours: 4, concession_wages: 80 } }, { concessions: [show()] })).weeks;
+  const alone = concessionsAlone(weeks)!;
+  close(alone.sales, 3_000);
+  close(alone.cost, 300); // (160 + 80) x 1.25
+  close(alone.pct, 0.1);
+  assert.deepEqual(alone.starts, ["2030-10-06", "2030-10-13"]);
+});
+
+test("a show with no crew set apart (crewed under Catering, before the shift type) has no % of its own, never 0%", () => {
+  assert.equal(concessionsAlone(octWeeks(inputs({ concessions: [show()] })).weeks), null);
+  assert.equal(concessionsAlone([]), null);
 });
 
 test("an event is on its estimate until a figure dated after it ends is entered; a placeholder never counts as the actual", () => {
@@ -585,15 +614,7 @@ test("events that share days add up, and only the one without its actual is name
   const entered = show({ name: "Test Fair", start_date: "2030-10-12", end_date: "2030-10-12", expected_net_sales: 500, effective_from: "2030-10-15" });
   const [first] = octWeeks(inputs({ concessions: [show(), entered] })).weeks;
   close(first.concessionSales, 2_500);
-  close(first.sales, 7_300);
   assert.deepEqual(first.concessionEstimates, ["Test Expo"]);
-});
-
-test("concession sales are held to the payroll target in force on each of the event's days", () => {
-  // From Saturday the 12th the target is 20%: Sunday to Friday sell 3,850 plus 1,000 of the show, Saturday 950 plus 1,000.
-  const settings = [...BOARD, row("target.payroll_pct", 0.2, {}, "2030-10-12")];
-  const [first] = octWeeks(inputs({ settings, concessions: [show()] })).weeks;
-  close(first.targetDollars, 1_602.5); // 4,850 at 25% + 1,950 at 20%
 });
 
 test("a week whose sales are not on file has no concession sales either, and names no estimate", () => {

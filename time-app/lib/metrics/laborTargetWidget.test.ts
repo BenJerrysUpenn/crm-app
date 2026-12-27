@@ -35,7 +35,7 @@ const pct = (v: number | null) => ({ value: v, needs: v == null ? ["Total payrol
 function wk(start: string, end: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
     start, end, available: true, why: [], sales: 4_800, inStoreSales: 3_900, deliverySales: 600, cateringSales: 300, concessionSales: 0, hours: 70, hourlyHours: 70,
-    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0, trainingHours: 0, trainingOffset: 0,
+    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0, trainingHours: 0, trainingOffset: 0, concessionHours: 0, concessionCost: 0,
     actual: 1_400, actualPct: 1_400 / 4_800, goalPct: pct(0.25), targetPct: pct(0.25), targetDollars: 1_200, varianceDollars: 200, varianceHours: 10, ...over,
   };
 }
@@ -139,13 +139,13 @@ test("the table behind Show numbers is the week-by-week table: sales by stream, 
   const t = table(DEFAULT);
   assert.match(
     t,
-    /Week Sales In-store Delivery Catering Concessions All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off Training taken off/,
+    /Week Sales In-store Delivery Catering All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off Training taken off Concession sales Concession crew Concession labor %/,
   );
   // No catering crew or marketing work: both columns are blank.
   assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% \+\$200 \+10 h Oct 13/);
   assert.match(t, /Oct 13–19 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% −\$40 −2 h 10 h, \$313 all-in 6 h, \$113 all-in/);
   // A week without its delivery has no sales in any column.
-  assert.match(t, /Oct 20–26 n\/a n\/a n\/a n\/a n\/a \$1,400 \$1,050 \$350 n\/a 25\.0% n\/a n\/a/);
+  assert.match(t, /Oct 20–26 n\/a n\/a n\/a n\/a \$1,400 \$1,050 \$350 n\/a 25\.0% n\/a n\/a/);
 });
 
 test("the marketing column stays blank for a week whose marketing hours or $ are not on file", () => {
@@ -244,9 +244,9 @@ test("the card holds all labor, salaried and hourly, to the total payroll target
   assert.doesNotMatch(t, /catering crew billed to clients/);
 });
 
-test("the card says sales are in-store, delivery, catering and concessions (Alina, 2026-12-26), and that catering crews count (Alina, 2026-11-18)", () => {
+test("the card says sales are in-store, delivery and catering, and that catering crews count (Alina, 2026-11-18)", () => {
   const t = text(render({}));
-  assert.match(t, /Sales = in-store \(register and online pickup\) \+ delivery .* \+ booked catering by\s+event date, before tax \+ concession events .* Delivery counts because the scoopers make those orders, and\s+concessions because their crews. pay is in the labor\./);
+  assert.match(t, /Sales = in-store \(register and online pickup\) \+ delivery .* \+ booked catering by\s+event date, before tax\. Delivery counts because the scoopers make those orders\./);
   assert.match(t, /catering crews included/);
   // Catering crews' labor counts, so the method takes off no catering and counts more than in-store sales.
   assert.doesNotMatch(t, /never counts in the labor %/);
@@ -294,18 +294,25 @@ test("training is listed under Show numbers, and the card says it has its own bu
   assert.match(text(render({})), /Training has its own budget too, so punches on Training shifts, the trainee.s and the trainer.s, are taken off/);
 });
 
-test("a week with a concession event shows its sales, and says when they are still the estimate", () => {
+test("concessions are read on their own: crew over sales for the weeks shown, out of the figures above, saying when sales are still the estimate", () => {
   const show = { weeks: [
-    wk("2030-10-06", "2030-10-12", { concessionSales: 2_000, concessionEstimates: ["Test Expo"] }),
-    wk("2030-10-13", "2030-10-19", { concessionSales: 1_000, concessionEstimates: [] }),
+    wk("2030-10-06", "2030-10-12", { concessionSales: 2_000, concessionEstimates: ["Test Expo"], concessionHours: 10, concessionCost: 200 }),
+    wk("2030-10-13", "2030-10-19", { concessionSales: 1_000, concessionEstimates: ["Test Expo"], concessionHours: 5, concessionCost: 100 }),
   ], defaultRange: { from: "2030-10-06", to: "2030-10-13" } };
   const t = text(render({}, show));
-  assert.match(t, /Oct 6: Test Expo counted at expected sales\. Enter the actual on the Targets tab\./);
-  assert.doesNotMatch(t, /Oct 13: Test Expo/);
+  assert.match(t, /Concessions on their own: 10\.0% labor, \$300 of hourly crew on \$3,000 of sales\. Not in the figures above\. Test Expo at expected sales: enter the actual on the Targets tab\./);
+  assert.match(t, /A salaried manager working an event stays in the store.s salaried labor\./);
   const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: show.weeks, range: show.defaultRange })));
-  assert.match(rows, /Catering Concessions All labor/);
-  assert.match(rows, /\$2,000 \(estimate\)/);
-  assert.match(rows, /\$1,000 \$1,400/);
-  // No show, no note.
-  assert.doesNotMatch(text(render({})), /expected sales\. Enter/);
+  assert.match(rows, /\$2,000 \(estimate\) 10 h, \$200 all-in 10\.0%/);
+  const entered = { ...show, weeks: show.weeks.map((w) => ({ ...w, concessionEstimates: [] })) };
+  assert.doesNotMatch(text(render({}, entered)), /at expected sales/);
+  // No show in the weeks: no line.
+  assert.doesNotMatch(text(render({})), /Concessions on their own/);
+});
+
+test("a show from before the shift type lists its sales with no crew and no %, and draws no line", () => {
+  const show = { weeks: [wk("2030-10-06", "2030-10-12", { concessionSales: 1_000, concessionEstimates: [] })], defaultRange: { from: "2030-10-06", to: "2030-10-06" } };
+  assert.doesNotMatch(text(render({}, show)), /Concessions on their own/);
+  const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: show.weeks, range: show.defaultRange })));
+  assert.match(rows, /\$1,000\s*$/);
 });

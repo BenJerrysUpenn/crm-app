@@ -525,7 +525,7 @@ test("a past week worked exactly as scheduled: the line's in-store side is the L
     const mon = day === MON;
     return {
       day, hours: 10.5 + (mon ? 7 : 0), wages: 160 + (mon ? 110 : 0), catering_premium: mon ? 4 : 0, solo_close: 30,
-      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0, training_hours: 0, training_wages: 0,
+      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0, training_hours: 0, training_wages: 0, concession_hours: 0, concession_wages: 0,
     };
   });
   const [card] = laborVsTarget([WEEK], {
@@ -661,6 +661,13 @@ test("catering crewed on a closed day leaves both sides alone: no target, and it
 // Training (the owner, 2026-12-10): its own shift type and budget, out of the
 // labor line. Trainee and trainer both count; salaried staff do not.
 // ---------------------------------------------------------------------------
+
+test("a Concessions shift is concessions whatever deal it is on: out of the labor line, and no company for a closer", () => {
+  assert.equal(workKind({ ...shift("ten", MON, "10:00", "12:00", " concessions "), deal_id: 9 }, new Set([9])), "concessions");
+  const l = scheduleLabor(input({ shifts: [shift("ten", MON, "16:00", "23:00"), shift("twenty", MON, "17:00", "23:30", "Concessions")] }));
+  close(l.hourlyHours, 7);
+  close(l.labor.total, 70 + 30); // 7h x 10, and the closer still closes alone
+});
 
 test("Training shifts leave the labor line, and neither trainer nor trainee keeps a closer from closing alone", () => {
   assert.equal(workKind({ ...shift("ten", MON, "10:00", "12:00", " training "), deal_id: 9 }, new Set([9])), "training", "whatever deal it is on");

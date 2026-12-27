@@ -67,10 +67,12 @@ test("a punch's work is its shift's: Marketing or a marketing deal's shift is ma
     cateringHours: 3,
     marketingHours: 3,
     trainingHours: 0,
+    concessionsHours: 0,
     inStoreHourlyCost: 105,
     cateringHourlyCost: 45,
     marketingHourlyCost: 45,
     trainingHourlyCost: 0,
+    concessionsHourlyCost: 0,
     salariedHours: 8,
     noRateHours: 2,
   });
@@ -99,10 +101,12 @@ test("a punch with no shift is in-store, except the part overlapping the same pe
     cateringHours: 3 + 2,
     marketingHours: 2,
     trainingHours: 0,
+    concessionsHours: 0,
     inStoreHourlyCost: 12 * 15 + 4 * 20,
     cateringHourlyCost: 5 * 15,
     marketingHourlyCost: 2 * 15,
     trainingHourlyCost: 0,
+    concessionsHourlyCost: 0,
     salariedHours: 0,
     noRateHours: 0,
   });
@@ -142,10 +146,12 @@ test("salaried staff and people with no rate on catering or marketing work: hour
     cateringHours: 3 + 2,
     marketingHours: 2,
     trainingHours: 0,
+    concessionsHours: 0,
     inStoreHourlyCost: 0,
     cateringHourlyCost: 0,
     marketingHourlyCost: 0,
     trainingHourlyCost: 0,
+    concessionsHourlyCost: 0,
     salariedHours: 3 + 3,
     noRateHours: 2,
   });
@@ -267,4 +273,11 @@ test("a Training shift's punches are training, the trainee's and the trainer's; 
   const { weeks } = labourByWeek([punch("sam", 6, 14, 18, 40), punch("kim", 6, 14, 20)], shifts, new Set(), people, WEEK);
   assert.deepEqual([weeks[0].trainingHours, weeks[0].trainingHourlyCost], [8, 4 * 15 + 4 * 20]);
   assert.deepEqual([weeks[0].inStoreHours, weeks[0].inStoreHourlyCost], [2, 2 * 20]);
+});
+
+test("a Concessions shift's punches are concessions, never catering; a salaried manager's hours there are not costed", () => {
+  const shifts = [shift(50, "sam", 6, 14, 18, "Concessions"), shift(51, "gm", 6, 14, 18, "Concessions")];
+  const { weeks } = labourByWeek([punch("sam", 6, 14, 18, 50), punch("gm", 6, 14, 18, 51)], shifts, new Set(), people, WEEK);
+  assert.deepEqual([weeks[0].concessionsHours, weeks[0].concessionsHourlyCost, weeks[0].salariedHours], [8, 4 * 15, 4]);
+  assert.deepEqual([weeks[0].cateringHours, weeks[0].inStoreHours], [0, 0]);
 });

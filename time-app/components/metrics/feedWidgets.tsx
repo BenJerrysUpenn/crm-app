@@ -103,9 +103,9 @@ export function LerWidget({ data, settings }: { data: MetricsData; settings: Wid
     <>
       {lerDetail(true)}
       <p>
-        Weeks run Sunday to Saturday, the same weeks as Labor vs target. Sales and labor are that card&rsquo;s: in-store, delivery,
-        catering and concession sales; all labor with employer taxes and workers&rsquo; comp, hourly and
-        salaried, marketing work and training included. Weekly gross profit is an estimate: sales times one less the COGS % of the last three
+        Weeks run Sunday to Saturday, the same weeks as Labor vs target. Sales and labor are that card&rsquo;s: in-store, delivery and
+        catering sales, with concession sales added; all labor with employer taxes and workers&rsquo; comp, hourly and
+        salaried, marketing work, training and concession crews included. Weekly gross profit is an estimate: sales times one less the COGS % of the last three
         closed months.
       </p>
     </>
