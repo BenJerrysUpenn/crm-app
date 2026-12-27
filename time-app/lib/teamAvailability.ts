@@ -95,11 +95,11 @@ export function cellFor(day: ResolvedDay): Cell {
 }
 
 /**
- * The grid for the week beginning `weekStart` (a Sunday). Every roster person
+ * The grid for the week beginning `weekStart` (a Monday, lib/scheduleWeek.ts). Every roster person
  * gets a row, in roster order, whether or not they have entered anything.
  * `rows` may hold anyone's availability rows; people not on the roster are left
  * out. Pass dated rows from the day before `weekStart` so an overnight block
- * from that Saturday reaches Sunday.
+ * from that Sunday reaches Monday.
  */
 export function buildTeamGrid(roster: RosterPerson[], weekStart: string, rows: AvailabilityRow[]): TeamGrid {
   const dates = weekDates(weekStart);

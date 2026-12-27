@@ -10,8 +10,13 @@
 //     server (lib/reimbursements/routeMiles.ts), never taken from the browser.
 //   * Mileage, a Catering Event: the deal's stored round-trip miles (the
 //     owner, 2026-11-16; ruling 54). Whatever
-//     mileage the browser sends is ignored: mileage_mode 'deal', and the
-//     server reads the miles from the deal (lib/reimbursements/server.ts).
+//     mileage the browser sends is ignored, except mode 'ride' (below):
+//     mileage_mode 'deal', and the server reads the miles from the deal
+//     (lib/reimbursements/server.ts).
+//   * An Uber or Lyft the staff member paid for (the owner, 2026-12-24;
+//     migration 63): mileage mode 'ride', on any Reason. Its fare is paid back
+//     and needs a Receipt, always. It has no miles, tolls or parking: any sent
+//     with it are ignored.
 //   * Tolls and parking: optional amounts on any Reason (3, 4, 8).
 //   * Receipts: the staff member's own uploads. Tolls or parking with no
 //     Receipt needs "Are you sure there is no receipt?" answered yes (9).
@@ -24,6 +29,8 @@ import { cleanRoute, routeEnds } from "./routeMiles.ts";
 import type { ReasonKind } from "./events.ts";
 
 export const CONFIRM_NO_RECEIPT = "Are you sure there is no receipt?";
+/** A ride's fare with no Receipt: unlike tolls and parking, there is no confirming it away. */
+export const RIDE_NEEDS_RECEIPT = "Add the Uber or Lyft receipt. A ride cannot be paid back without it.";
 export const MAX_FILES = 10;
 const MAX_NOTE = 500;
 
@@ -32,7 +39,7 @@ export type ReasonValue = { reason_kind: ReasonKind; event_id: number | null; re
 export type ReimbursementValue = ReasonValue & {
   trip_date: string;
   mileage_mode: MileageMode;
-  /** Typed miles; null in destinations and deal mode until the server works them out. */
+  /** Typed miles, 0 for a ride; null in destinations and deal mode until the server works them out. */
   miles: number | null;
   stops: string[] | null;
   /** Destinations mode's checkboxes; null when the miles are typed. */
@@ -40,6 +47,8 @@ export type ReimbursementValue = ReasonValue & {
   end_at_store: boolean | null;
   tolls_cents: number;
   parking_cents: number;
+  /** What an Uber or Lyft the staff member paid for cost; 0 unless mileage_mode is 'ride'. */
+  ride_fare_cents: number;
   receipt_paths: string[];
   no_receipt_confirmed: boolean;
 };
@@ -94,6 +103,7 @@ export function parseReimbursement(body: unknown, ctx: Ctx): Parsed<Reimbursemen
   if (!trip.ok) return trip;
 
   const m = obj(b.mileage);
+  if (m.mode === "ride") return parseRide(b, reason.value, trip.value, ctx.profileId);
   let mileage: Pick<ReimbursementValue, "mileage_mode" | "miles" | "stops" | "start_at_store" | "end_at_store">;
   if (reason.value.reason_kind === "catering_event") {
     // The deal's round trip, never the browser's miles (the owner, 2026-11-16).
@@ -133,8 +143,35 @@ export function parseReimbursement(body: unknown, ctx: Ctx): Parsed<Reimbursemen
       ...mileage,
       tolls_cents: tolls,
       parking_cents: parking,
+      ride_fare_cents: 0,
       receipt_paths: receipts.value,
       no_receipt_confirmed: confirmed,
+    },
+  };
+}
+
+/** An Uber or Lyft the staff member paid for: the fare and its Receipt, and nothing else to pay. */
+function parseRide(b: Record<string, unknown>, reason: ReasonValue, trip_date: string, profileId: string): Parsed<ReimbursementValue> {
+  const fare = centsFromDollars(b.ride_fare);
+  if (!fare) return { ok: false, error: "Give what the ride cost in dollars, like 18.40." };
+  const receipts = ownPaths(b.receipt_paths, profileId, "receipts");
+  if (!receipts.ok) return receipts;
+  if (receipts.value.length === 0) return { ok: false, error: RIDE_NEEDS_RECEIPT };
+  return {
+    ok: true,
+    value: {
+      ...reason,
+      trip_date,
+      mileage_mode: "ride",
+      miles: 0,
+      stops: null,
+      start_at_store: null,
+      end_at_store: null,
+      tolls_cents: 0,
+      parking_cents: 0,
+      ride_fare_cents: fare,
+      receipt_paths: receipts.value,
+      no_receipt_confirmed: false,
     },
   };
 }

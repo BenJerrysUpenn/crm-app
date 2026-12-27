@@ -23,6 +23,7 @@ import {
 } from "@/lib/coverage";
 import { isMissingInStoreColumn, isMissingTable } from "@/lib/storeHours";
 import { loadStoreHoursSeasons, seasonHoursRows } from "@/lib/storeHoursSeasons";
+import { inactiveIdsAmong, openIfInactive } from "@/lib/inactiveShifts";
 
 /**
  *  - "ok"            — the check ran; `gaps` empty means every staffed hour is covered.
@@ -89,6 +90,13 @@ export async function checkLiveWeekCoverage(supabase: SupabaseClient, weekStart:
     if (otherFailure) return { status: "unavailable" };
     if (notMigrated) return { status: "not_migrated" };
 
+    // A shift on someone who is no longer on the schedule covers nothing, the
+    // same as an open shift (lib/inactiveShifts.ts). An unreadable answer is
+    // reported as unavailable, never as a pass.
+    const liveShifts = (shifts.data ?? []) as CoverageShift[];
+    const inactive = await inactiveIdsAmong(supabase, liveShifts.map((s) => s.employee_id));
+    if (!inactive) return { status: "unavailable" };
+
     const result = checkWeekCoverage({
       weekStart,
       storeHours: [...((hours.data ?? []) as StoreHoursRow[]), ...seasonHoursRows(seasons.seasons)],
@@ -99,7 +107,7 @@ export async function checkLiveWeekCoverage(supabase: SupabaseClient, weekStart:
         name: t.name,
         in_store: t.in_store !== false,
       })) satisfies ShiftTypeCoverage[],
-      shifts: shiftsTouchingWeek((shifts.data ?? []) as CoverageShift[], weekStart),
+      shifts: shiftsTouchingWeek(openIfInactive(liveShifts, inactive), weekStart),
       closedRanges: closed.error ? [] : ((closed.data ?? []) as ClosedDateRange[]),
       // PostgREST returns numeric columns as strings.
       staffing: staffing.error

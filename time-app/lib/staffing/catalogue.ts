@@ -327,7 +327,7 @@ export function offboardingSteps(f: OffboardingForm): StepSpec[] {
       key: "mark_inactive",
       mode: "auto",
       label: `Withers-time: mark inactive, last day ${f.last_day}`,
-      detail: { lines: ["Sets active = false and last_day on the profile. They drop off the schedule and reminders."] },
+      detail: { lines: ["Sets active = false and last_day on the profile. They drop off the schedule and reminders, and their upcoming shifts become open shifts."] },
     },
   ];
   if (has("fob")) {

@@ -75,7 +75,7 @@ export function linkedCalendarEventId(deal: { calendar_event_id: string | null }
  *   day_before_draft_sent_at the day-before email went for the old date; the
  *                            sweep drafts one per event only while it is unset
  *   coi_sent_at              the certificate's description names the old date
- *                            (lib/coi.ts); unset, the COI panel asks again
+ *                            (lib/coi.ts); unset, the COI button turns red again
  */
 export const CLEARED_FOR_NEW_DATE = {
   picklist_docx_path: "picklist",

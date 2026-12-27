@@ -7,7 +7,9 @@
 //   * each email comes back whole (the literal), with the mailbox's own
 //     received time;
 //   * a refused login throws with the server's words and never the password;
-//   * no match means no fetch.
+//   * no match means no fetch;
+//   * with several machines to go through, the first that reaches Gmail is
+//     used, and only when none does is the mailbox unreadable.
 //
 //   npm test        (node --test; Node runs TypeScript directly)
 
@@ -21,7 +23,7 @@ import { loadAppModule } from "../testing/fakeSupabase.ts";
 import type * as Mail from "./mail.ts";
 
 const mail = await loadAppModule<typeof Mail>("lib/cakeOrders/mail.ts");
-const { headerOf, imapDate, imapMailbox, imapQuote, mailRoute, throughSsh } = mail;
+const { headerOf, imapDate, imapMailbox, imapQuote, mailRoutes, throughSsh } = mail;
 
 const PASSWORD = "abcd efgh ijkl mnop";
 const EMAIL_1 = "From: Someone <a@example.test>\r\nSubject: =?UTF-8?B?Q2FrZSDwn46C?=\r\nMessage-ID: <one@example.test>\r\n\r\nFirst body\r\n";
@@ -38,11 +40,14 @@ type Fake = { commands: string[]; port: number };
 /**
  * A scripted Gmail: `loginOk` decides LOGIN; `uids` is what SEARCH finds;
  * `greeting` replaces its hello; `byeOnLogout` hangs up on LOGOUT without
- * finishing the command, as a server may.
+ * finishing the command, as a server may; `onLogin` runs as LOGIN arrives.
  */
-async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: string; byeOnLogout?: boolean } = {}): Promise<Fake> {
+async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: string; byeOnLogout?: boolean; onLogin?: () => void } = {}): Promise<Fake> {
   const fake: Fake = { commands: [], port: 0 };
   server = createServer((sock: Socket) => {
+    sock.on("error", () => {
+      /* a connection the job did not need, dropped before it read our hello */
+    });
     sock.write(`${opts.greeting ?? "* OK Gimap ready"}\r\n`);
     let buf = "";
     sock.on("data", (chunk) => {
@@ -55,6 +60,7 @@ async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: 
         const cmd = rest.join(" ");
         fake.commands.push(cmd);
         if (cmd.startsWith("LOGIN")) {
+          opts.onLogin?.();
           sock.write(opts.loginOk === false ? `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n` : `${tag} OK authenticated\r\n`);
         } else if (cmd.startsWith("LIST")) {
           sock.write('* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\All \\HasNoChildren) "/" "[Gmail]/All Mail"\r\n');
@@ -86,7 +92,7 @@ async function fakeGmail(opts: { loginOk?: boolean; uids?: number[]; greeting?: 
   return fake;
 }
 
-const reader = (fake: Fake) => imapMailbox({ user: "owner@example.test", password: PASSWORD, connect: () => connect(fake.port, "127.0.0.1") });
+const reader = (fake: Fake) => imapMailbox({ user: "owner@example.test", password: PASSWORD, routes: [{ name: "fake", open: () => connect(fake.port, "127.0.0.1") }] });
 
 test("logs in, opens All Mail read only, searches with X-GM-RAW and peeks at each email whole", async () => {
   const fake = await fakeGmail();
@@ -127,7 +133,7 @@ test("a server that never answers times out", async () => {
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
-  const r = imapMailbox({ user: "u", password: "p", connect: () => connect(port, "127.0.0.1"), timeoutMs: 200 });
+  const r = imapMailbox({ user: "u", password: "p", routes: [{ name: "fake", open: () => connect(port, "127.0.0.1") }], timeoutMs: 200 });
   await assert.rejects(r.search("x"), /did not answer/);
 });
 
@@ -174,7 +180,7 @@ test("IMAP dates and headers", () => {
   assert.equal(headerOf(EMAIL_2, "Message-ID"), "");
 });
 
-// --- through the Dell: `ssh -W imap.gmail.com:993 <host>` ------------------
+// --- through a home machine: `ssh -W imap.gmail.com:993 <host>` ----------
 
 /** A stand-in ssh: its pipes are one plain socket to the fake server. */
 function fakeSsh(port: number) {
@@ -195,7 +201,7 @@ function fakeSsh(port: number) {
 test("through ssh: runs ssh -W to Gmail's IMAP port via the named host, reads the mailbox, then ends ssh", { timeout: 5000 }, async () => {
   const fake = await fakeGmail();
   const ssh = fakeSsh(fake.port);
-  const box = imapMailbox({ user: "owner@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }) });
+  const box = imapMailbox({ user: "owner@example.test", password: PASSWORD, routes: [{ name: "dell-imap", open: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }) }] });
   const got = await box.search("to:orders@example.test");
   assert.equal(got.length, 2);
   assert.deepEqual(ssh.calls, [{ command: "ssh", args: ["-W", "imap.gmail.com:993", "dell-imap"] }]);
@@ -210,7 +216,7 @@ test("through ssh: an ssh that cannot start fails the read with that reason", as
     setTimeout(() => events.emit("error", new Error("spawn ssh ENOENT")), 5);
     return child;
   } };
-  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }), timeoutMs: 2000 });
+  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, routes: [{ name: "dell-imap", open: throughSsh("dell-imap", { spawn: ssh.spawn, secure: (p) => p }) }], timeoutMs: 2000 });
   await assert.rejects(box.search("x"), /ssh to dell-imap could not start: spawn ssh ENOENT/);
 });
 
@@ -227,7 +233,7 @@ test("through ssh: without a stand-in, the ssh pipe carries TLS that names imap.
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const ssh = fakeSsh((server.address() as { port: number }).port);
-  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, connect: throughSsh("dell-imap", { spawn: ssh.spawn }), timeoutMs: 2000 });
+  const box = imapMailbox({ user: "u@example.test", password: PASSWORD, routes: [{ name: "dell-imap", open: throughSsh("dell-imap", { spawn: ssh.spawn }) }], timeoutMs: 2000 });
   await assert.rejects(box.search("x"));
   assert.equal(seen[0], 0x16, "a TLS handshake record");
   assert.ok(seen.includes(Buffer.from("imap.gmail.com")), "the handshake names imap.gmail.com");
@@ -239,15 +245,76 @@ test("through ssh: a host that could be read as an ssh option is refused", () =>
   assert.throws(() => throughSsh(""), /not an ssh host name/);
 });
 
-test("the route: CAKE_ORDERS_IMAP_SSH unset or blank goes straight to Gmail; a host goes through it; a bad one is named", async () => {
-  assert.equal(mailRoute({}), undefined);
-  assert.equal(mailRoute({ CAKE_ORDERS_IMAP_SSH: "  " }), undefined);
-  assert.throws(() => mailRoute({ CAKE_ORDERS_IMAP_SSH: "-oProxyCommand=evil" }), /^Error: CAKE_ORDERS_IMAP_SSH: not an ssh host name/);
+test("the routes: CAKE_ORDERS_IMAP_SSH unset or blank goes straight to Gmail; a host goes through it; a bad one is named", async () => {
+  assert.equal(mailRoutes({}), undefined);
+  assert.equal(mailRoutes({ CAKE_ORDERS_IMAP_SSH: "  " }), undefined);
+  assert.throws(() => mailRoutes({ CAKE_ORDERS_IMAP_SSH: "home-a,-oProxyCommand=evil" }), /^Error: CAKE_ORDERS_IMAP_SSH: not an ssh host name: "-oProxyCommand=evil"/);
+  assert.deepEqual(mailRoutes({ CAKE_ORDERS_IMAP_SSH: " home-a, home-b home-c," })?.map((r) => r.name), ["home-a", "home-b", "home-c"]);
   const fake = await fakeGmail();
   const ssh = fakeSsh(fake.port);
-  const connect = mailRoute({ CAKE_ORDERS_IMAP_SSH: " dell-imap " }, { spawn: ssh.spawn, secure: (p) => p });
-  assert.ok(connect);
-  const got = await imapMailbox({ user: "owner@example.test", password: PASSWORD, connect }).search("to:orders@example.test");
+  const routes = mailRoutes({ CAKE_ORDERS_IMAP_SSH: " dell-imap " }, { spawn: ssh.spawn, secure: (p) => p });
+  assert.ok(routes);
+  const got = await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("to:orders@example.test");
   assert.equal(got.length, 2);
-  assert.deepEqual(ssh.calls[0].args, ["-W", "imap.gmail.com:993", "dell-imap"]);
+  assert.deepEqual(ssh.calls.map((c) => c.args), [["-W", "imap.gmail.com:993", "dell-imap"]]);
+});
+
+/** Home machines by what each does with the connection; `ended` lists the ones whose ssh was ended. */
+function homes(port: number, does: Record<string, "relays" | "refuses" | "is silent" | "answers wrongly">) {
+  const ended: string[] = [];
+  const spawn = (_command: string, args: string[]) => {
+    const host = args[2];
+    const kill = () => ended.push(host);
+    const once = () => undefined;
+    if (does[host] === "relays") {
+      const sock = connect(port, "127.0.0.1");
+      return { stdin: sock, stdout: sock, kill, once };
+    }
+    const stdout = new PassThrough();
+    if (does[host] === "refuses") stdout.end();
+    if (does[host] === "answers wrongly") stdout.write("* BYE not here\r\n");
+    return { stdin: new PassThrough(), stdout, kill, once };
+  };
+  const routes = mailRoutes({ CAKE_ORDERS_IMAP_SSH: Object.keys(does).join(",") }, { spawn, secure: (p) => p });
+  return { ended, routes };
+}
+
+test("several machines: the mail is read through the one that reaches Gmail, whatever is wrong with the others and wherever it is listed", { timeout: 5000 }, async () => {
+  for (const does of [
+    { off: "refuses", hung: "is silent", wrong: "answers wrongly", up: "relays" },
+    { up: "relays", wrong: "answers wrongly", hung: "is silent", off: "refuses" },
+  ] as const) {
+    const fake = await fakeGmail();
+    const { ended, routes } = homes(fake.port, does);
+    const got = await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("x");
+    assert.equal(got.length, 2);
+    assert.equal(fake.commands.filter((c) => c.startsWith("LOGIN")).length, 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([...new Set(ended)].sort(), ["hung", "off", "up", "wrong"], "no ssh is left running");
+    server?.close();
+  }
+});
+
+test("several machines that all work: one login, not one each", async () => {
+  const fake = await fakeGmail();
+  const { routes } = homes(fake.port, { a: "relays", b: "relays", c: "relays" });
+  assert.equal((await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("x")).length, 2);
+  assert.equal(fake.commands.filter((c) => c.startsWith("LOGIN")).length, 1);
+});
+
+test("several machines: the ones not used are closed before the login is sent", async () => {
+  let endedAtLogin: string[] = [];
+  const fake = await fakeGmail({ onLogin: () => (endedAtLogin = [...ended]) });
+  const { ended, routes } = homes(fake.port, { hung: "is silent", up: "relays", wrong: "answers wrongly" });
+  await imapMailbox({ user: "owner@example.test", password: PASSWORD, routes }).search("x");
+  assert.deepEqual(endedAtLogin.sort(), ["hung", "wrong"]);
+});
+
+test("several machines, none reaching Gmail: the error says what happened at each", async () => {
+  const { routes } = homes(0, { off: "refuses", hung: "is silent", wrong: "answers wrongly" });
+  await assert.rejects(imapMailbox({ user: "u@example.test", password: PASSWORD, routes, timeoutMs: 1000 }).search("x"), {
+    message:
+      "no route reached the mailbox: off: the mail server closed the connection; " +
+      "hung: the mail server did not answer within 1s; wrong: IMAP greeting: * BYE not here",
+  });
 });

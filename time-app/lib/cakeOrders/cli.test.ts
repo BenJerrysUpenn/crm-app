@@ -11,7 +11,7 @@
 //     Vault or the database unreadable, migration 54 not applied, or a failed
 //     step: exit 1 with the reason;
 //   * a bad argument, no DATABASE_URL, no CAKE_ORDERS_ORDER_ADDRESS or a
-//     CAKE_ORDERS_IMAP_SSH that is not an ssh host name: exit 2.
+//     CAKE_ORDERS_IMAP_SSH with a bad ssh host name: exit 2.
 // Stand-ins: the in-memory store, the mailbox, Slack's Web API at the HTTP
 // boundary, and an AskClaude.
 //
@@ -135,7 +135,7 @@ const SKIPPED = "[cake-orders] skipped Olo order 47729604891115532: no cake on i
 
 test("a run reads the mailbox with the Vault login, says what it read, exits 0, and prints no secret", async () => {
   assert.equal(await runCakeOrderCli([], deps("12:05")), 0);
-  assert.deepEqual(logins, [{ user: MAIL_USER, password: MAIL_PASSWORD, connect: undefined }]);
+  assert.deepEqual(logins, [{ user: MAIL_USER, password: MAIL_PASSWORD, routes: undefined }]);
   assert.deepEqual(out, ["[cake-orders] 2026-11-04 12:05, mail 3 read, 0 custom cake orders, 2 not custom cake, 1 not readable: nothing due", SKIPPED]);
   assert.deepEqual(errs, []);
   assert.deepEqual(posts, []);
@@ -230,12 +230,12 @@ test("a bad argument, no DATABASE_URL or no order address exits 2", async () => 
   assert.deepEqual(posts, []);
 });
 
-test("CAKE_ORDERS_IMAP_SSH set: the mailbox is opened with the Vault login and a connection through that host", async () => {
-  assert.equal(await runCakeOrderCli([], deps("12:05", { ...ENV, CAKE_ORDERS_IMAP_SSH: "dell-imap" })), 0);
+test("CAKE_ORDERS_IMAP_SSH set: the mailbox is opened with the Vault login and a route through each host it lists", async () => {
+  assert.equal(await runCakeOrderCli([], deps("12:05", { ...ENV, CAKE_ORDERS_IMAP_SSH: "home-a,home-b" })), 0);
   assert.equal(logins.length, 1);
   assert.equal(logins[0].user, MAIL_USER);
   assert.equal(logins[0].password, MAIL_PASSWORD);
-  assert.equal(typeof logins[0].connect, "function");
+  assert.deepEqual(logins[0].routes?.map((r) => r.name), ["home-a", "home-b"]);
 });
 
 test("a follow-up that went out is printed in the run's line", async () => {

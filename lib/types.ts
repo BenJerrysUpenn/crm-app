@@ -50,7 +50,7 @@ export type Deal = {
   coi_required: number | null;
   coi_sent_at: string | null;
   // Billing address — the certificate-holder fallback when venue_address is
-  // blank (lib/coi.ts composeBillingAddress).
+  // blank (lib/coi.ts buildCoiAnswers).
   billing_street: string | null;
   billing_city: string | null;
   billing_state: string | null;

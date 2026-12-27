@@ -245,7 +245,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener and Marketing.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -257,6 +257,15 @@ Marketing already exists in the live database. Any other environment gets it by
 running `supabase/migration_22.sql` in the Supabase SQL editor (after
 `migration_21.sql`). It only inserts the row if it is missing, so it is safe to
 re-run.
+
+**Training** is for the trainee and the trainer: put each of them on a Training
+shift. Neither counts as running the store, so *Check week* still asks for
+someone on an in-store shift at the same time. Training hours stay out of the
+hourly labor target and Labor vs target, and count against the training budget
+on the Targets tab instead (salaried and overhead staff never do; the training
+line names them). Set each
+trainee's and trainer's pay type on the Team page: the training line leaves out
+anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
 
 
 ---
@@ -271,6 +280,8 @@ The app always shows notifications in the in-app bell (the little bell in the to
 2. From the Twilio console copy your **Account SID**, **Auth Token**, and the **phone number** you bought.
 3. In the Vercel **time** project, **Settings → Environment Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
 4. Make sure each employee's phone number is filled in on the Team page.
+
+If Twilio or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
 
 ### Email (Resend)
 
@@ -298,7 +309,8 @@ message the person yourself.
    (after `migration_37.sql`). It adds the queue and the once-a-day record.
    `supabase/migration_48.sql` (after `migration_47.sql`) adds the Removed
    lines, the schedulers' availability email and weekly repeat-until dates
-   below.
+   below. Its availability claim fails on every run until
+   `supabase/migration_55.sql` (after `migration_54.sql`) is also run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
    (Part 8). It goes out on that check's first run at or after 8pm, once per
    person per day. If the check does not run between 8pm and midnight (the Mac
@@ -315,7 +327,9 @@ When someone changes their own availability (a day, a week, copy last week, a
 weekly block, or removing one), each scheduler sees it on their bell straight
 away, and at 8pm New York time gets **one email** listing who changed their
 availability and which dates or weekdays, for example
-`Sam Lee: Tue, Oct 13 · every Thursday`. No changes, no email. The schedulers
+`Sam Lee: Tue, Oct 13 · every Thursday`. A date already gone by when the email
+goes out is left out (an "every Thursday" change always stays). No changes, no
+email. The schedulers
 are every owner plus every manager on the schedule, leaving out anyone archived
 or banned. Time-off requests keep their own alert, and a scheduler is not told
 of their own changes. It rides the same `missed-clockins` check, once a day.

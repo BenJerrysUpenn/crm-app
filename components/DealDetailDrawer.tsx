@@ -11,6 +11,7 @@ import {
 } from "@/lib/dateFormat";
 import { calledAtFormValue, callEditBody } from "@/lib/callLog";
 import { createClient } from "@/lib/supabase/client";
+import { saveDealEdits } from "@/lib/dealUpdate";
 import { lastPicklistFailure } from "@/lib/picklistJob";
 import {
   FLAVOR_NAMES,
@@ -48,7 +49,7 @@ import {
   removeNamedDiscount,
 } from "@/lib/namedDiscounts";
 import MessageTimeline from "./MessageTimeline";
-import CoiPanel from "./CoiPanel";
+import CoiButton from "./CoiButton";
 import SnoozeControl from "./SnoozeControl";
 import ReferralPanel from "./ReferralPanel";
 import EventChangeDialog, { type EventChangeMode } from "./EventChangeDialog";
@@ -155,23 +156,27 @@ export default function DealDetailDrawer({
   // and the note line the last change appended.
   const [eventDialog, setEventDialog] = useState<EventChangeMode | null>(null);
   const [eventMessage, setEventMessage] = useState<string | null>(null);
+  // The Certificate of Insurance popup (components/CoiButton.tsx).
+  const [coiOpen, setCoiOpen] = useState(false);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      // Escape closes the reschedule / cancel dialog first, not the drawer.
+      // Escape closes an open dialog first, not the drawer.
       if (eventDialog) setEventDialog(null);
+      else if (coiOpen) setCoiOpen(false);
       else onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, eventDialog]);
+  }, [onClose, eventDialog, coiOpen]);
 
   // Reset local edits when the deal switches.
   useEffect(() => {
     setEdits({});
     setError(null);
     setQuoteJob(null);
+    setCoiOpen(false);
   }, [deal.id]);
 
   // Load the deal's latest picklist job.
@@ -278,35 +283,26 @@ export default function DealDetailDrawer({
     setEdits((prev) => ({ ...prev, [key]: value }));
   }
 
+  // The deal's payment status changed outside this editor (the card's pill,
+  // or the Event Complete ask's "It's paid in full"): an unsaved pick here is
+  // older than it, so drop it rather than let Save write it back.
+  useEffect(() => {
+    setEdits((prev) => {
+      if (!("payment_status" in prev)) return prev;
+      const { payment_status: _stale, ...rest } = prev;
+      return rest;
+    });
+  }, [deal.payment_status]);
+
   async function save() {
     if (!hasChanges || saving) return;
     setError(null);
     setSaving(true);
-    const updates: Record<string, unknown> = {
-      ...edits,
-      updated_at: new Date().toISOString(),
-    };
-    // Keep cart_service column in sync with whether "Ice Cream Cart"
-    // is present in the extras list. They're stored separately but
-    // semantically the same signal; without this sync the staff math
-    // keeps forcing min 2 staff on a deal where the cart was removed.
-    if ("extras" in edits) {
-      const extrasStr =
-        typeof edits.extras === "string" ? edits.extras : current.extras ?? "";
-      const hasCart = /ice\s*cream\s*cart/i.test(extrasStr);
-      updates.cart_service = hasCart ? 1 : 0;
-    }
-    const { error } = await supabase
-      .from("deals")
-      .update(updates)
-      .eq("id", deal.id);
+    const saved = await saveDealEdits(supabase, deal, edits);
     setSaving(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    onDealUpdate?.({ ...deal, ...edits, updated_at: String(updates.updated_at) } as Deal);
-    setEdits({});
+    if (saved.deal) onDealUpdate?.(saved.deal);
+    setEdits(saved.edits);
+    setError(saved.message);
   }
 
   function discard() {
@@ -839,10 +835,10 @@ export default function DealDetailDrawer({
             }`}
           >
             <div className="px-5 py-4 space-y-5">
-              {/* COI panel (bj-finance #343). Renders only on deals whose
-                  coi_required is set; assembles the Hartford certificate
-                  request from the persisted deal and stamps coi_sent_at. */}
-              <CoiPanel deal={deal} onDealUpdate={onDealUpdate} />
+              {/* Certificate of Insurance (withers-ventures-home #795): one
+                  button on deals with coi_required = 1, red while needed,
+                  green once sent; it opens the request popup. */}
+              <CoiButton deal={deal} onDealUpdate={onDealUpdate} open={coiOpen} onOpenChange={setCoiOpen} />
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">

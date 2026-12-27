@@ -1,4 +1,4 @@
-import { ADJUSTMENT_FIELDS, FIELD_LABEL, approverAction } from "@/lib/reimbursements/lifecycle";
+import { ADJUSTMENT_FIELDS, FIELD_LABEL, adjustableFields, approverAction } from "@/lib/reimbursements/lifecycle";
 import { CHANGED, approverContext } from "@/lib/reimbursements/approverRoute";
 import { centsFromDollars, fieldCents } from "@/lib/reimbursements/money";
 import { BUCKET } from "@/lib/reimbursements/submission";
@@ -15,7 +15,7 @@ export const fetchCache = "force-no-store";
 const MAX_NOTE = 300;
 
 // POST /api/payroll/reimbursements/:id/adjust
-// Body: { field: "mileage" | "tolls" | "parking", amount, note, evidence_path }
+// Body: { field: "mileage" | "tolls" | "parking" | "ride_fare", amount, note, evidence_path }
 //
 // An Adjustment (bj-finance #210, rulings 29, 34-36): an Approver changes one
 // amount of a Submitted or Approved Travel Reimbursement, backed by an evidence
@@ -23,7 +23,8 @@ const MAX_NOTE = 300;
 // and a one-line note. The old amount is kept in travel_reimbursement_adjustments
 // and shown beside the new one; the employee is told old, new and the note. The
 // mileage amount replaces the computed one (mileage_cents_override). The
-// evidence never goes to receipts@.
+// evidence never goes to receipts@. An Uber or Lyft the staff member paid for
+// has only its fare to adjust, to more than $0.00: one not to be paid is rejected.
 //
 // The amount and its Adjustment are written together by migration 37's
 // adjust_travel_reimbursement(), and only if the row is still as this Approver
@@ -35,7 +36,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json({ error: "Managers only" }, { status: 403 });
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const field = ADJUSTMENT_FIELDS.find((f) => f === body?.field);
-  if (!field) return NextResponse.json({ error: "Pick the amount to adjust: mileage, tolls or parking." }, { status: 400 });
+  if (!field) return NextResponse.json({ error: "Pick the amount to adjust: mileage, tolls, parking or an Uber or Lyft fare." }, { status: 400 });
   const newCents = centsFromDollars(body?.amount);
   if (newCents == null || (typeof body?.amount === "string" && body.amount.trim() === ""))
     return NextResponse.json({ error: "Give the new amount in dollars, like 5.00." }, { status: 400 });
@@ -53,6 +54,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
 
   const step = approverAction("adjust", row.status, { subject, actor: me });
   if (!step.ok) return NextResponse.json({ error: step.error }, { status: step.forbidden ? 403 : 409 });
+
+  if (!adjustableFields(row).includes(field))
+    return NextResponse.json({ error: `This Travel Reimbursement has no ${FIELD_LABEL[field]} to adjust.` }, { status: 400 });
+  if (field === "ride_fare" && newCents === 0)
+    return NextResponse.json({ error: "A ride cannot be adjusted to $0.00. Reject it instead, and say why." }, { status: 400 });
 
   // Mileage with no rate for the trip date has no computed amount: it was $0.00.
   const oldCents = fieldCents(row.amounts, field) ?? 0;

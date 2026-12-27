@@ -114,6 +114,15 @@ with `is_probable_bot` true so counts can leave them out. The code lookup and th
 `SUPABASE_SERVICE_ROLE_KEY` and never delay or block the redirect. Tables:
 `supabase/crm/010_short_link_clicks.sql`.
 
+### Enquiries queue (`/enquiries`, withers-ventures-home #251 CH-22)
+Catering emails in a new thread that the sweep cannot match to a deal sit in
+`non_form_candidates` (Catering-Manager migration 031, no RLS policy) until a human
+decides. `/enquiries` lists the `status = 'new'` rows, oldest first, read server-side
+through the service-role admin client (`lib/nonFormCandidates.ts`), never from a browser
+session. Dismiss (`POST /api/enquiries/:id/dismiss`) sets `dismissed` only where the row is
+still `new`, so it never overwrites a bless and a repeat is a no-op; the card leaves at
+once and returns with a toast if the write fails. There is no Bless action yet.
+
 ## Supabase setup required
 The web app assumes the following are already done in Supabase:
 
@@ -142,7 +151,39 @@ update (`buildStagePatch` in `lib/dealUpdate.ts`):
 3. `updated_at` = current ISO timestamp
 
 A stage move does not change `payment_status`. A person records payment with the
-card's deposit/paid pill or the drawer.
+card's deposit/paid pill or the drawer. Both end in `writePaymentStatus`
+(`lib/dealUpdate.ts`; the drawer through `saveDealEdits`), which writes the status and a `payment_status` row in
+`deal_events` under the same rules as a stage move below (old value read from the
+row, update guarded on it, a status the deal already has writes nothing). The
+drawer's Payment status is saved on its own, first; its other fields follow in one update.
+
+### Who a server route writes as (withers-ventures-home #875)
+A route that writes with the service-role admin client after its sign-in check
+builds it as `createAdminClient({ signedInAs: user.email })` (`lib/supabase/admin.ts`).
+That sends `X-Bj-Actor: crm:<email>` on every request, which crm/018's deal
+trace stores as `row_audit.actor_tag`, so a deal change the route makes for a
+person is told apart from the catering automations and from raw SQL. The
+drawer, board and calendar write with the person's own session, which the trace
+names by `actor_uid`. withers-ventures-home's `pool/jobs/hand_edits.py` reads
+both as a person: a person's change to a field an automation owns (amount
+paid, quote totals, a payment status the Square ingest set, picklist values)
+becomes a `hand_edit` row in the deviation log; a stage move does not.
+
+### Moving a deal to Event Complete asks first (withers-ventures-home #866)
+Once a deal is at Event Complete nothing chases its balance, so a move there of a
+deal that is not Paid in Full asks before it moves. The ask reads the deal's payment status from the row, then offers:
+
+1. **It's paid in full**: marks it Paid in Full (`writePaymentStatus`), then moves
+   it to Event Complete (`writeStageChange`). If the payment write fails, nothing moves.
+2. **Marketing event or comp**: moves it to Closed Marketing Event instead. No payment is recorded.
+3. **Cancel**: the deal stays where it was.
+
+Both writes land in `deal_events` under the signed-in person. Every move a person
+makes goes through the ask: the board's drag and drawer stage list
+(`KanbanBoard`), and the calendar's drawer (`CalendarView`), each through
+`useEventCompleteAsk` (`components/EventCompleteAsk.tsx`; rules in
+`lib/eventCompleteAsk.ts`). No server route moves a deal to Event Complete
+(`tests/eventCompleteAsk.test.ts` checks all three).
 
 `writeStageChange` also appends `deal_events` rows for the move (`stage`, plus
 `is_active` when it changed), in the shape Catering-Manager's `db.update_deal`
@@ -159,6 +200,34 @@ fail. Nothing in the app reads it either (bj-finance #466).
 
 Updates are optimistic: the card moves immediately, and rolls back with a toast
 if the write fails.
+
+## Deal change trace (crm/018)
+`supabase/crm/018_deal_trace.sql` (withers-ventures-home #874) puts a trigger on
+`deals` that writes every change to `public.row_audit`, the table time-app
+migration 25 keeps for shifts and time entries: `table_name = 'deals'`, the whole
+row on INSERT and DELETE, and on UPDATE only the columns that changed (plus `id`),
+before and after. A write that changes nothing, or only `updated_at`, writes no
+row. `deal_events` stays as it is: it holds what code chose to log; the trace holds
+every write, including SQL typed straight into the database.
+
+Each row says who wrote it as far as the database can tell: `actor_uid` and
+`actor_role` from the JWT (a person's own session names them), `db_role` (the role
+the statement ran as), `app_name` (the connection's `application_name`), and
+`actor_tag`, a name the writer gives itself with
+`select set_config('bj.actor', '<name>', true)` inside its transaction, or with an
+`X-Bj-Actor` header on a service-role PostgREST request. Never set it with a session
+`SET` on the pooler. Nothing sets a tag yet, so writes through the Supabase pooler
+(the catering automations, and anyone's psql) all read `postgres` / `Supavisor`.
+
+Apply by hand after time-app migration 25; check with `018_deal_trace_verify.sql`
+(writes a test deal inside a transaction it rolls back); undo with
+`018_deal_trace_down.sql`, which keeps the trace rows and drops `app_name` and
+`actor_tag`.
+`scripts/db-checks/verify_018.sh` runs up, verify, down and up again on a
+throwaway local Postgres, and also checks what the verify file cannot on live: a
+refused trace insert, or JWT claims or request headers the trigger cannot read,
+never stops the deal write, and the down restores the schema
+exactly and keeps the trace rows.
 
 ## Filtering
 The board loads `archived = 0` rows only. Archived deals (9.5k+ historical rows)
@@ -219,13 +288,39 @@ the worker's `RuntimeError: Picklist refused to render: #<n>: ` prefixes are in
 `lastPicklistFailure` (`lib/picklistJob.ts`). A picklist job's `error_message` is not also shown
 in the generic banner.
 
-## COI panel (deal drawer)
-`components/CoiPanel.tsx` renders on deals with `coi_required = 1` and assembles the
-Hartford certificate request from the deal (`buildCoiRequest` in `lib/coi.ts`). It never
-submits to The Hartford; the human sends. Its only write is `coi_sent_at` plus
-`updated_at` in one `deals` update (it never touches `stage`). A COI is urgent when
-required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the
-same window as Catering-Manager `revive.coi_required_unsent`.
+## Certificate of Insurance button (deal drawer, withers-ventures-home #795)
+Deals with `coi_required = 1` show one **Certificate of Insurance** button at the top of the
+details column (`components/CoiButton.tsx`): red while a certificate is needed, green once
+`coi_sent_at` is stamped. Its label carries the newest request's stage (Requested, Sending to
+Hartford, Waiting for Hartford, Draft ready in Gmail, Failed: open to retry). A COI is urgent when
+required, unsent and the event is 0 to 14 days out (`COI_URGENT_WINDOW_DAYS`), the same window as
+Catering-Manager `revive.coi_required_unsent`; the popup then says the event is close.
+
+The button opens a popup (Escape closes it before the drawer) with:
+- **Hartford's own request fields**, pre-filled by `buildCoiAnswers` (`lib/coi.ts`): holder name
+  from `venue_name`, else `company`, wrapped onto up to 3 lines of 39 characters; street, city,
+  state and ZIP parsed from `venue_address` by `parseUsAddress`, else taken from `billing_*` (the
+  two are never mixed, and a part that cannot be found stays empty); written contract Yes, holder
+  Other, wording Additional Insured. `coiAnswerProblems` lists what blocks a request (empty or
+  over-long name line, empty street or city, a state not in the list, a ZIP that is not 5 or 5-4
+  digits, a ticked job description or custom wording with no text). Custom wording sends the
+  request to Hartford's review, hours to days.
+- **Request COI**: inserts a `pending` row in `coi_requests` (`supabase/crm/015_coi_requests.sql`,
+  writes in `lib/coiRequests.ts`) with `answers` as `finalizeCoiAnswers` stores them. Off while the
+  form has a problem or the deal already has an open request (pending, submitting or
+  waiting_certificate; a unique index allows one per deal).
+- **Progress** of the deal's newest request, re-read every 4 seconds while the popup is open
+  (`coiProgressLines`), and **Cancel this request** while it is pending or waiting for the
+  certificate (the only update managers may make).
+- **Mark COI sent** and its Undo, unchanged: one `deals` update of `coi_sent_at` plus `updated_at`
+  (`buildCoiSentPatch`), never `stage`; clearing asks for confirmation.
+
+The Dell `coi-worker` (withers-ventures-home `agent-chrome/`) takes each pending request as the
+database owner, submits Hartford's form with delivery to admin@ only, waits for the certificate
+in the catering mailbox (days, if Hartford reviews custom wording), and IMAP-appends a reply draft
+on the deal's thread with the PDF attached. Nothing is sent to the customer by the app or the
+worker. Until crm/015 is applied the popup says requesting is not switched on yet; the fields and
+Mark COI sent still work.
 
 ## Reschedule event and Cancel event (deal drawer)
 Two buttons on deals at Booked Unpaid, Booked Paid or Closed Marketing Event. The dialog reads
@@ -362,6 +457,12 @@ sequences (crm/013) or of the loop's tables is said in a notice at the top, neve
 Which lane a mailbox belongs to is decided only in `console/mailboxLanes.ts`: `handLane` for the
 mailbox panels, `loopLane` for the loop sender's own mailboxes.
 
+The Limits panel lists who unsubscribed after a loop email in the last 7 days (`unsubscribedAfter` in
+`console/loopLive.ts`): of the loop's sends in those days, those whose person unsubscribed after the send. An
+unsubscribe with no loop send before it (an Apollo sequence, a hand-run lane) is not counted. It is information
+only: an unsubscribe never stops the loop, because mailbox health depends on spam complaints and bounces, which the
+mailbox health governor watches (Catering-Manager #181).
+
 A draft's `assigned_by` is `baseline_quota`, `thompson` or `human` (a human try: a person scheduled it by hand on a
 date she chose, in her approved words); `buildLoopLive` words the "why this email" pick from it, and any other value reads as
 drawn. `EmailBody` shows the draft body with the sender-time token `{sender_first}` replaced by "(the coordinator who
@@ -418,19 +519,23 @@ views in the browser's localStorage. Sales targets come only from `public.sales_
 (migration 39): there is no copy in the page code, and when the read fails the sales widget
 draws no target or pace and says so. Cash, in-store sales, wages and closed months wait on the
 bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/laborTarget.ts`)
-reads `labor_daily_actuals` (migrations 46, 59 and 60), `sales_daily_in_store` (migration 41) and the control
+reads `labor_daily_actuals` (migrations 46, 59, 60 and 62), `sales_daily_in_store` (migration 41) and the control
 board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
-whole payroll target (Alina, 2026-11-18): the actual is hourly labor plus salaried labor, the sales are in-store plus
+whole payroll target: the actual is hourly labor plus salaried labor, the sales are in-store plus
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
 `labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
 `marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
-hourly taxes and comp rate in force on the day. **Marketing work never counts** (Alina, 2026-11-16: a separate marketing
+hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**:
+the salaried pay for a day under a closed `store_hours_exceptions` row or a "Business closed"
+annotation is still paid, so it stays out of that week's bar and is added back into the card's totals (dollars and
+hours) and into weekly LER; "Show numbers" lists it as salary on closed days. **Marketing work never counts** (a separate marketing
 budget with no sales of its own): punches on a Marketing shift or on any shift of a marketing deal (event type starting
 "Marketing", or stage Closed Marketing Event), the part of a punch with no shift that overlaps the same person's
 unpunched marketing shift, and When I Work's Marketing position before the time app, each person at their own paid rate;
 a marketing shift's hours are never also catering hours. Each day's `catering_hours` and `catering_wages` (migration 59)
 stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
-are not taken off the actual. Salaried labor is the board's fixed payroll in force that day (the people salaried that
+are not taken off the actual. **Training never counts either** (its own shift type, with its own budget): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
+trainer's Training shifts alike, whatever deal they are on, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
 catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours a quote billed
@@ -438,25 +543,25 @@ catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours 
 page's labor line"). Every board value is the one in force on the day, so a past week is judged by the board as it stood
 then. Variance hours price the variance at the week's own hourly cost per hour, since hourly hours are what the schedule
 can change. A Sunday-to-Saturday week shows only once it is over with all
-seven days of payroll, their catering and marketing split, and in-store and delivery sales on file, and hourly hours
-and hourly labor still above zero after the marketing work comes off, otherwise "n/a" with the reason (for a split
+seven days of payroll, their catering, marketing and training split, and in-store and delivery sales on file, and hourly hours
+and hourly labor still above zero after the marketing work and training come off, otherwise "n/a" with the reason (for a split
 or delivery missing, how many of the 7 days lack it). A deals read failure blanks the card, since catering sales are
 part of the sales. The card covers a range of weeks
 (`lib/metrics/weekRange.ts`), saved in the widget's settings as `from` and `to`, the Sundays of its first and last
 week, chosen from 2026-05-03 (`FIRST_LABOR_WEEK`) to the week holding today. Unset, it shows the last 8 weeks ending
-with the most recent one that is over. A view saved under the old month picker keeps its `month`, read as the weeks
+with the most recent one that is over. A saved view holding a `month` instead reads as the weeks
 that start in it. A button per month on offer sets the range to that month's weeks by the same rule, and shows
 pressed while the range is that month. Every save of a saved view goes through `serialSaves`
 (`lib/metrics/saveQueue.ts`), one at a time per view, in the order made: a save sent around it can land out of
 order and leave the older choice saved. Every card's week runs Sunday to Saturday, named by its Sunday (`weekOf` in
 `lib/metrics/dates.ts`), as the Schedule runs it. The Labour card (`lib/metrics/labour.ts`) sorts a punch into in-store,
-catering or marketing by its shift (`workKind`, the rule of the Schedule line and `labor_days.py`); a punch with no shift
-is in-store except where it overlaps the same person's unpunched catering or marketing shift. Its sales per
+catering, marketing or training by its shift (`workKind`, the rule of the Schedule line and `labor_days.py`); a punch with no shift
+is in-store except where it overlaps the same person's unpunched catering, marketing or training shift. Its sales per
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
-house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work put
-back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (form, email,
-phone, referral, other); a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
+house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work and training put
+back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (web form, ad
+instant form, email, phone, referral, other); an ad instant form is `deals.source = 'ad_form'`; a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
 `deals.source`. Tests: `npm test` in `time-app/` includes
 `lib/metrics/*.test.ts`.
 
@@ -471,8 +576,32 @@ import the old run logs. Verify with `migration_56_verify.sql`; roll back with `
 (it drops every run row; the backfill can import the old logs again, rows the passes wrote since cannot
 be recovered).
 
+The queue tiles card, "How each queue is doing" (withers-ventures-home #881; #134 decisions 10 and 29;
+`lib/metrics/queueQuality.ts`, `components/metrics/QueueQualityWidget.tsx`), draws one tile per queue in
+the deviation log (`supabase/crm/017`). A miss is a deviation first seen that day that deviation triage
+has not called noise. An item stuck again after it cleared is a second miss, so the line is
+1 - misses / items (never below 0), not a count of distinct items. Each tile's line is the share of the queue's items with no miss over each day's
+last 28 days, on a "nines" scale (0%, 90%, 99%, 99.9% and 100% evenly spaced) so 99% and 100% stay far
+apart. A queue's target is its own misses per 1,000 over its first 28 days of being watched (from the
+day its source started writing, `watchedFrom` in `QUEUE_DEFS`), fixed once set. Green is at or better
+than target, amber worse, red while a deviation over the severity bar is open (`severity = 'over_bar'`,
+the `deviation_queues` view's rule; nothing is red until deviation triage, #880, writes severity). Which
+item source each queue is counted against is `QUEUE_DEFS`; queues with no item count (the alert kit's
+processes, agents and code, bug reports by area) show misses a day and no target. A tile opens a drawer
+with the larger chart and every day's numbers. The counts come from `public.metric_queue_days(p_from)`
+(`supabase/crm/021_queue_metrics.sql`): a manager-only SECURITY DEFINER function that returns counts per
+day and never a deviation row, since the log stays closed to the app's users. Its query is
+`lib/metrics/queueDaysSql.ts` word for word (a test checks). Apply crm/021 by hand in the Supabase SQL
+editor (needs crm/017 and time-app migration 42); verify with `021_queue_metrics_verify.sql`, undo with
+`021_queue_metrics_down.sql` (it holds no data); `scripts/db-checks/verify_021.sh` runs up, verify,
+invented counts, down and up again on a throwaway local Postgres. Until it is applied the card says it is not set up yet.
+The card is not on the default views; add it with Customize. Local preview: `LOCAL_PREVIEW=1 next dev`
+with `DIRECT_DATABASE_URL` set serves `/dev/queue-tiles`, which runs the same query against the live
+database in a `BEGIN READ ONLY` transaction it rolls back; `?invented=1` draws invented figures so every
+state shows.
+
 ## Travel Reimbursements (Withers Time)
-Staff log mileage, tolls and parking in `time-app/` at `/reimbursements`; Approvers decide
+Staff log mileage, tolls and parking, or an Uber or Lyft they paid for themselves, in `time-app/` at `/reimbursements`; Approvers decide
 them under `/payroll/reimbursements` on the finance host. Words: `GLOSSARY.md`. Decisions:
 `docs/adr/0001` (Receipts go to receipts@ but are never bank-matched) and `0002` (files live
 in a private Supabase Storage bucket). The lifecycle is enforced twice, in
@@ -494,7 +623,7 @@ type them (owner's ruling 2026-11-16).** The form shows the miles and what they 
 trip, $4.64"); tolls, parking and Receipts are as before. The server ignores any mileage the browser sends for a
 Catering Event and stores `mileage_mode` `'deal'` with the deal's `round_trip_miles` to 0.1 mi
 (`lib/reimbursements/submission.ts`, `server.ts`); migration 58's trigger does the same in the database for every
-write, so a staff member's own Catering Event trip is `'deal'` even if sent straight to the API. Until the trip is
+write, so a staff member's own Catering Event car trip is `'deal'` even if sent straight to the API. Until the trip is
 Approved its miles follow the deal (priced from the deal on every read, `milesNow`), so miles that land later reach
 it; the Approve writes the deal's miles to the row and an Approved trip keeps them. A deal with no round-trip miles
 yet: the trip is accepted with nothing else to pay, a miles-only recalculation is queued and Approve is refused until
@@ -504,6 +633,17 @@ deal's miles when migration 58 runs, and an Approver's Mileage Adjustment on it
 stays. Groceries / errands keep typed and destination miles. Apply `migration_58.sql` right after the app deploys:
 until it runs the database refuses `'deal'`, so staff cannot submit a Catering Event trip. Verify with
 `migration_58_verify.sql`; roll back with `migration_58_down.sql` (a `'deal'` trip becomes typed, keeping its miles).
+
+**An Uber or Lyft strictly for business that a staff member paid for is paid back (owner's ruling 2026-12-24).** "How did
+you travel?" offers "Uber or Lyft (I paid)": what the ride cost and its Receipt, which is required (tolls and parking can be
+confirmed without one; a ride cannot). It is a just in case: whoever orders rides has a company card, and a ride on that card
+stays a Lyft ride report, which pays nothing. The row is `mileage_mode` `'ride'` with `ride_fare_cents`, and has no miles, tolls,
+parking or Mileage Adjustment; a database check holds all of that. On a Catering Event it is not put on the deal's miles, waits
+for none and queues no recalculation, and the quote's cap does not touch it. It is Submitted, Approved, adjusted (field
+`ride_fare`, its only one, above $0.00) and Paid like any other, and its Receipt goes to receipts@ on approval with a
+`Ride fare:` line. Apply `migration_63.sql` **before** the app deploys: the app writes `ride_fare_cents` on every submission, and
+the old app runs unchanged on the new database. Verify with `migration_63_verify.sql`; roll the app back before
+`migration_63_down.sql`, which moves each fare to parking so nothing owed is lost.
 
 Mileage is paid at the IRS rate for the trip date (`mileage_rates`), and for a Catering Event at no more
 a mile than its quote charged the customer (owner's ruling 2026-10-29): `deal_mileage_cap()` in
@@ -581,6 +721,11 @@ Offboard forms, five `profiles` columns, and `revoke_user_sessions`. Until it is
 actions fail. Never delete a Withers-time user: `time_entries` cascades from `profiles`. Steps,
 API and worker contract: `time-app/docs/staffing.md`.
 
+Deactivating someone (Team page On schedule box, Archive, or the offboarding step `mark_inactive`)
+turns their upcoming shifts into open shifts and tells the manager which days (`time-app/lib/inactiveShifts.ts`,
+withers-ventures-home #331). Past shifts stay with who worked them. A shift still assigned to an inactive
+person shows on the schedule grid in a flagged row for them, and the coverage check and shift reminders treat it as open.
+
 ## Control board: the Targets tab (Withers Time, bj-finance #693)
 `/payroll/targets` on the finance host is the control board: the targets the business runs to
 (COGS, total payroll and prime cost as shares of sales), the 12-month sales estimate they are
@@ -611,6 +756,7 @@ a missing input shows as missing, never as zero.
 | `tax.workers_comp` | dollars per $100 of wages | `class_code` |
 | `rule.catering_premium` | dollars added per catering hour | `cap_rate`: dollars an hour |
 | `rule.solo_close` | dollars a qualifying night | `min_alone_hours`, `out_at_or_after` (`HH:MM`) |
+| `budget.training` | dollars of wages a month, before employer taxes | |
 | `staffing.open_up_minutes`, `staffing.close_down_minutes` | whole minutes before opening / after closing | |
 
 The two `staffing.*` keys make staffed hours (bj-finance #742 follow-up): the open hours widened by the
@@ -618,7 +764,7 @@ open-up minutes before and the close-down minutes after, the values in force on 
 (`staffedWindow` in `time-app/lib/coverage.ts`). The schedule's Check week button, the coverage reminder
 and the coverage line on Labor Hours Planning measure cover against staffed hours; with a value not set
 they fall back to open hours (the button and Labor Hours Planning say so; the reminder does not). Sales projections, affordable hours and payroll verify keep open
-hours. New keys, so no migration.
+hours.
 
 Reading it from the Mac (bj-finance): `select * from public.control_settings_on(date)` gives one
 row per key in force on that day, and `public.profile_salaries_on(date)` one per person.
@@ -628,7 +774,9 @@ Schema only: no values are in this repo, and owners enter every one on the board
 applied. Until then the tab says it needs migration 43 and the Team page shows no salaries.
 
 ### The Schedule page's labor line (bj-finance #695)
-The manager Schedule page (not the staff view) reads the board. The week reads as an aligned
+The manager Schedule page (not the staff view) reads the board. Its week, and the team availability
+week beside it, run Monday to Sunday like payroll's overtime weeks (`mondayOf` in
+`time-app/lib/scheduleWeek.ts`; the Metrics cards keep Sunday to Saturday). The week reads as an aligned
 block, label | hours | $ with the numbers right-aligned: `Target Hourly Labor`, `Scheduled Hourly
 Labor`, and `Remaining Hourly Labor` (target minus scheduled, with a real minus sign and in red
 when either value is negative; `missing` when the target is). A week with higher-paid people shows
@@ -636,18 +784,25 @@ a higher $ against the same target; the day headers show only the day and date. 
 'hourly'`, read strictly) at their rate on in-store shifts, plus the solo-close bonus per qualifying
 night as the board had it on that date, plus open in-store shifts at the average rate of active
 hourly staff; salaried and overhead staff are left out. **Catering work and marketing work never count
-in the labor line** (Alina, 2026-11-16: "since we're taking it out of the analytics, we should also be
-taking it out of the labor percent on the scheduler in the same way"), taken out as the Labor vs target
-card takes them out: a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
+in the labor line**, sorted by shift as the Labor vs target
+card sorts punches (that card does count catering crews): a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
 starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
 Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
-They stay in total hours and on the grid. The line shows scheduled hours on past days too, not punches.
+They stay in total hours and on the grid. **Training is out the same way**: a Training shift
+(migration 62), the trainee's or the trainer's, is not in Scheduled Hourly Labor and never covers the floor (`in_store` is
+false), so Check week still wants someone on an in-store shift beside a trainer. Under the block, a line shows the month's
+Training shifts, hours and $ at each person's rate (open ones at the average rate, salaried and overhead staff left out),
+against `budget.training` as in force on the month's last day; the month is the one most of the week falls in
+(`trainingMonth`). Someone with no pay type set on the Team page is in neither its hours nor its $, and the line names
+them (it is not drawn with no budget set, no hours counted and nobody to name). Salaried and overhead staff on a Training shift are named as not on
+the training budget, so their shift on the grid is explained. The line shows scheduled hours on past days too, not punches.
 A day's projected
 sales are last year's in-store plus delivery sales on the same weekday 52 weeks earlier
 (`sales_daily_in_store`) times the trend factor; catering bookings never feed them. Last year's delivery is that day's
 own figure when on file (migration 61), else its in-store sales times the delivery share of the last 28 days before the
-week (or before today, for a week still ahead), which needs delivery on file for 14 of them (`deliveryShare`); without
-it the day is missing ("no delivery share"). A closed day
+week (or before today, for a week still ahead), which needs delivery on file for 14 of them (`recentDelivery`). With fewer,
+as when a platform's payouts for the month are late, the share is over the latest 28 days on file in the last 84, and an amber
+line names the span of those days when a day of the week is estimated from them; with under 14 in the 84 the day is missing ("no delivery share"). A closed day
 (`resolveOpenWindow` in `lib/coverage.ts`: a Targets-tab closed day, a "Business closed" note, or a
 weekday the season closes, as the Labor Hours Planning card reads them) projects zero sales
 and so has no target, whatever last year did. If the closed-day reads fail, the page says so and
@@ -695,8 +850,8 @@ migration before deploying that card, or it says it could not load. Verify with 
 
 Migration 59 adds each day's catering split to `labor_daily_actuals`: `catering_hours` (of the day's hours, those worked
 on catering) and `catering_wages` (what they cost, each person at their own paid rate), both null on a day not split yet.
-Apply it after the app that reads them deploys green; until bj-finance has split a day, its week reads n/a ("catering work
-not yet split out of the payroll"). bj-finance writes the split with each new pay period and sets it on the days already
+Apply it after the app that reads them deploys green; until bj-finance has split a day, its week reads n/a ("catering,
+marketing and training work not yet split out of the payroll for N of 7 days"). bj-finance writes the split with each new pay period and sets it on the days already
 published with `python -m modules.labor_actuals rebuild --wiw <the When I Work exports>`, which writes a period only when it
 places every day exactly as published. Verify with `migration_59_verify.sql`; roll back with `migration_59_down.sql`.
 
@@ -705,6 +860,11 @@ yet, never the same hours as catering (the two together are never more than the 
 apply it BEFORE the app that reads them deploys (the card asks for both columns and says it could not load without
 them); until bj-finance has split a day, its week reads n/a. The same `rebuild` sets it on the days already published.
 Verify with `migration_60_verify.sql`; roll back with `migration_60_down.sql`.
+
+Migration 62 adds the Training shift type (not in-store) and each day's training split beside the other two:
+`training_hours` and `training_wages`, null on a day not split yet, never the same hours as catering or marketing. Apply it
+first, then deploy bj-finance's writer and run the same `rebuild`, then deploy the app: the card asks for both columns, and a
+week reads n/a until its days are split. Verify with `migration_62_verify.sql`; roll back with `migration_62_down.sql`.
 
 ### Labor Hours Planning (bj-finance #742)
 Apply `time-app/supabase/migration_47.sql` by hand in the Supabase SQL editor, after migration 46, BEFORE
@@ -745,7 +905,11 @@ availability answers 503 with a message.
   own availability (`/api/availability` POST and DELETE, `week`, `copy-week`, `recurring`) puts
   an in-app row on each scheduler's bell and queues the dates or weekdays whose blocks changed in
   `availability_notices`. The same 8pm cron claims the day's queue once
-  (`claim_availability_digest`) and emails each scheduler one list, by person. Schedulers: every
+  (`claim_availability_digest`, whose DELETE migration 55 qualifies with `where exists (select 1
+  from fresh)`: the service-role connection's safe-update guard rejects a DELETE with no WHERE,
+  bj-finance #834; apply `time-app/supabase/migration_55.sql` by hand after migration 54, with
+  `_verify.sql` and `_down.sql` beside it) and emails each scheduler one list, by person, leaving out any changed date before the email's own
+  New York day (weekday changes always stay). Schedulers: every
   owner plus every active manager, not archived or banned. Off with
   notif_prefs `availability_change` or `email`. Time-off requests, a scheduler's own changes and a
   manager's edits to someone else's rows are left out.
@@ -827,7 +991,7 @@ nothing and exits 1.
 | Vault `gmail_sender_address`, `gmail_app_password` | The mailbox the order emails reach and its Gmail app password (already in Vault), read over IMAP. Required |
 | Vault `claude_usage_token` | As for the cash count reminders. Missing means plain messages |
 | `CAKE_ORDERS_CLAUDE_BIN` | The `claude` executable (default: `claude` on `PATH`). Set in the droplet's systemd unit |
-| `CAKE_ORDERS_IMAP_SSH` | Optional: an ssh `Host` in the service user's ssh config; the mailbox connection then runs through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail). Unset connects straight to Gmail. The unit on bj-box sets `dell-imap`, because Gmail refuses its address |
+| `CAKE_ORDERS_IMAP_SSH` | Optional: one or more ssh `Host`s from the service user's ssh config, separated by commas or spaces. Each run tries them all at once through `ssh -W imap.gmail.com:993 <host>` (TLS still ends at Gmail), logs in once, through the first that Gmail greets, and fails if none is greeted. Unset connects straight to Gmail. The unit on bj-box sets it, because Gmail refuses its address |
 | `CAKE_ORDERS_SLACK_CHANNEL` | Optional: move the channel |
 
 ```
@@ -835,7 +999,7 @@ npm run cake-order-reminders -- --dry-run   # prints the plan, the unread emails
 npm run cake-order-reminders                # posts what is due
 ```
 Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database, Vault, the
-mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` that is not an ssh host name, or no
+mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` with a bad ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 

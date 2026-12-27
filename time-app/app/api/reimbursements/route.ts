@@ -10,17 +10,18 @@ export const dynamic = "force-dynamic";
 
 // POST /api/reimbursements
 // Body: { reason: { kind: "errands", note } | { kind: "catering_event", event_id, note? },
-//         trip_date, mileage: { mode: "typed", miles } | { mode: "destinations", stops, start_at_store, end_at_store },
-//         tolls?, parking?, receipt_paths?, no_receipt_confirmed? }
+//         trip_date, mileage: { mode: "typed", miles } | { mode: "destinations", stops, start_at_store, end_at_store } | { mode: "ride" },
+//         tolls?, parking?, ride_fare?, receipt_paths?, no_receipt_confirmed? }
 //
 // A staff member submits a Travel Reimbursement for one Reason (bj-finance
 // #210). It is Submitted; every Approver who may decide it is told. Tolls or
 // parking with no Receipt answers 409 { confirm: "no_receipt" } until the
-// staff member says yes to "Are you sure there is no receipt?". Destination
-// miles are computed here (Routes API), never taken from the browser. A
-// Catering Event whose quote charged mileage but whose deal has no round-trip
-// miles gets one miles recalculation queued for that deal (afterSubmit; the owner,
-// 2026-10-29), at most one an hour.
+// staff member says yes to "Are you sure there is no receipt?". An Uber or
+// Lyft they paid for (mode "ride") needs its fare and a Receipt, always. Destination
+// miles are computed here (Routes API), never taken from the browser. A car
+// trip to a Catering Event whose quote charged mileage but whose deal has no
+// round-trip miles gets one miles recalculation queued for that deal
+// (afterSubmit; the owner, 2026-10-29), at most one an hour.
 export async function POST(request: Request) {
   const me = await getProfile();
   if (!me) return NextResponse.json({ error: "Not signed in" }, { status: 401 });

@@ -13,7 +13,7 @@
 // "Store shift" is the time app's own word for it: a published shift with no
 // catering deal (deal_id) whose shift type is in-store (shift_types.in_store,
 // set on the Team page; a blank or unknown type counts as in-store, as the
-// coverage check reads it). Catering, Marketing and Staff Meeting are not.
+// coverage check reads it). Catering, Marketing, Training and Staff Meeting are not.
 //
 // THE OPENER. Production 2026-09-30..10-29: the first clock-in of the day is
 // often not the opener (an office punch at 8am, a catering punch), so it is

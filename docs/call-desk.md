@@ -37,7 +37,7 @@ to re-run:
 | `supabase/crm/001_call_desk.sql` | Grants + manager policies on the outreach tables, `call_desk_queue`, the two write RPCs, `deal_form_options`, the `call-recordings` bucket. |
 | `supabase/crm/002_call_desk_history.sql` | Redefines `call_desk_queue` so legacy Salesforce deals count as booking history (#414), makes the booked-money test null-safe, and fixes one imported name. Needs 001. |
 | `supabase/crm/003_call_desk_compliance.sql` | The lawful-dial gate (#420) and the lost outcome (#421): a phone key on `outreach_suppression`, `dnc_status` / `dnc_checked_at` and the `called_lost` status on `outreach_prospects`, `lost` in the events vocabulary, `call_desk_queue` redefined with the relationship window, and four RPCs. Needs 002. |
-
+| `supabase/crm/022_dnc_registry.sql` | The National Do Not Call Registry copy: `dnc_registry_blocks`, `dnc_registry_imports`, `dnc_registry_check`, `dnc_registry_import`, and `call_desk_queue` with `registry_status` and `registry_obtained_on`. Needs 003 and 004. |
 
 | Thing | Where |
 | --- | --- |
@@ -67,16 +67,19 @@ last booked deal), booked_event_type, booked_guest_count`,
 plus, from crm/003 (#420): `last_paid_event_date, last_inquiry_at,
 purchase_expires_on, inquiry_expires_on, ebr_basis ('purchase'|'inquiry'|null),
 ebr_expires_on, ebr_active, phone_digits, phone_suppressed, dnc_status
-('unknown'|'clear'|'national'|'pa_list'|'internal'), dnc_checked_at`.
+('unknown'|'clear'|'national'|'pa_list'|'internal'), dnc_checked_at`,
 
-`status` is `'sequenced'` or, from #421, `'called_lost'`. Rows whose phone is
+plus, from crm/022: `registry_status
+('listed'|'not_listed'|'stale'|'not_covered'), registry_obtained_on`.
+
+`status` is `'sequenced'` or `'called_lost'` (#421). Rows whose phone is
 on the internal do-not-call list are dropped by the view entirely and are the
 one thing no toggle brings back; `phone_suppressed` is therefore always false
 in practice and exists so a future "show suppressed" view needs no migration.
 
 The deal-side columns (`last_deal_*`, `last_event_type`, `party_type_booked`,
-`booked_*`) join on lowercased, trimmed `contact_email`. From crm/002 that
-join accepts a deal when `archived = 0` **or** `legacy_sf_id IS NOT NULL`:
+`booked_*`) join on lowercased, trimmed `contact_email`. That
+join (crm/002) accepts a deal when `archived = 0` **or** `legacy_sf_id IS NOT NULL`:
 the 9,450 deals migrated from Salesforce were all imported archived, and they
 are the booking history the desk exists to show. See "Event type and package
 are separate columns" below for how the desk reads those columns and what the
@@ -95,7 +98,9 @@ legacy rows do and don't carry.
   "note": "free text typed in the disposition sheet (also appended to prospect notes)",
   "recording_path": "126/8812-1757512180000.m4a",
   "recording_uploaded_at": "…",
-  "consent_confirmed": true
+  "consent_confirmed": true,
+  "registry_status": "listed | not_listed | stale | not_covered",
+  "registry_obtained_on": "2026-12-03"
 }
 ```
 
@@ -116,19 +121,18 @@ version; `lib/callDesk/compliance.ts` is the code, pure and React-free so the
 browser and the route handler run exactly the same rules.
 
 **Nothing is hidden.** The row itself is never hidden, because this is the
-outreach desk as well as the call desk: the call button is grayed out when the
-number is outside the safe window and not on registries. So every row stays on
-the desk and stays fully workable — notes, Generate deal, the expanded details,
-the recording upload. The only thing the gate ever touches is the **Call now**
-button.
+outreach desk as well as the call desk. So every row stays on the desk and stays
+fully workable — notes, Generate deal, the expanded details, the recording
+upload. The only thing the gate ever touches is the **Call now** button.
 
 One exception: a snoozed prospect (`snoozed` on the row, README "Snooze") is left off the queue unless a
 search is running; then the row shows greyed.
 
 **And nothing is explained twice.** The button itself carries the whole story:
-there is no hint paragraph under the button grid and no collapsed **Say first**
-line, and the out-of-window case is a **risk** rather than a block, striped
-green and gray rather than full green (bj-finance #424).
+there is no hint paragraph or script line under the button grid, and the out-of-window case is a **risk** rather than a block, striped
+green and gray rather than full green (bj-finance #424). The one exception is the
+line under the phone number that says what the national registry answered, in amber
+unless the number is not listed.
 
 ### The window arithmetic
 
@@ -161,7 +165,7 @@ the whole explanation — there is no line underneath it:
 | Reason | When | Button label |
 | --- | --- | --- |
 | `phone_suppressed` | the number is on the internal do-not-call list | Number suppressed |
-| `dnc` | `dnc_status` is `national`, `pa_list` or `internal` | On DNC list |
+| `dnc` | `dnc_status` is `national`, `pa_list` or `internal`, or `registry_status` is `listed` and there is no booking inside 12 months | On DNC list |
 | `lost` | `status = 'called_lost'` (#421) | Lost |
 | `hours` | outside 9 a.m.–7 p.m. ET, Mon–Sat, or a federal holiday | After hours |
 | `pending_outcome` | the last call has no outcome (#413) | Log outcome first |
@@ -172,14 +176,15 @@ is the paragraph the API returns with a 409.
 A **risk** is a call we will place, knowing what it is. `callRisk(row, now)`
 returns `'outside_window'` when `ebr_active` is false **and** no fresh scrub
 stands in its place. Call now stays enabled and the same size, but wears diagonal
-green-and-grey stripes with the sentence *"Outside the relationship window, not
-yet scrubbed against the registries. Calling is allowed but is a cold call."* in
+green-and-grey stripes with the sentence *"Outside the relationship window.
+Calling is allowed but is a cold call."* in
 its tooltip and, for screen readers, in a visually-hidden span. There is no
 confirmation dialog: Alina wants one tap, and the stripes are the warning.
 
 "A fresh scrub" is `dnc_status = 'clear'` with `dnc_checked_at` inside 31 days
 (16 C.F.R. §310.4(b)(3)(iv)). It is what turns a stale warm number back into an
-ordinary solid-green call.
+ordinary solid-green call, and only when `registry_status` is `not_listed` too: `clear` is
+the Pennsylvania half.
 
 ### Button states
 
@@ -199,12 +204,14 @@ A `called` event written for a risky call carries `outside_window: true` in its
 `detail`, plus `ebr_expires_on` when the row had a window at all. Both are set
 by `POST /api/call-desk/prospects/:id/calls` from its own re-read of
 `call_desk_queue` — the client sends no opinion on either the block or the risk
-and would not be believed if it did. A warm call carries neither key, so an old
-row and a warm call read alike.
+and would not be believed if it did. A warm call carries neither key.
+
+Every `called` event, warm or risky, also carries `registry_status`, plus
+`registry_obtained_on` when there was a copy to check against.
 
 ### The "Callable now" chip
 
-Still the one-tap "who can I ring right now", and it now includes the striped
+The one-tap "who can I ring right now" includes the striped
 rows: the test is whether the button is live. To separate risky from safe, use
 the **Relationship window** facet (`ebr_active`) — *In window* / *Expired*.
 
@@ -213,10 +220,9 @@ the **Relationship window** facet (`ebr_active`) — *In window* / *Expired*.
 9 a.m. to 7 p.m. Eastern, Monday to Saturday, never on one of the eleven US
 federal legal holidays (5 U.S.C. §6103, with the Saturday→Friday and
 Sunday→Monday observance shifts of §6103(b) / E.O. 11582 — both the day and its
-observed day are closed). That is PA Act 47 of 2026, effective 2026-10-18,
-adopted early because it is the tightest of PA / NJ / federal. The holiday table
-is hardcoded in `compliance.ts` with its source cited; there is no calendar
-service to go stale.
+observed day are closed). That is PA Act 47 of 2026, the tightest of PA / NJ /
+federal. The holiday table is hardcoded in `compliance.ts` with its source
+cited; there is no calendar service to go stale.
 
 A banner sits at the top of the desk when the hours are closed, because the
 alternative is a screen full of greyed buttons with no explanation.
@@ -234,23 +240,63 @@ already in `docs/call-desk-do-not-call-policy.md`, which is what the caller is
 trained on. The function stays exported and is the single source of the
 wording for anything that wants to print or read it.
 
-### Registry scrubs
+### The National Do Not Call Registry
 
-`dnc_status` + `dnc_checked_at` per prospect. `/call-desk/dnc-import`
-(manager-only, a textarea and a source select) posts to
-`POST /api/call-desk/dnc/import`, which pulls every 10-digit number out of the
-pasted text and calls `call_desk_dnc_import`. Matching prospects are flagged
-with the registry they appeared on. Non-matching prospects are marked `clear`
-**only** when `mark_clear` is passed, and even then the RPC refuses to clear a
-prospect already flagged `national`, `pa_list` or `internal` — a partial file
-must never un-flag anyone. The asymmetry is the point: a wrong "clear" is a
-violation, a wrong "unknown" is a call we didn't make.
+We hold a copy of the registry, and `call_desk_queue` looks every number up in it on every
+read (`dnc_registry_check`). The desk's list and the route that places a call both read
+that view, so a contact added a minute ago is checked like any other, and loading a new
+copy re-checks everyone at once. Nothing is stamped on the prospect: `dnc_status` also
+stops email, and the registry is about telephone calls only.
 
-Both registry subscriptions are in progress (national registry, ~$85/area code
-past the free five; PA list ~$495/yr). Until a registry file has been imported,
-an out-of-window row shows striped, not solid green.
+| `registry_status` | Means | Call now |
+| --- | --- | --- |
+| `listed` | On the registry, however old our copy | Blocked, "On DNC list", unless `purchase_expires_on` is today or later |
+| `not_listed` | Checked against a copy no more than 31 days old | Unchanged |
+| `stale` | Our copy for that area code is over 31 days old | Unchanged, and the row says "Not checked: our copy is too old" |
+| `not_covered` | No copy for that area code, or not a ten-digit US number | Unchanged, and the row says "Not checked: area code not covered" |
 
-### Do not call, now phone-keyed
+**The booking exemption.** A listed number may be called when our own deals show a booking
+whose event is no more than 12 months past (`registryExempt`). The registry's rules allow
+18 months (47 C.F.R. §64.1200(f)(5)). An enquiry does not count here: the enquiry clock
+starts at any reply, "no thanks" included, so it does not prove a request.
+
+**Loading a copy, every 4 weeks.** Sign in at telemarketing.donotcall.gov, download the
+**full list** for each area code, and choose all the files at once on
+`/call-desk/dnc-import`. No unzipping. The page shows each copy's age. The file's own date
+is taken as the download date, so choose the file as it was downloaded.
+
+- The browser turns each area code into a bitmap, one bit per possible number, and sends
+  that (`lib/callDesk/registryFile.ts`). `dnc_registry_import` replaces the area code's
+  copy in one transaction and logs it in `dnc_registry_imports`.
+- Both documented formats work, flat text and XML. A change list is refused: it is only
+  right if every earlier one was loaded.
+- A damaged file is refused, not half loaded: any line that is not a number, a zip cut
+  short, or a list that lost more than a tenth of its numbers since the last copy.
+- When a copy passes 31 days the desk shows a banner that links to the load page. The
+  outreach governor also emails the owner (Catering-Manager
+  `outreach/dnc_registry_watch.py`): on Mondays while a copy is missing, lapsed or due within a
+  week, and every weekday once every copy has lapsed.
+
+The registry's site offers a web service for change lists. Its specification is given only
+to subscribers, by the Help Desk, so the download is a manual step until we have it.
+
+After changing crm/022 or `registryFile.ts`, run `scripts/db-checks/verify_022.sh`: it loads a
+bitmap built by the browser code into a throwaway local Postgres, checks the lookups and
+refusals, and checks that `022_dnc_registry_down.sql` restores the schema. On the live project,
+check with `022_dnc_registry_verify.sql`. The down file drops the log of loaded copies; its
+header says how to save it first.
+
+### The Pennsylvania state list
+
+`dnc_status` + `dnc_checked_at` per prospect. The second form on `/call-desk/dnc-import`
+posts to `POST /api/call-desk/dnc/import`, which pulls every 10-digit number out of the
+pasted text and calls `call_desk_dnc_import`. Matching prospects are flagged `pa_list`.
+Non-matching prospects are marked `clear` **only** when `mark_clear` is passed, and even
+then the RPC refuses to clear a prospect already flagged `national`, `pa_list` or
+`internal`: a partial file must never un-flag anyone. A wrong "clear" is a violation; a
+wrong "unknown" is a call we didn't make.
+
+### Do not call, keyed by phone and email
 
 `outreach_suppression` is the internal do-not-call list in the sense
 47 C.F.R. §64.1200(d)(3) means. It holds `phone`, `channel`
@@ -298,7 +344,8 @@ do-not-call request outlives every relationship and every mis-tap.
 | `GET /api/call-desk/queue` | – | `{ rows: CallDeskRow[] }` from the view, each marked `snoozed` when every deal the prospect has in progress is snoozed (`lib/callDesk/snoozed.ts`) |
 | `POST /api/call-desk/prospects/[id]/calls` | `{}` | **409 `{ error, block_reason }`** when `callBlockReason` (re-computed server-side from `call_desk_queue`, never from the client) is non-null — see the gate above; otherwise insert 'called' event (`by`, `via`, `started_at`); `{ event_id }` |
 | `POST /api/call-desk/prospects/[id]/reopen` | – | RPC `call_desk_reopen`; 409 if the prospect is not `called_lost`; `{ ok, prospect_id }` |
-| `POST /api/call-desk/dnc/import` | `{ csv, source: 'national'\|'pa_list', mark_clear? }` | parses every 10-digit number out of `csv`, RPC `call_desk_dnc_import`; `{ ok, numbers, matched, cleared }` |
+| `POST /api/call-desk/dnc/registry` | `{ area_code, obtained_on, bits }` | replaces that area code's national registry copy, RPC `dnc_registry_import`; `{ numbers, our_matches }`, or 422 with the reason the file was refused |
+| `POST /api/call-desk/dnc/import` | `{ csv, mark_clear? }` | the Pennsylvania list: parses every 10-digit number out of `csv`, RPC `call_desk_dnc_import`; `{ ok, numbers, matched, cleared }` |
 | `PATCH /api/call-desk/calls/[eventId]` | `{ disposition?, duration_seconds?, note?, recording_path?, consent_confirmed?, close_deal_id? }` | merge into `detail` (`detail \|\| patch`, sets `dispositioned_at` when disposition arrives); if `note` → also `call_desk_append_note`; if `disposition = 'do_not_call'` → also `call_desk_do_not_call`; if `disposition = 'lost'` → also `call_desk_mark_lost`, and `close_deal_id` moves that deal to Closed Lost via `lib/dealUpdate.ts`; `{ ok, detail }` |
 | `POST /api/call-desk/prospects/[id]/notes` | `{ text }` | RPC append; `{ notes }` |
 | `POST /api/call-desk/calls/[eventId]/recording-url` | `{ consent_confirmed: true, ext, content_type }` | **400 unless `consent_confirmed === true`** (server-side gate, not just UI); `createSignedUploadUrl` in `call-recordings`; `{ path, token }`. Client uploads with `supabase.storage.from('call-recordings').uploadToSignedUrl(path, token, file)` then PATCHes `recording_path` + `consent_confirmed: true` |
@@ -379,7 +426,7 @@ One facet per column worth slicing on, in this order:
 | Key / query param | Label | Values |
 | --- | --- | --- |
 | `last_contact_type` | Last contact | call / reply / email |
-| `last_disposition` | Last outcome | the five dispositions, plus `none` = "No outcome yet" |
+| `last_disposition` | Last outcome | the dispositions, plus `none` = "No outcome yet" |
 | `ever_booked` | Booked before | `yes` / `no` |
 | `booked_event_type` | Booked event type | event type of the last booked deal |
 | `last_event_type` | Event type (last deal) | event type of the most recent deal — what the Event type column shows when there is no booked one |
@@ -390,7 +437,8 @@ One facet per column worth slicing on, in this order:
 | `calls` | Calls | `0` / `1+` |
 | `ebr_active` | Relationship window | In window / Expired |
 | `ebr_basis` | Window from | A booking / An enquiry / No relationship |
-| `dnc_status` | Registry scrub | Never scrubbed / Scrubbed clear / On the national registry / On the PA registry / On our own list |
+| `registry_status` | National Do Not Call list | On the national list / Not on the national list / Not checked: our copy is too old / Not checked: area code not covered |
+| `dnc_status` | Pennsylvania and own lists | Not checked / Not on the Pennsylvania list / On the national registry / On the Pennsylvania list / On our own list |
 
 A null or blank column buckets as `none`, labelled "—" unless the table above
 gives it a nicer name. Selection is **AND across facets, OR within one**:
@@ -417,7 +465,7 @@ ignored rather than thrown, so a stale link degrades to a looser filter.
 The status chips (All / Callable now / Needs disposition / …) and the text
 search stay local — they are one tap to retype. **Callable now** is the one-tap
 answer to "who can I actually ring right now": it keeps the rows whose
-`callBlockReason` is null, which folds the window, the registries, the hours and
+`callBlockReason` is null, which folds the do-not-call lists, a lost outcome, the hours and
 the pending-outcome rule into a single chip. It is a chip and not a default
 because the desk is where the email outreach gets worked too.
 
@@ -440,7 +488,7 @@ in the expanded details. The event type taps whichever facet it was read
 from — `booked_event_type` or `last_event_type` — so the filter always
 matches what is on screen. A tap *adds* that value to the filters (`stopPropagation`
 keeps the row from expanding); removal is the × on the active chip row under
-the search box. The badges look the same as before — the only affordance is
+the search box. The only affordance on a badge is
 a pointer cursor and an underline on hover/focus, plus a `title` and an
 `aria-label` reading "Filter by …".
 
@@ -551,9 +599,8 @@ any change to Catering-Manager. Filtering (#412) adds no saved views, no
 server-side filtering, and no free-text filter on notes.
 
 From #420 / #421: no carrier line-type lookup (mobile vs landline is empty on
-every Salesforce row, and NJ's cell-phone rule is handled by the window gate
-blocking the number like any other), no automatic registry download (the
-subscriptions do not exist yet — the import is a paste), no telemarketer
+every Salesforce row, so a mobile is dialled like any other number), no automatic registry download (a manager
+downloads and loads the national lists by hand), no telemarketer
 registration workflow, no per-state rule table (one conservative rule, PA's,
 applies everywhere), no B2B exemption (PA's list covers business lines, so
 claiming it would buy nothing), and no bulk "close all lost".

@@ -6,6 +6,7 @@ import RecordingUploader from "./RecordingUploader";
 import {
   dispositionLabel,
   DNC_STATUS_LABEL,
+  REGISTRY_STATUS_LABEL,
   type CallDeskRow,
   type Disposition,
 } from "@/lib/callDesk/types";
@@ -13,6 +14,7 @@ import type { FacetKey } from "@/lib/callDesk/filters";
 import {
   BLOCK_HINT,
   BLOCK_LABEL,
+  registryStatus,
   RISK_HINT,
   type BlockReason,
   type CallRisk,
@@ -39,21 +41,14 @@ const DISPOSITION_CHIP: Record<Disposition, string> = {
 /**
  * "window until Sep 4, 2027", or "expired" in amber (bj-finance #420).
  *
- * The row stays fully workable either way — expired only greys the phone
- * button. What this line does is tell the caller which it is before he
- * wonders why the button is dead.
+ * An expired window does not block the call: `callRisk` decides whether the
+ * button is striped, and this line says why.
  */
 function WindowLine({ row }: { row: CallDeskRow }) {
   if (row.ebr_active && row.ebr_expires_on)
     return (
       <span className="text-[11px] text-slate-500">
         window until {fmtEasternDate(row.ebr_expires_on)}
-      </span>
-    );
-  if (row.dnc_status === "clear")
-    return (
-      <span className="text-[11px] text-emerald-400/80">
-        expired · scrubbed clear
       </span>
     );
   return (
@@ -73,6 +68,34 @@ function LostBadge() {
       className="inline-block text-[11px] px-2 py-0.5 rounded border bg-slate-500/20 text-slate-300 border-slate-500/40 whitespace-nowrap"
     >
       Lost (still emailed)
+    </span>
+  );
+}
+
+/** The blocks waiting does not lift: such a row never says "may call". */
+const STANDING_BLOCKS: ReadonlySet<BlockReason | null> = new Set<BlockReason>([
+  "phone_suppressed",
+  "dnc",
+  "lost",
+]);
+
+/** The registry's answer and the copy's date, e.g. "Not on the national list ·
+ *  Dec 3, 2026". Amber unless the number is not listed. A listed number that
+ *  `callBlockReason` lets through is one that booked with us. */
+function RegistryLine({ row, blockReason }: { row: CallDeskRow; blockReason: BlockReason | null }) {
+  const status = registryStatus(row);
+  if (status === "listed" && !STANDING_BLOCKS.has(blockReason))
+    return (
+      <span className="text-[11px] text-amber-400/90">
+        {REGISTRY_STATUS_LABEL.listed} · may call, booked with us
+      </span>
+    );
+  return (
+    <span
+      className={`text-[11px] ${status === "not_listed" ? "text-slate-500" : "text-amber-400/90"}`}
+    >
+      {REGISTRY_STATUS_LABEL[status]}
+      {row.registry_obtained_on ? ` · ${fmtEasternDate(row.registry_obtained_on)}` : ""}
     </span>
   );
 }
@@ -507,13 +530,27 @@ function RowDetails({
             </>
           )}
         </dd>
-        <dt className="text-slate-500">Registry scrub</dt>
+        <dt className="text-slate-500">National list</dt>
+        <dd className="text-slate-300">
+          <TapFilter
+            onFacetTap={onFacetTap}
+            facetKey="registry_status"
+            value={registryStatus(row)}
+            what={REGISTRY_STATUS_LABEL[registryStatus(row)]}
+          >
+            {REGISTRY_STATUS_LABEL[registryStatus(row)]}
+          </TapFilter>
+          {row.registry_obtained_on
+            ? ` · copy of ${fmtEasternDate(row.registry_obtained_on)}`
+            : ""}
+        </dd>
+        <dt className="text-slate-500">Other lists</dt>
         <dd className="text-slate-300">
           <TapFilter
             onFacetTap={onFacetTap}
             facetKey="dnc_status"
             value={row.dnc_status ?? "unknown"}
-            what={`scrub ${DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}`}
+            what={DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}
           >
             {DNC_STATUS_LABEL[row.dnc_status ?? "unknown"]}
           </TapFilter>
@@ -638,6 +675,9 @@ export function ProspectCard({
             <div>
               <WindowLine row={row} />
             </div>
+            <div>
+              <RegistryLine row={row} blockReason={blockReason} />
+            </div>
           </div>
           {/* "Birthday Party · Sundae Party" — event type first and readable,
               package second and muted (bj-finance #414). */}
@@ -731,6 +771,9 @@ export function ProspectTableRow({
           {row.phone || "—"}
           <div>
             <WindowLine row={row} />
+          </div>
+          <div>
+            <RegistryLine row={row} blockReason={blockReason} />
           </div>
         </td>
         <td className="px-3 py-3 text-sm text-slate-300">

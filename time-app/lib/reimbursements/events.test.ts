@@ -113,17 +113,17 @@ test("reasonLabel: Groceries / errands with its note, or the Catering Event's la
   assert.equal(reasonLabel({ reason_kind: "catering_event", reason_note: null, event_label: "Sat Oct 3, 2026, Acme" }), "Catering Event: Sat Oct 3, 2026, Acme");
 });
 
-test("alsoOnSameEvent: other live reimbursements on the same Catering Event, with name and miles", () => {
+test("alsoOnSameEvent: other live reimbursements on the same Catering Event, with name, and miles or a ride's fare", () => {
   const items = [
-    { id: 1, deal_id: 50, status: "submitted", full_name: "Donte", miles: 12.3 },
-    { id: 2, deal_id: 50, status: "approved", full_name: "Sam", miles: 12.1 },
-    { id: 3, deal_id: 50, status: "rejected", full_name: "Lee", miles: 30 },
-    { id: 4, deal_id: 51, status: "submitted", full_name: "Kim", miles: 4 },
-    { id: 5, deal_id: null, status: "submitted", full_name: "Ana", miles: 2 },
+    { id: 1, deal_id: 50, status: "submitted", full_name: "Donte", miles: 12.3, ride_fare_cents: 0 },
+    { id: 2, deal_id: 50, status: "approved", full_name: "Sam", miles: 0, ride_fare_cents: 2450 },
+    { id: 3, deal_id: 50, status: "rejected", full_name: "Lee", miles: 30, ride_fare_cents: 0 },
+    { id: 4, deal_id: 51, status: "submitted", full_name: "Kim", miles: 4, ride_fare_cents: 0 },
+    { id: 5, deal_id: null, status: "submitted", full_name: "Ana", miles: 2, ride_fare_cents: 0 },
   ];
   const also = alsoOnSameEvent(items);
-  assert.deepEqual(also.get(1), [{ full_name: "Sam", miles: 12.1 }]);
-  assert.deepEqual(also.get(2), [{ full_name: "Donte", miles: 12.3 }]);
+  assert.deepEqual(also.get(1), [{ full_name: "Sam", miles: 0, ride_fare_cents: 2450 }]);
+  assert.deepEqual(also.get(2), [{ full_name: "Donte", miles: 12.3, ride_fare_cents: 0 }]);
   assert.equal(also.get(4), undefined);
   assert.equal(also.get(5), undefined);
   assert.equal(also.get(3), undefined, "a Rejected one is not live and gets no note");

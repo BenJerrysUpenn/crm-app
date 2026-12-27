@@ -43,7 +43,9 @@ const db = vi.hoisted(() => {
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => db.auth }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.admin }));
+// The real lib/supabase/admin runs; only supabase-js (the database boundary)
+// is replaced.
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => db.admin }));
 
 const { PATCH } = await import("@/app/api/deals/[id]/calls/[callId]/route");
 
