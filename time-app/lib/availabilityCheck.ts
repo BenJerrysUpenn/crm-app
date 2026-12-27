@@ -50,11 +50,13 @@
 //
 // Rows with status "denied" are ignored whatever they say.
 //
-// A weekly row only speaks for dates on or after the day it was created (its
-// created_at, read as a New York calendar date). Setting "can't work Sundays"
-// today says nothing about last Sunday, which may already have been worked.
+// A weekly row only speaks for dates on or after its repeat_from date, the day
+// it was added to (migration 64). A row without one starts on the day it was
+// created (its created_at, read as a New York calendar date): setting "can't
+// work Sundays" today says nothing about last Sunday, which may already have
+// been worked.
 // A block spilling past midnight from the day before is judged by that day.
-// A row with no created_at applies to every date. Dated rows are unaffected.
+// A row with neither applies to every date. Dated rows are unaffected.
 //
 // A weekly row also stops after its repeat_until date (migration 48, bj-finance
 // #754: "repeat until rather than repeat forever"), inclusive, read the same
@@ -88,8 +90,10 @@ export type AvailabilityRow = {
   is_available: boolean;
   status?: "pending" | "approved" | "denied" | string | null;
   preference?: "available" | "preferred" | "unavailable" | string | null;
-  /** When the row was written. A weekly row does not apply before this date (New York). */
+  /** When the row was written. A weekly row with no repeat_from does not apply before this date (New York). */
   created_at?: string | null;
+  /** The first date (New York) a weekly row applies. Null: the day it was written. */
+  repeat_from?: string | null;
   /** The last date (New York, inclusive) a weekly row applies. Null: no end. */
   repeat_until?: string | null;
 };
@@ -152,7 +156,7 @@ function kindOf(row: AvailabilityRow): Kind {
 
 /**
  * The New York calendar date a row was created on, or null when it has no
- * readable created_at (such a row applies to every date).
+ * readable created_at (with no repeat_from either, such a row has no first date).
  */
 function createdOn(row: AvailabilityRow): string | null {
   if (!row.created_at) return null;
@@ -240,9 +244,7 @@ export function resolveDay(employeeId: string, date: string, rows: AvailabilityR
       else if (row.weekday === prevWeekday) offset = -1440;
       // Not in force yet, or no longer, on the date the block belongs to.
       const anchor = offset === 0 ? date : prevDate;
-      const since = offset === null ? null : createdOn(row);
-      if (since !== null && anchor < since) offset = null;
-      if (offset !== null && !repeatsOn(row.repeat_until, anchor)) offset = null;
+      if (offset !== null && !repeatsOn({ repeat_from: row.repeat_from ?? createdOn(row), repeat_until: row.repeat_until }, anchor)) offset = null;
     }
     if (offset === null) continue;
 

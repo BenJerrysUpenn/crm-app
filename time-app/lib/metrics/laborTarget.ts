@@ -24,7 +24,7 @@
 //                         spread over its days by hours), catering crews
 //                         included, less the day's marketing wages (migration
 //                         60), training wages (migration 62) and concession
-//                         wages (migration 64), plus employer taxes and workers' comp at the
+//                         wages (migration 65), plus employer taxes and workers' comp at the
 //                         control board's hourly rate in force on the day
 //                         (FICA + FUTA + PA UC + WC, no caps: hourlyLoad).
 //   Marketing work        never in it: marketing has its own budget (Alina,
@@ -38,7 +38,7 @@
 //                         trainer's Training shifts) come off the same way.
 //   Concessions           never in it, sales or crew: an event is read on its
 //                         own (the owner, 2026-12-26). Its crew is each day's
-//                         concession_hours and concession_wages (migration 64:
+//                         concession_hours and concession_wages (migration 65:
 //                         hourly staff's Concessions shifts), with taxes and
 //                         comp; its sales are the event's net sales
 //                         (public.concession_events, the revision in force
@@ -92,7 +92,7 @@ import { laborWeekStarts } from "./weekRange.ts";
 /**
  * A row of public.labor_daily_actuals, as the card reads it. The catering
  * split (migration 59), the marketing split (migration 60), the training
- * split (migration 62) and the concessions split (migration 64) are null on a day bj-finance has not split yet.
+ * split (migration 62) and the concessions split (migration 65) are null on a day bj-finance has not split yet.
  */
 export type LaborDayRow = {
   day: string;

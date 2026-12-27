@@ -9,7 +9,7 @@ import { useState } from "react";
 import Modal from "./Modal";
 import type { Availability } from "@/lib/types";
 import { weekdayOf } from "@/lib/coverage";
-import { defaultRepeatUntil, parseRepeatUntil, shortDate } from "@/lib/repeatUntil";
+import { defaultRepeatUntil, parseRepeatDates, shortDate } from "@/lib/repeatUntil";
 import { shortWeekday } from "@/lib/scheduleWeek";
 
 const FIELD =
@@ -36,8 +36,8 @@ export default function AvailabilityForm({
   const [end, setEnd] = useState("17:00");
   const [repeats, setRepeats] = useState(false);
   // The last date a weekly block repeats on (lib/repeatUntil.ts). Required
-  // when it repeats; starts three months from today.
-  const [until, setUntil] = useState(defaultRepeatUntil(today));
+  // when it repeats; starts three months from `date`, its first day.
+  const [until, setUntil] = useState(defaultRepeatUntil(date));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export default function AvailabilityForm({
 
   async function save() {
     // The server's own check (lib/repeatUntil.ts), asked here first.
-    const parsed = repeats ? parseRepeatUntil(until, today) : null;
+    const parsed = repeats ? parseRepeatDates({ repeat_from: date, repeat_until: until }, today) : null;
     if (parsed && !parsed.ok) {
       setErr(parsed.error);
       return;
@@ -62,7 +62,7 @@ export default function AvailabilityForm({
       end_time: allDay ? null : end + ":00",
       note: note || null,
       status: "approved",
-      ...(repeats ? { weekday: weekdayOf(date), repeat_until: until } : { specific_date: date }),
+      ...(parsed ? { weekday: weekdayOf(date), ...parsed.value } : { specific_date: date }),
     };
     const res = await fetch("/api/availability", {
       method: "POST",
@@ -106,13 +106,13 @@ export default function AvailabilityForm({
       )}
 
       <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-        <input type="checkbox" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats every {weekdayText}
+        <input type="checkbox" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats every {weekdayText}, starting {dayText}
       </label>
 
       {repeats && (
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           Until
-          <input type="date" required value={until} min={today} onChange={(e) => setUntil(e.target.value)} className={FIELD} />
+          <input type="date" required value={until} min={date} onChange={(e) => setUntil(e.target.value)} className={FIELD} />
           <span className="text-xs text-slate-500">the last {weekdayText} it applies</span>
         </label>
       )}

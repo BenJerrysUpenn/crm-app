@@ -500,7 +500,7 @@ views in the browser's localStorage. Sales targets come only from `public.sales_
 (migration 39): there is no copy in the page code, and when the read fails the sales widget
 draws no target or pace and says so. Cash, in-store sales, wages and closed months wait on the
 bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/laborTarget.ts`)
-reads `labor_daily_actuals` (migrations 46, 59, 60, 62 and 64), `sales_daily_in_store` (migration 41) and the control
+reads `labor_daily_actuals` (migrations 46, 59, 60, 62 and 65), `sales_daily_in_store` (migration 41) and the control
 board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
 whole payroll target: the actual is hourly labor plus salaried labor, the sales are in-store plus
 delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
@@ -517,7 +517,7 @@ a marketing shift's hours are never also catering hours. Each day's `catering_ho
 stay split out so "Show numbers" can list each week's catering crew (counted) and marketing work (taken off), but they
 are not taken off the actual. **Training never counts either** (its own shift type, with its own budget): each day's `training_hours` and `training_wages` (migration 62), the trainee's and the
 trainer's Training shifts alike, whatever deal they are on, come off the same way and are listed under "Show numbers". **Concession events are never in the store's figures**, sales or
-crew: each day's `concession_hours` and `concession_wages` (migration 64: hourly staff's Concessions shifts, whatever deal they are
+crew: each day's `concession_hours` and `concession_wages` (migration 65: hourly staff's Concessions shifts, whatever deal they are
 on) come off, and the card reads the events on their own, crew all-in over net sales for the weeks shown
 (`concessionsAlone`; a show crewed on Catering shifts lists its sales with no %; a crewed week with no concession sales, set-up or
 pack-out, counts only when the week beside it counts). A salaried manager working an
@@ -778,7 +778,7 @@ in the labor line**, sorted by shift as the Labor vs target
 card sorts punches (that card does count catering crews): a Catering shift, a Marketing shift, and any shift on a marketing deal (event type
 starting "Marketing", or stage Closed Marketing Event; never also catering) are left out of Scheduled
 Hourly Labor, hours and $ (the catering premium with them), and never close for the solo-close bonus.
-They stay in total hours and on the grid. A Concessions shift (migration 64) is out too. **Training is out the same way**: a Training shift
+They stay in total hours and on the grid. A Concessions shift (migration 65) is out too. **Training is out the same way**: a Training shift
 (migration 62), the trainee's or the trainer's, is not in Scheduled Hourly Labor and never covers the floor (`in_store` is
 false), so Check week still wants someone on an in-store shift beside a trainer. Under the block, a line shows the month's
 Training shifts, hours and $ at each person's rate (open ones at the average rate, salaried and overhead staff left out),
@@ -856,10 +856,10 @@ Migration 62 adds the Training shift type (not in-store) and each day's training
 first, then deploy bj-finance's writer and run the same `rebuild`, then deploy the app: the card asks for both columns, and a
 week reads n/a until its days are split. Verify with `migration_62_verify.sql`; roll back with `migration_62_down.sql`.
 
-Migration 64 adds the Concessions shift type (not in-store, no catering premium) and each day's concessions split beside the other
+Migration 65 adds the Concessions shift type (not in-store, no catering premium) and each day's concessions split beside the other
 three: `concession_hours` and `concession_wages`, null on a day not split yet, never the same hours as the others. The order is
-migration 62's: the migration, bj-finance's writer and the same `rebuild`, then the app. Verify with `migration_64_verify.sql`;
-roll back with `migration_64_down.sql`.
+migration 62's: the migration, bj-finance's writer and the same `rebuild`, then the app. Verify with `migration_65_verify.sql`;
+roll back with `migration_65_down.sql`.
 
 ### Labor Hours Planning (bj-finance #742)
 Apply `time-app/supabase/migration_47.sql` by hand in the Supabase SQL editor, after migration 46, BEFORE
@@ -913,10 +913,15 @@ availability answers 503 with a message.
   My Availability). `/api/availability` POST takes `employee_id` from managers and owners only, and
   never for time off.
 - **Repeat-until** (`lib/repeatUntil.ts`): `availability.repeat_until` is the last date, inclusive,
-  a weekly row applies. Saving a weekly block requires it (the calendar fills in three months
-  out). `resolveDay` in `lib/availabilityCheck.ts` drops a weekly row after it, so the save and
-  auto-fill checks, the schedule cells and the team grid all stop there; the personal calendar
-  uses `weeklyRowApplies`. Null means open-ended: every row saved before migration 48.
+  a weekly row applies. Saving a weekly block requires it (the form fills in three months from
+  the day clicked). `repeat_from` (migration 64) is that day, the first the row applies. It is null
+  on rows saved before migration 64: `resolveDay` in `lib/availabilityCheck.ts` starts those on the
+  day saved, and the personal calendar (`weeklyRowApplies`) gives them no start. `resolveDay` serves
+  the save and auto-fill checks, the schedule cells and the team grid. It and `weeklyRowApplies` stop
+  a weekly row after `repeat_until`. A null `repeat_until` means open-ended: every row saved before
+  migration 48.
+  Apply `time-app/supabase/migration_64.sql` by hand, in either order with the code: until it runs,
+  saving weekly availability answers 503 with a message. `_verify.sql` and `_down.sql` beside it.
 
 ## Cash count reminders in Slack (droplet command, crm-app #129)
 Every 5 minutes on bj-box (`bj-cash-count-reminders.timer`, withers-ventures-home `droplet/`), reminds
@@ -1003,10 +1008,10 @@ mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad a
 command line.
 
 ## Schedule coverage reminder (droplet command)
-Every day at noon ET, emails the owners every staffed store hour (open hours
+Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours
 plus the open-up and close-down minutes on the Targets tab) and every booked
 catering event in two Sun–Sat weeks that nobody is scheduled for (bj-finance
-#709, daily since #753). No gaps, no email. The two
+#709). No gaps, no email. The two
 weeks start the Sunday after the most recent Thursday (a Thursday run counts
 itself), because the schedule is made on Wednesdays: Thursday, Friday and
 Saturday runs check the next two weeks; Sunday to Wednesday runs check the
@@ -1025,9 +1030,11 @@ event with no start time stays a gap. A deal with `staff_count` exactly 0 needs
 nobody (a customer pickup at the store): it is never listed and takes no
 hand-placed shift. A `staff_count` that is not set is checked like any other
 event. Crew size is not otherwise checked. Recipients are
-read from the database (`profiles` joined to `auth.users`): every owner, leaving
-out anyone archived or banned. Managers do not get this email (owner decision,
-2026-11-02). Logic: `lib/coverageReminder.ts`, with the hand-placed rule in
+read from the database (`profiles` joined to `auth.users`): every owner, plus
+each manager on the schedule (`active`) whose `notif_prefs.schedule_gaps` is
+`true`, leaving out anyone archived or banned. An absent key is off, and no other
+`notif_prefs` setting is read. The account page has no toggle for it: set it on
+the profile. Logic: `lib/coverageReminder.ts`, with the hand-placed rule in
 `time-app/lib/handPlacedCrew.ts` (re-exported by `lib/handPlacedCrew.ts`);
 command: `lib/coverageReminderCli.ts`; reads: `lib/coverageReminderPg.ts`;
 send: `lib/gmailSend.ts`.

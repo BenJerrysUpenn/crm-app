@@ -90,7 +90,7 @@ export default function AvailabilityCalendar({
         end_time: row.end_time,
         note: row.note,
         status: row.status,
-        ...(row.specific_date ? { specific_date: row.specific_date } : { weekday: row.weekday, repeat_until: row.repeat_until ?? null }),
+        ...(row.specific_date ? { specific_date: row.specific_date } : { weekday: row.weekday, repeat_from: row.repeat_from ?? null, repeat_until: row.repeat_until ?? null }),
       };
       const when = row.specific_date ? shortDate(row.specific_date) : `every ${DOW[row.weekday ?? 0]}`;
       let id = row.id;
@@ -190,7 +190,7 @@ export default function AvailabilityCalendar({
           </h2>
           <div className="text-sm text-slate-700 dark:text-slate-300">
             {viewing.weekday !== null
-              ? `Every ${DOW[viewing.weekday]}${viewing.repeat_until ? ` until ${shortDate(viewing.repeat_until)}` : " (no end date)"}`
+              ? `Every ${DOW[viewing.weekday]}${viewing.repeat_from ? ` from ${shortDate(viewing.repeat_from)}` : ""}${viewing.repeat_until ? ` until ${shortDate(viewing.repeat_until)}` : " (no end date)"}`
               : new Date((viewing.specific_date ?? "") + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
             {" · "}
             {viewing.start_time ? `${fmtT(viewing.start_time)}–${fmtT(viewing.end_time)}` : "all day"}

@@ -1,70 +1,32 @@
 -- ============================================================================
--- Withers Time, migration 64: Concessions is its own shift type, its crew kept
--- apart in each day of hourly labor
--- Run once, after migration_63.sql. Safe to re-run. Additive only: the app
--- before it reads neither column, so apply it BEFORE the app that reads them
--- deploys (the Labor vs target card asks for both and says it could not load
--- without them).
+-- Withers Time, migration 64: a first date for weekly availability
+-- Run once in the Supabase SQL editor, after migration_63.sql. Safe to re-run.
 --
 -- VERIFY. supabase/migration_64_verify.sql. ROLLBACK. supabase/migration_64_down.sql.
 --
--- WHY (the owner, 2026-12-26). "Make concessions staffing its own shift type",
--- so an event's labor is read against its own sales and not mixed with the
--- store's or with catering's. Salaried staff working an event stay store and
--- catering labor: no salaried hours are in these columns.
---
--- SCHEMA AND ONE SHIFT TYPE. This repo is public: no pay rows, names, sales or
--- rates are written here, and none may be.
+-- WHY (the owner, 2026-12-26). "Repeats every Mon" added on a Monday three
+-- weeks out also covered the Mondays before it: a weekly row started on the
+-- day it was saved. It now starts on the day it was added to.
 --
 -- WHAT THIS ADDS
---   shift_types      Concessions, not in-store: it never covers the floor in
---                    the coverage check. Left as it is if a Concessions type
---                    exists, except that one the rollback retired is made
---                    active again. A later re-run leaves a type retired in the
---                    app retired.
---   labor_daily_actuals (migration 46)
---     concession_hours of the day's hours, those on Concessions shifts. Never
---                    the same hours as catering, marketing or training: the
---                    four together are never more than the day's hours.
---     concession_wages what those hours cost, each person at their own paid
---                    rate for the period.
---     Both null on a day not split yet: unknown, never zero. bj-finance
---     writes them with the day (modules/labor_actuals.py publish, sweep) and
---     sets them on the days already published (`rebuild`). Same writers and
---     readers as the table.
+--   availability.repeat_from: the first date a weekly row applies. Null, which
+--   is what every existing row stays, means the day the row was saved
+--   (created_at), as before. Only a weekly row (weekday set) may carry one,
+--   and not one after its repeat_until.
+--
+-- WHO MAY TOUCH IT. availability's existing policies.
+--
+-- ORDER WITH THE CODE. Either order is safe. Applied first: the old code never
+-- writes the column and ignores it. Code first: saving weekly availability is
+-- refused with a message until this runs; everything else works.
 -- ============================================================================
 
 begin;
 
-insert into public.shift_types (name, color, sort_order, in_store)
-select 'Concessions', '#be123c', 11, false
-where not exists (
-  select 1 from public.shift_types where lower(btrim(name)) = 'concessions'
-);
+alter table public.availability add column if not exists repeat_from date;
 
--- The rollback retires the type and drops the columns together, so a retired
--- type with no columns is the rollback's.
-update public.shift_types set active = true
-where lower(btrim(name)) = 'concessions' and not active
-  and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'labor_daily_actuals' and column_name = 'concession_hours'
-  );
-
-alter table public.labor_daily_actuals add column if not exists concession_hours numeric(8,2);
-alter table public.labor_daily_actuals add column if not exists concession_wages numeric(12,2);
-
-alter table public.labor_daily_actuals drop constraint if exists labor_daily_actuals_concession_check;
-alter table public.labor_daily_actuals add constraint labor_daily_actuals_concession_check
-  check (
-    (concession_hours is null) = (concession_wages is null)
-    and (
-      concession_hours is null
-      or (
-        concession_hours >= 0 and concession_wages >= 0
-        and concession_hours + coalesce(catering_hours, 0) + coalesce(marketing_hours, 0) + coalesce(training_hours, 0) <= hours
-      )
-    )
-  );
+alter table public.availability drop constraint if exists availability_repeat_from_weekly;
+alter table public.availability add constraint availability_repeat_from_weekly
+  check (repeat_from is null or (weekday is not null and (repeat_until is null or repeat_from <= repeat_until)));
 
 commit;

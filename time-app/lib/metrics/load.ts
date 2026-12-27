@@ -238,7 +238,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
  * 46) and public.sales_daily_in_store (migration 41, with its delivery
  * column, migration 61) over the weeks on offer, with each day's catering
  * split (migration 59), marketing split (migration 60), training split
- * (migration 62) and concessions split (migration 64), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
+ * (migration 62) and concessions split (migration 65), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
  * reads the Targets tab makes). Any of them failing fails the card: a target
  * without its actuals, or the reverse, is not shown. Catering sales come
  * from the deals the page already reads (buildMetricsData). The days the shop

@@ -87,7 +87,7 @@ const MARKETING_POSITION = "Marketing";
 /** The shift position of training: the trainee's shift and the trainer's (migration 62). */
 export const TRAINING_POSITION = "Training";
 
-/** The shift position of a concession event's crew (migration 64). */
+/** The shift position of a concession event's crew (migration 65). */
 export const CONCESSIONS_POSITION = "Concessions";
 
 /** The stage a marketing event closes at. */
