@@ -244,9 +244,7 @@ export function resolveDay(employeeId: string, date: string, rows: AvailabilityR
       else if (row.weekday === prevWeekday) offset = -1440;
       // Not in force yet, or no longer, on the date the block belongs to.
       const anchor = offset === 0 ? date : prevDate;
-      const since = offset === null ? null : (row.repeat_from ?? createdOn(row));
-      if (since !== null && anchor < since) offset = null;
-      if (offset !== null && !repeatsOn(row.repeat_until, anchor)) offset = null;
+      if (offset !== null && !repeatsOn({ repeat_from: row.repeat_from ?? createdOn(row), repeat_until: row.repeat_until }, anchor)) offset = null;
     }
     if (offset === null) continue;
 

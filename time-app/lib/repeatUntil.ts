@@ -75,17 +75,20 @@ export function parseRepeatFrom(value: unknown, until: string): { ok: true; valu
  * date. (A row with no repeat_from shows on every matching date before its end,
  * before its created_at too.)
  */
-export function weeklyRowApplies(row: { weekday: number | null; repeat_from?: string | null; repeat_until?: string | null }, date: string, weekday: number): boolean {
-  return row.weekday === weekday && (!row.repeat_from || date >= row.repeat_from) && repeatsOn(row.repeat_until, date);
+export function weeklyRowApplies(row: { weekday: number | null } & RepeatDates, date: string, weekday: number): boolean {
+  return row.weekday === weekday && repeatsOn(row, date);
 }
 
+/** The first and last dates (yyyy-mm-dd) a weekly row applies. One it lacks leaves that end open. */
+type RepeatDates = { repeat_from?: string | null; repeat_until?: string | null };
+
 /**
- * Is `date` (yyyy-mm-dd) on or before a weekly row's repeat-until date? No
- * repeat-until means open-ended. The one statement of the inclusive end, for
- * the calendar above and resolveDay in lib/availabilityCheck.ts.
+ * Is `date` (yyyy-mm-dd) within a weekly row's dates, both ends inclusive? The
+ * one statement of that rule, for the calendar above and resolveDay in
+ * lib/availabilityCheck.ts.
  */
-export function repeatsOn(repeatUntil: string | null | undefined, date: string): boolean {
-  return !repeatUntil || date <= repeatUntil.slice(0, 10);
+export function repeatsOn({ repeat_from, repeat_until }: RepeatDates, date: string): boolean {
+  return (!repeat_from || date >= repeat_from) && (!repeat_until || date <= repeat_until.slice(0, 10));
 }
 
 /** "Mon, Jan 19" for a yyyy-mm-dd date: the short form of the calendar and the schedulers' 8pm email. */
