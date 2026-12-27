@@ -273,7 +273,7 @@ anyone with none, and names them. They do not share the in-store tip pool. `supa
 the salaried manager included. It does not count as running the store, shares no
 in-store tips and carries no catering premium. Labor vs target reads each
 event's hourly crew against that event's own sales; the salaried manager's pay
-stays with the store. `supabase/migration_64.sql` adds the type.
+stays with the store. `supabase/migration_65.sql` adds the type.
 
 
 ---
