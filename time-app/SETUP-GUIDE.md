@@ -247,7 +247,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing, Training and Concessions.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -268,6 +268,12 @@ on the Targets tab instead (salaried and overhead staff never do; the training
 line names them). Set each
 trainee's and trainer's pay type on the Team page: the training line leaves out
 anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
+
+**Concessions** is for the crew of an outside event, such as a convention show,
+the salaried manager included. It does not count as running the store, shares no
+in-store tips and carries no catering premium. Labor vs target reads each
+event's hourly crew against that event's own sales; the salaried manager's pay
+stays with the store. `supabase/migration_65.sql` adds the type.
 
 
 ---

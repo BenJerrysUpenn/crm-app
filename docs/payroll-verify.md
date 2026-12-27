@@ -384,7 +384,7 @@ Notes on the ones that surprise people:
   the same distinction `lib/coverage.ts` draws for the schedule's Check week button. Both
   rules use open hours (`resolveOpenWindow`), not the staffed hours (`staffedWindow`) the
   button and the coverage reminder measure.
-- **Catering, Marketing and Training shifts are not in-store**
+- **Catering, Marketing, Training and Concessions shifts are not in-store**
   (`shift_types.in_store` false). They never cover the store and can never be the
   night's closer.
 
