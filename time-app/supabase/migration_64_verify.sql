@@ -9,7 +9,7 @@
 --
 -- WHAT IS CHECKED
 --   1. A weekly row may carry a first date, up to and including its last, and
---      with no last date; and may carry none.
+--      with no last date; and may carry none. A dated row carries none.
 --   2. Refused: a first date after the last, and one on a dated row.
 -- ============================================================================
 
@@ -27,7 +27,8 @@ begin
     (emp, 1, null, '2099-01-05', '2099-04-06'),
     (emp, 1, null, '2099-01-05', '2099-01-05'),
     (emp, 1, null, '2099-01-05', null),
-    (emp, 1, null, null, '2099-04-06');
+    (emp, 1, null, null, '2099-04-06'),
+    (emp, null, '2099-01-05', null, null);
 
   foreach bad in array array[
     '1, null, ''2099-01-12'', ''2099-01-05''',
