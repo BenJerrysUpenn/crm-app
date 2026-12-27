@@ -6,7 +6,7 @@ import Modal from "./Modal";
 import { useUndo } from "./UndoProvider";
 import { send } from "@/lib/undo";
 import { fmtDate, fmtTime, hoursBetween } from "@/lib/format";
-import { displayName, displayNameOrId } from "@/lib/profileName";
+import { displayName, displayNameOrId, firstName } from "@/lib/profileName";
 import type { Profile, TimeEntryWithEmployee } from "@/lib/types";
 
 function toLocalInput(iso: string | null) {
@@ -102,7 +102,7 @@ export default function Timesheets({
 
   // "Sam's punch, Nov 12": how the undo bar names a time entry.
   function entryLabel(employeeId: string, clockIn: string) {
-    const who = (employees.find((e) => e.id === employeeId)?.full_name ?? "someone").split(" ")[0];
+    const who = firstName(employees.find((e) => e.id === employeeId)?.full_name) ?? "someone";
     return `${who}'s punch, ${fmtDate(clockIn)}`;
   }
 

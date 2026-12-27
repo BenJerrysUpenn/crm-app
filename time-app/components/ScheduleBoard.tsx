@@ -1264,7 +1264,7 @@ function ManagerMatrix({
       ))}
       {/* Inactive people who still hold a shift this week: the shift is never hidden. Open it and give it to someone. */}
       {inactiveEmployees.map((e) => (
-        <Row key={e.id} id={e.id} inactive label={`${e.full_name ?? e.id} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
+        <Row key={e.id} id={e.id} inactive label={`${displayNameOrId(e.full_name, e.id)} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
       ))}
       </div>
     </div>
