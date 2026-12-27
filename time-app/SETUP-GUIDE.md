@@ -410,17 +410,15 @@ switch on bj-box.
 
 ---
 
-## Part 8: The missed-clock-in checker (one note about your Vercel plan)
+## Part 8: The missed-clock-in checker
 
 The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
-The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. An outside scheduler can call it with the secret in the URL instead:
+The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. Any other scheduler, such as [cron-job.org](https://cron-job.org), can call it with the secret in the URL instead:
 
   `https://time.withers-ventures.com/api/cron/missed-clockins?secret=YOUR_CRON_SECRET`
 
-(swap in the `CRON_SECRET` you set in Part 4). Any outside scheduler that calls this URL, such as [cron-job.org](https://cron-job.org), does the same job. On Vercel Pro you could instead add a 5-minute cron for that path to `vercel.json`.
-
-Not sure which plan you're on? Vercel → your account → **Settings → Billing** shows it. If you never paid Vercel anything, you're on Hobby.
+(swap in the `CRON_SECRET` you set in Part 4). On Vercel Pro you could instead add a 5-minute cron for that path to `vercel.json`.
 
 ---
 
@@ -431,7 +429,7 @@ Not sure which plan you're on? Vercel → your account → **Settings → Billin
 3. New Vercel project off the same repo, **Root Directory = `time-app`**, add the env vars, deploy, test on the `.vercel.app` address. (Part 4)
 4. Add the `time` and `finance` subdomains in Vercel and your DNS. (Part 5)
 5. In the app: add employees, set their details, set the store geofence. (Part 6)
-6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker matches your plan (Part 8).
+6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker is running (Part 8).
 
 Roughly free at your scale, plus a few dollars a month if you add Twilio texts.
 
