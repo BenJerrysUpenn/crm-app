@@ -281,3 +281,9 @@ test("a Concessions shift's punches are concessions, never catering; a salaried 
   assert.deepEqual([weeks[0].concessionsHours, weeks[0].concessionsHourlyCost, weeks[0].salariedHours], [8, 4 * 15, 4]);
   assert.deepEqual([weeks[0].cateringHours, weeks[0].inStoreHours], [0, 0]);
 });
+
+test("a punch with no shift is concessions for the part over the same person's unpunched Concessions shift", () => {
+  const { weeks } = labourByWeek([punch("kim", 6, 14, 20)], [shift(52, "kim", 6, 14, 18, "Concessions")], new Set(), people, WEEK);
+  assert.deepEqual([weeks[0].concessionsHours, weeks[0].concessionsHourlyCost], [4, 80]);
+  assert.deepEqual([weeks[0].inStoreHours, weeks[0].inStoreHourlyCost], [2, 40]);
+});

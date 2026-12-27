@@ -581,6 +581,13 @@ test("a concession crew comes off hourly labor at what it was paid, all-in, and 
   close(w.sales, before.sales!);
 });
 
+test("a concession crew is costed at the taxes and comp in force on the day it worked", () => {
+  // FICA goes from 15% to 25% on Wednesday the 9th: the hourly load from 1.25 to 1.35.
+  const settings = [...BOARD, row("tax.fica", 0.25, { wage_cap: null }, "2030-10-09")];
+  const w = octWeeks(withDays({ "2030-10-11": { concession_hours: 4, concession_wages: 60 } }, { settings })).weeks[0];
+  close(w.concessionCost, 81); // 60 x 1.35
+});
+
 test("a day whose concessions are not yet split makes the week's labor n/a, never zero", () => {
   const w = octWeeks(withDays({ "2030-10-08": { concession_hours: null, concession_wages: null } })).weeks[0];
   assert.equal(w.actual, null);
@@ -595,6 +602,14 @@ test("concessions on their own: the weeks' crew over the weeks' sales, an event 
   close(alone.cost, 300); // (160 + 80) x 1.25
   close(alone.pct, 0.1);
   assert.deepEqual(alone.starts, ["2030-10-06", "2030-10-13"]);
+});
+
+test("a week whose show has no crew set apart adds no sales to the concessions %", () => {
+  // The Sunday was crewed under Catering: its $1,000 has no crew to be read against.
+  const weeks = octWeeks(withDays({ "2030-10-11": { concession_hours: 8, concession_wages: 160 } }, { concessions: [show()] })).weeks;
+  const alone = concessionsAlone(weeks)!;
+  close(alone.sales, 2_000);
+  close(alone.pct, 0.1); // 160 x 1.25 over 2,000
 });
 
 test("a show with no crew set apart (crewed under Catering, before the shift type) has no % of its own, never 0%", () => {
