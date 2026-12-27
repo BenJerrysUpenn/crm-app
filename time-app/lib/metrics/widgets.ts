@@ -127,7 +127,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
     id: "labor_vs_target",
     code: "W6",
     title: "Labor vs target",
-    blurb: "Each week of the chosen range, Sunday to Saturday: in-store, delivery and catering sales, all labor all-in (salaried and hourly; marketing work and training left out: each has its own budget), and how far it sits from the payroll target.",
+    blurb: "Each week of the chosen range, Sunday to Saturday: in-store, delivery, catering and concession sales, all labor all-in (salaried and hourly; marketing work and training left out: each has its own budget), and how far it sits from the payroll target.",
     periods: ["mtd"],
     defaultPeriod: "mtd",
     streams: false,

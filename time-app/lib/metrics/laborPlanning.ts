@@ -85,7 +85,7 @@ export type ConcessionEvent = {
   name: string;
   start_date: string;
   end_date: string;
-  /** Expected net sales over the whole event. */
+  /** Net sales over the whole event (what the venue leaves us): expected, then the actual (isConcessionActual). */
   expected_net_sales: number;
   /** A placeholder the owners have still to confirm. */
   provisional?: boolean;
@@ -298,6 +298,29 @@ function eventDays(e: ConcessionEvent): string[] {
   return e.end_date < e.start_date ? [] : eachDay(e.start_date, e.end_date);
 }
 
+/** Each event's net sales spread evenly over its days: a day's sales and the events on it. */
+export function concessionSalesByDay<T extends ConcessionEvent>(events: T[]): Map<string, { sales: number; events: T[] }> {
+  const byDay = new Map<string, { sales: number; events: T[] }>();
+  for (const e of events) {
+    const days = eventDays(e);
+    for (const d of days) {
+      const cur = byDay.get(d) ?? { sales: 0, events: [] };
+      cur.sales += Number(e.expected_net_sales) / days.length;
+      cur.events.push(e);
+      byDay.set(d, cur);
+    }
+  }
+  return byDay;
+}
+
+/**
+ * Whether an event's figure is what it made, not what it was expected to
+ * make: a revision dated after the event's last day and not a placeholder.
+ */
+export function isConcessionActual(e: ConcessionEvent & { effective_from: string }): boolean {
+  return !e.provisional && e.effective_from > e.end_date;
+}
+
 const isCatering = (s: { position?: string | null }) => (s.position ?? "").trim() === CATERING_POSITION;
 export const MARKETING_POSITION = "Marketing";
 const isMarketingShift = (s: { position?: string | null }) => (s.position ?? "").trim() === MARKETING_POSITION;
@@ -374,16 +397,7 @@ export function laborHoursPlanning(i: LaborPlanningInputs): LaborPlanning {
   const trend = i.trend.factor;
 
   // Each event's net sales, a day's share on each of its days.
-  const concessionByDay = new Map<string, { sales: number; names: string[] }>();
-  for (const e of i.concessionEvents) {
-    const days = eventDays(e);
-    for (const d of days) {
-      const cur = concessionByDay.get(d) ?? { sales: 0, names: [] };
-      cur.sales += Number(e.expected_net_sales) / days.length;
-      cur.names.push(e.provisional ? `${e.name} (placeholder)` : e.name);
-      concessionByDay.set(d, cur);
-    }
-  }
+  const concessionByDay = concessionSalesByDay(i.concessionEvents);
 
   // Booked hours per deal: its Catering shifts (a marketing deal's shifts of
   // any position), else its billed crew hours; and by day every other
@@ -520,7 +534,7 @@ export function laborHoursPlanning(i: LaborPlanningInputs): LaborPlanning {
       lastYearMarketing,
       filledDays: days.filter((d) => d.filled).map((d) => d.lastYearDay),
       closedDays: days.filter((d) => d.closed).map((d) => d.date),
-      events: [...new Set(dates.flatMap((d) => concessionByDay.get(d)?.names ?? []))],
+      events: [...new Set(dates.flatMap((d) => concessionByDay.get(d)?.events ?? []).map((e) => (e.provisional ? `${e.name} (placeholder)` : e.name)))],
       notes,
     });
   }

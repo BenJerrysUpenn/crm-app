@@ -543,6 +543,7 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
             <th scope="col" className={head}>In-store</th>
             <th scope="col" className={head}>Delivery</th>
             <th scope="col" className={head}>Catering</th>
+            <th scope="col" className={head}>Concessions</th>
             <th scope="col" className={head}>All labor</th>
             <th scope="col" className={head}>Hourly</th>
             <th scope="col" className={head}>Salaried</th>
@@ -569,6 +570,7 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
                 <td className={plain}>{w.inStoreSales == null ? NA : money(w.inStoreSales)}</td>
                 <td className={plain}>{w.deliverySales == null ? NA : money(w.deliverySales)}</td>
                 <td className={plain}>{w.cateringSales == null ? NA : money(w.cateringSales)}</td>
+                <td className={plain}>{w.concessionSales == null ? NA : w.concessionSales ? `${money(w.concessionSales)}${w.concessionEstimates?.length ? " (estimate)" : ""}` : ""}</td>
                 <td className={plain}>{w.actual == null ? NA : money(w.actual)}</td>
                 <td className={plain}>{w.hourly == null ? NA : money(w.hourly)}</td>
                 <td className={plain}>{w.salaried == null ? NA : money(w.salaried)}</td>
@@ -591,12 +593,13 @@ export function LaborTargetTable({ weeks, range }: { weeks: LaborTargetWeek[]; r
 
 export function LaborTargetWidget({ data, settings }: { data: MetricsData; settings: WidgetSettings }) {
   const lt = data.laborTarget;
-  if (!lt) return <CouldNotLoad what="hourly payroll, daily sales, catering bookings or the control board" />;
+  if (!lt) return <CouldNotLoad what="hourly payroll, daily sales, catering bookings, concession events or the control board" />;
   const range = shownRange(settings, lt);
   const weeks = lt.weeks.filter((w) => w.start >= range.from && w.start <= range.to);
   const goals = [...new Set(weeks.map((w) => w.goalPct.value).filter((v): v is number => v != null).map((v) => formatValue(v, "pct")))];
   const unavailable = weeks.filter((w) => !w.available);
   const shut = weeks.filter((w) => w.closedDays?.length);
+  const estimated = weeks.filter((w) => w.concessionEstimates?.length);
   const c = laborTargetChart(weeks);
   const t = c.totals;
   const counted = `${t.complete} of ${plural(t.weeks, "week")} complete`;
@@ -638,6 +641,15 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
           ))}
         </ul>
       )}
+      {estimated.length > 0 && (
+        <ul aria-label="Weeks counting a concession event's expected sales" className="mt-2 text-xs text-slate-600 dark:text-slate-400 max-w-prose">
+          {estimated.map((w) => (
+            <li key={w.start}>
+              {shortDay(w.start)}: {w.concessionEstimates!.join(" and ")} counted at expected sales. Enter the actual on the Targets tab.
+            </li>
+          ))}
+        </ul>
+      )}
       {unavailable.length > 0 && (
         <ul aria-label="Weeks not available (n/a), never counted as zero" className="mt-2 text-xs text-slate-600 dark:text-slate-400 max-w-prose">
           {unavailable.map((w) => {
@@ -663,7 +675,9 @@ export function LaborTargetWidget({ data, settings }: { data: MetricsData; setti
         </p>
         <p>
           Sales = in-store (register and online pickup) + delivery (DoorDash, Uber Eats, Grubhub, by payout date) + booked catering by
-          event date, before tax. Delivery counts because the scoopers make those orders.
+          event date, before tax + concession events (what the venue leaves us, spread evenly over the event&rsquo;s days: the expected
+          figure on the Targets tab until the actual is entered there). Delivery counts because the scoopers make those orders, and
+          concessions because their crews&rsquo; pay is in the labor.
         </p>
         <p>
           All labor = hourly + salaried. Hourly = wages, catering premium and solo-close bonuses as QBO Payroll paid them to hourly

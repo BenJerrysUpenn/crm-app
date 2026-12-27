@@ -66,36 +66,26 @@ function week(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWe
   const end = new Date(`${start}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + 6);
   return {
-    start, end: end.toISOString().slice(0, 10), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500,
+    start, end: end.toISOString().slice(0, 10), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500, concessionSales: 0,
     hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
   };
 }
 
-test("weekly LER: Labor vs target's sales plus feed concessions, x (1 - trailing COGS %), over its labor with marketing put back", () => {
-  const d = parseDaily(daily)!;
-  // Week of Sunday Oct 4: 5,500 + the feed's 500 of concessions that Sunday = 6,000; labor 2,000 + 200 of marketing.
-  const [r] = weeklyLer([week("2026-10-04")], 0.25, d);
+test("weekly LER: Labor vs target's sales (concessions already in them) x (1 - trailing COGS %), over its labor with marketing put back", () => {
+  const [r] = weeklyLer([week("2026-10-04", { sales: 6_000, concessionSales: 500 })], 0.25);
   assert.equal(r.week, "2026-10-04");
-  assert.equal(r.sales, 6_000);
+  assert.equal(r.sales, 6_000); // the card's own total: concessions are not added again
   assert.equal(r.grossProfit, 4_500); // x 0.75, an estimate
   assert.equal(r.labour, 2_200);
   assert.equal(r.ler, 2.05); // 4,500 / 2,200, owner pay left out
   assert.equal(r.withOwnerPay, 1.22); // 4,500 / (2,200 + 1,476)
-  // The week before: Sep 28's concessions are 0, so the sales are the card's alone.
-  const [before] = weeklyLer([week("2026-09-27", { sales: 4_400 })], 0.25, d);
-  assert.equal(before.sales, 4_400);
-  assert.equal(before.ler, 1.5); // 3,300 / 2,200
-  assert.equal(before.withOwnerPay, 0.9); // 3,300 / 3,676
 });
 
-test("weekly LER without the feed counts no concessions; without the trailing COGS % it has sales but no LER", () => {
-  const [noFeed] = weeklyLer([week("2026-10-04")], 0.25, null);
-  assert.equal(noFeed.sales, 5_500);
-  assert.equal(noFeed.ler, 1.88); // 4,125 / 2,200
-  const [noCogs] = weeklyLer([week("2026-10-04")], null, parseDaily(daily));
-  assert.equal(noCogs.sales, 6_000);
+test("weekly LER without the trailing COGS % has sales but no LER", () => {
+  const [noCogs] = weeklyLer([week("2026-10-04")], null);
+  assert.equal(noCogs.sales, 5_500);
   assert.equal(noCogs.grossProfit, null);
   assert.equal(noCogs.labour, 2_200);
   assert.equal(noCogs.ler, null);
@@ -103,19 +93,18 @@ test("weekly LER without the feed counts no concessions; without the trailing CO
 });
 
 test("weekly LER of a week Labor vs target cannot count is unknown, never zero", () => {
-  const d = parseDaily(daily)!;
-  const [noSales] = weeklyLer([week("2026-10-04", { available: false, sales: null })], 0.25, d);
+  const [noSales] = weeklyLer([week("2026-10-04", { available: false, sales: null })], 0.25);
   assert.equal(noSales.sales, null);
   assert.equal(noSales.grossProfit, null);
   assert.equal(noSales.ler, null);
   assert.equal(noSales.withOwnerPay, null);
-  const [noLabor] = weeklyLer([week("2026-10-04", { available: false, actual: null })], 0.25, d);
-  assert.equal(noLabor.grossProfit, 4_500);
+  const [noLabor] = weeklyLer([week("2026-10-04", { available: false, actual: null })], 0.25);
+  assert.equal(noLabor.grossProfit, 4_125);
   assert.equal(noLabor.labour, null);
   assert.equal(noLabor.ler, null);
   assert.equal(noLabor.withOwnerPay, null);
   // Marketing not yet split: the labor is not known either.
-  const [unsplit] = weeklyLer([week("2026-10-04", { marketingOffset: null })], 0.25, d);
+  const [unsplit] = weeklyLer([week("2026-10-04", { marketingOffset: null })], 0.25);
   assert.equal(unsplit.labour, null);
   assert.equal(unsplit.ler, null);
 });
@@ -136,13 +125,13 @@ test("closed month: tiles from the month close, LER on wages + employer tax, and
 });
 
 test("weekly LER keeps the salary paid on closed days: it is still labor, though Labor vs target's bar leaves it out (Alina, 2026-12-09)", () => {
-  const [r] = weeklyLer([week("2026-10-04", { closedSalary: 300, closedDays: [{ date: "2026-10-08", label: "Holiday" }] })], 0.25, null);
+  const [r] = weeklyLer([week("2026-10-04", { closedSalary: 300, closedDays: [{ date: "2026-10-08", label: "Holiday" }] })], 0.25);
   assert.equal(r.labour, 2_500); // 2,000 open-day labor + 300 closed-day salary + 200 of marketing
 });
 
 test("weekly LER puts training back too: it is still labor of the business", () => {
-  const [r] = weeklyLer([week("2026-10-04", { trainingOffset: 300 })], 0.25, parseDaily(daily)!);
+  const [r] = weeklyLer([week("2026-10-04", { trainingOffset: 300 })], 0.25);
   assert.equal(r.labour, 2_500); // 2,000 + 200 of marketing + 300 of training
-  const [unsplit] = weeklyLer([week("2026-10-04", { trainingOffset: null })], 0.25, parseDaily(daily)!);
+  const [unsplit] = weeklyLer([week("2026-10-04", { trainingOffset: null })], 0.25);
   assert.equal(unsplit.labour, null);
 });

@@ -64,7 +64,7 @@ const sat = (sun: string) => {
 /** A Labor vs target week: 5,500 of sales (4,500 in-store, 500 delivery, 500 catering), 2,000 of labor, 200 of marketing taken off. */
 function ltWeek(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
-    start, end: sat(start), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500,
+    start, end: sat(start), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500, concessionSales: 0,
     hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
@@ -75,7 +75,7 @@ const LT_WEEKS: LaborTargetWeek[] = [
   ltWeek("2030-10-13"),
   ltWeek("2030-10-20"), // the feed adds 500 of concessions on its Sunday
   ltWeek("2030-10-27", { inStoreSales: 4_000, deliverySales: 500, sales: 5_000 }),
-  ltWeek("2030-11-03", { available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, actual: null }),
+  ltWeek("2030-11-03", { available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null, actual: null }),
 ];
 
 const DAILY = parseDaily({

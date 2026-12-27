@@ -503,7 +503,7 @@ bj-finance feed (migration 40). Labor vs target (bj-finance #696, `lib/metrics/l
 reads `labor_daily_actuals` (migrations 46, 59, 60 and 62), `sales_daily_in_store` (migration 41) and the control
 board's settings in force on each day. All of the store's labor counts, all-in (taxes and workers' comp), against the
 whole payroll target: the actual is hourly labor plus salaried labor, the sales are in-store plus
-delivery plus catering, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
+delivery plus catering plus concession events, and the target is the board's `payroll_pct` (not the hourly goal). Hourly labor is the
 `labor_daily_actuals` wages, catering premium and solo close, **catering crews included**, less each day's
 `marketing_hours` and `marketing_wages` (migration 60, written by bj-finance `modules/labor_days.py`), plus the board's
 hourly taxes and comp rate in force on the day. **A week the shop was closed for part of is judged on its open days**:
@@ -519,7 +519,11 @@ are not taken off the actual. **Training never counts either** (its own shift ty
 trainer's Training shifts alike, whatever deal they are on, come off the same way and are listed under "Show numbers". Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
-catering deals by event date, before tax (`lib/metrics/catering.ts`). The hours a quote billed
+catering deals by event date, before tax (`lib/metrics/catering.ts`), and each concession event's net sales
+(`concession_events`, migration 47, the revision in force today) spread evenly over its days, since the crews' pay is in the
+labor. An event counts at its expected sales until a revision dated after its last day, and not a placeholder, gives the
+actual (`isConcessionActual`); the card names the weeks still on an estimate. Owners enter the actual on the Targets tab,
+under Concession events, Past. The hours a quote billed
 (`labor_hours` x `staff_count`) are not read as labor. The Schedule page's labor line is hourly only (see "The Schedule
 page's labor line"). Every board value is the one in force on the day, so a past week is judged by the board as it stood
 then. Variance hours price the variance at the week's own hourly cost per hour, since hourly hours are what the schedule
@@ -540,7 +544,7 @@ catering, marketing or training by its shift (`workKind`, the rule of the Schedu
 is in-store except where it overlaps the same person's unpunched catering, marketing or training shift. Its sales per
 scooper-hour is in-store plus delivery sales (the Labor vs target weeks) over in-store hours. LER
 (`lib/metrics/ler.ts`), weekly and monthly, leaves owner pay out and has an "Include owner pay" switch that adds the
-house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales and labor with marketing work and training put
+house rate ($1,476 a week, x 52 / 12 a month); weekly LER takes Labor vs target's sales (concessions included) and labor with marketing work and training put
 back. The New enquiries card (`leadsByWeek`, `lib/metrics/funnel.ts`) counts deals created that week by source (web form, ad
 instant form, email, phone, referral, other); an ad instant form is `deals.source = 'ad_form'`; a deal with `deals.lead_source = 'referral'` is counted once, as referral, whatever its
 `deals.source`. Tests: `npm test` in `time-app/` includes

@@ -83,7 +83,7 @@ For a week ahead, last year's Catering shift hours in the same week, leaving out
 _Avoid_: Forecast catering, catering pipeline
 
 **Labor %**:
-A past week's all-in labor (hourly wages, catering premium and solo close, salaried pay, employer taxes and workers' comp), over its sales: in-store, delivery and catering (the whole payroll target is the yardstick, and the scoopers make the delivery orders). Catering crews are in it. Marketing work is never in it: it is a separate marketing budget, taken off at the hours actually worked, as paid. Training work is never in it either: it has its own budget. Compared with the payroll target on the Labor vs target card. The Schedule page's labor line is narrower: scheduled hourly labor only, against the hourly goal and projected in-store plus delivery sales; it leaves out Catering, Marketing and Training shifts, and every shift on a marketing deal.
+A past week's all-in labor (hourly wages, catering premium and solo close, salaried pay, employer taxes and workers' comp), over its sales: in-store, delivery, catering and concession events (the whole payroll target is the yardstick, and the scoopers make the delivery orders). Catering and concession crews are in it. Marketing work is never in it: it is a separate marketing budget, taken off at the hours actually worked, as paid. Training work is never in it either: it has its own budget. Compared with the payroll target on the Labor vs target card. The Schedule page's labor line is narrower: scheduled hourly labor only, against the hourly goal and projected in-store plus delivery sales; it leaves out Catering, Marketing and Training shifts, and every shift on a marketing deal.
 _Avoid_: Labor cost % (that includes salaried pay), LER
 
 **Catering work**:
@@ -114,7 +114,7 @@ A closed day that falls on a yearly date rule (Thanksgiving, Christmas Day, New 
 _Avoid_: Special day, day off
 
 **Concession event**:
-An event at an outside venue (a convention show) where the business sells: its days and its expected net sales, spread evenly over its days. Not catering, and not in the catering CRM.
+An event at an outside venue (a convention show) where the business sells: its days and its net sales (what the venue leaves us after its share), spread evenly over its days. The figure is expected until the actual is entered, after the event. Not catering, and not in the catering CRM.
 _Avoid_: Catering event, popup
 
 **Marketing deal**:

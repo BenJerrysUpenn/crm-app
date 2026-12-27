@@ -36,6 +36,7 @@ import {
   type Season,
 } from "@/lib/controlBoard/planningInputs";
 import type { PlanningInputsData } from "@/lib/controlBoard/planningInputsLoad";
+import { isConcessionActual } from "@/lib/metrics/laborPlanning";
 import { fmtStoreTime, toTimeInput } from "@/lib/storeHours";
 import ReviewChip from "./ReviewChip";
 
@@ -394,7 +395,7 @@ function span(start: string, end: string): string {
   return start === end ? shortDate(start) : `${shortDate(start)} to ${shortDate(end)}`;
 }
 const concessionWords = (e: ConcessionEventRow) =>
-  `${span(e.start_date, e.end_date)}, ${money(Number(e.expected_net_sales))} expected net sales${e.provisional ? ", placeholder" : ""}`;
+  `${span(e.start_date, e.end_date)}, ${money(Number(e.expected_net_sales))} ${isConcessionActual(e) ? "actual" : "expected"} net sales${e.provisional ? ", placeholder" : ""}`;
 
 function Concessions({ rows, today, owner, send }: { rows: ConcessionEventRow[]; today: string; owner: boolean; send: Send }) {
   const list = useMemo(() => eventList(rows, today), [rows, today]);
@@ -424,7 +425,7 @@ function Concessions({ rows, today, owner, send }: { rows: ConcessionEventRow[];
   return (
     <Block
       title="Concession events"
-      intro="Events at outside venues. Their expected net sales are spread evenly over the event's days and add affordable hours; last year's catering hours leave out their days. A change adds a dated revision; the old one stays in the history."
+      intro="Events at outside venues. Their expected net sales are spread evenly over the event's days and add affordable hours; last year's catering hours leave out their days. After the event, change the figure to what we kept after the venue's share: Labor vs target counts the expected figure until then. A change adds a dated revision; the old one stays in the history."
       action={owner && <button type="button" onClick={() => toggle("new")} className={smallBtn}>Add an event</button>}
     >
       {open === "new" && <Panel><ConcessionForm entry={null} today={today} send={send} onDone={() => setOpen(null)} /></Panel>}
@@ -476,7 +477,7 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
         <Field label="First day"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} /></Field>
         <Field label="Last day"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} /></Field>
-        <Field label="Expected net sales ($)"><input inputMode="decimal" value={sales} onChange={(e) => setSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
+        <Field label="Net sales ($): expected, then actual"><input inputMode="decimal" value={sales} onChange={(e) => setSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
         <label className="flex items-center gap-1.5 self-end text-slate-700 dark:text-slate-300">
           <input type="checkbox" checked={provisional} onChange={(e) => setProvisional(e.target.checked)} />
           Placeholder (still to confirm)

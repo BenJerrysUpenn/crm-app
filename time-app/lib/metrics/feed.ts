@@ -27,7 +27,7 @@
 // A payload that does not match is refused (null) and the page says "feed
 // format not recognised"; it is never read as zeros.
 
-import { addDays, monthStart } from "./dates.ts";
+import { monthStart } from "./dates.ts";
 import { lerBoth } from "./ler.ts";
 import type { LaborTargetWeek } from "./laborTarget.ts";
 import type { SalesTargetRow } from "./targets.ts";
@@ -184,18 +184,16 @@ export type LerWeek = {
 
 /**
  * Weekly LER (WEEKLY-01 section 3) on the Sunday-to-Saturday weeks Labor vs
- * target counts: the week's sales (in-store, delivery and catering as that
- * card counts them, plus concessions from the feed when it has them) times
+ * target counts: the week's sales as that card counts them (in-store,
+ * delivery, catering and concessions) times
  * (1 - trailing COGS %), an estimate because COGS is only known at the month
  * close, over the week's labor from that card with marketing work and training
  * put back.
  * A week that card cannot count has no LER.
  */
-export function weeklyLer(weeks: LaborTargetWeek[], cogsPct: number | null, d: DailySnapshot | null): LerWeek[] {
-  const concessions = new Map((d?.sales_by_day ?? []).map((r) => [r.date, r.concessions ?? 0]));
+export function weeklyLer(weeks: LaborTargetWeek[], cogsPct: number | null): LerWeek[] {
   return weeks.map((w) => {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(w.start, i));
-    const sales = w.sales == null ? null : cents(w.sales + days.reduce((a, x) => a + (concessions.get(x) ?? 0), 0));
+    const sales = w.sales == null ? null : cents(w.sales);
     const grossProfit = sales == null || cogsPct == null ? null : cents(sales * (1 - cogsPct));
     // The salary paid on days the shop was shut is still labor (Labor vs target keeps it off its bar only).
     const labour =

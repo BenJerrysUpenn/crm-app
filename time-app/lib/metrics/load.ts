@@ -29,7 +29,8 @@ import { defaultLaborRange, laborWeekStarts, type WeekRange } from "./weekRange.
 import type { ClosedDateRange, StoreHoursException } from "@/lib/coverage";
 import { loadBoard } from "@/lib/controlBoard/load";
 import { isMarketingDeal } from "@/lib/controlBoard/schedule";
-import { laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import { eventsInForce, laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import type { ConcessionEventRow } from "@/lib/controlBoard/planningInputs";
 import { nyMidnight, paged } from "./supabaseReads";
 import { loadLaborPlanningRows, planningInputsFrom, type LaborPlanningRows } from "./laborPlanningLoad";
 import { PASS_RUN_COLUMNS, parsePassRun, type PassRun } from "./passHistory.ts";
@@ -243,10 +244,13 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
  * from the deals the page already reads (buildMetricsData). The days the shop
  * was shut (closed store_hours_exceptions and "Business closed" notes) put
  * their salaried pay beside each week's bar, not in it (Alina, 2026-12-09).
+ * Concession events (migration 47; none before it) add their net sales on
+ * their days, as each stands today: the actual once entered, else the
+ * estimate (Alina, 2026-12-26).
  */
 async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise<Omit<LaborTargetInputs, "today" | "catering">> {
   const { from, to } = laborWindow(today);
-  const [labor, sales, board, exceptions, notes] = await Promise.all([
+  const [labor, sales, board, exceptions, notes, events] = await Promise.all([
     paged<Record<string, unknown>>(() =>
       supabase
         .from("labor_daily_actuals")
@@ -259,11 +263,14 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
     loadBoard(supabase, today),
     supabase.from("store_hours_exceptions").select("date, label, is_closed").eq("is_closed", true).gte("date", from).lte("date", to),
     supabase.from("annotations").select("title, start_date, end_date").eq("business_closed", true).lte("start_date", to).gte("end_date", from),
+    supabase.from("concession_events").select("*"),
   ]);
   if (!board.ready) throw new Error(board.reason);
   if (exceptions.error) throw new Error(`store-hours exceptions: ${exceptions.error.message}`);
   if (notes.error) throw new Error(`"Business closed" notes: ${notes.error.message}`);
+  if (events.error && !isMissingTable(events.error)) throw new Error(`concession events: ${events.error.message}`);
   return {
+    concessions: eventsInForce((events.data ?? []) as ConcessionEventRow[], today),
     labor: labor.map(
       (r): LaborDayRow => ({
         day: String(r.day),

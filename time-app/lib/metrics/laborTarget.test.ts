@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
+import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type ConcessionSales, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
 import { monthWeeks } from "./weekRange.ts";
 import { addDays, eachDay } from "./dates.ts";
 import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
@@ -549,4 +549,40 @@ test("a day whose training is not yet split makes the week's labor n/a, never ze
   assert.equal(w.trainingHours, null);
   assert.equal(w.trainingOffset, null);
   assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
+});
+
+// ---- Concession events (Alina, 2026-12-26) --------------------------------------------------
+
+/** A show from Friday Oct 11 to Sunday Oct 13 2030: two days in the week of the 6th, one in the next. */
+const show = (over: Partial<ConcessionSales> = {}): ConcessionSales => ({
+  name: "Test Expo", start_date: "2030-10-11", end_date: "2030-10-13", expected_net_sales: 3_000, provisional: false, effective_from: "2030-09-01", ...over,
+});
+
+test("a concession event's net sales count on its days, in each week it falls in, against the same labor", () => {
+  const [first, second, third] = octWeeks(inputs({ concessions: [show()] })).weeks;
+  close(first.concessionSales, 2_000); // Friday and Saturday
+  close(first.sales, 6_800);
+  close(first.actual, 1_400);
+  close(first.actualPct, 1_400 / 6_800);
+  close(first.targetDollars, 1_700);
+  close(first.varianceDollars, -300);
+  close(second.concessionSales, 1_000); // Sunday
+  close(second.sales, 5_800);
+  close(third.concessionSales, 0);
+  close(third.sales, 4_800);
+});
+
+test("an event is on its estimate until a figure dated after it ends is entered; a placeholder never counts as the actual", () => {
+  const named = (e: ConcessionSales) => octWeeks(inputs({ concessions: [e] })).weeks.map((w) => w.concessionEstimates);
+  assert.deepEqual(named(show()), [["Test Expo"], ["Test Expo"], [], []]);
+  assert.deepEqual(named(show({ effective_from: "2030-10-13" })), [["Test Expo"], ["Test Expo"], [], []], "its last day is not after it");
+  assert.deepEqual(named(show({ effective_from: "2030-10-14" })), [[], [], [], []]);
+  assert.deepEqual(named(show({ effective_from: "2030-10-14", provisional: true })), [["Test Expo"], ["Test Expo"], [], []]);
+});
+
+test("a week whose sales are not on file has no concession sales either, and names no estimate", () => {
+  const w = octWeeks(withSales({ "2030-10-08": { delivery: null } }, { concessions: [show()] })).weeks[0];
+  assert.equal(w.sales, null);
+  assert.equal(w.concessionSales, null);
+  assert.deepEqual(w.concessionEstimates, []);
 });

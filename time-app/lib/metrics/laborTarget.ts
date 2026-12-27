@@ -6,7 +6,8 @@
 // sets: total payroll (salaried and hourly, with taxes and comp) at the
 // payroll target % of total sales.
 //
-//   Sales                 in-store + delivery + catering, each day:
+//   Sales                 in-store + delivery + catering + concessions, each
+//                         day:
 //                           in-store  public.sales_daily_in_store.in_store
 //                                     (migration 41: register and online
 //                                     pickup);
@@ -15,7 +16,14 @@
 //                                     orders, so their sales count (Alina,
 //                                     2026-11-18);
 //                           catering  booked deals by event date, before
-//                                     tax (catering.ts cateringByDay).
+//                                     tax (catering.ts cateringByDay);
+//                           concessions  each concession event's net sales
+//                                     (public.concession_events, the revision
+//                                     in force today), spread evenly over its
+//                                     days. The crews' pay is in the labor, so
+//                                     the sales count (Alina, 2026-12-26): the
+//                                     estimate until the actual is entered
+//                                     (isConcessionActual).
 //                         A day with no in-store or no delivery figure on
 //                         file makes the week's sales not available.
 //   Hourly labor          wages + catering premium + solo close as QBO paid
@@ -74,6 +82,7 @@ import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
 import type { SalariedProfile } from "../controlBoard/load.ts";
 import { resolveOpenWindow, type ClosedDateRange, type StoreHoursException } from "../coverage.ts";
 import { addDays, eachDay } from "./dates.ts";
+import { concessionSalesByDay, isConcessionActual, type ConcessionEvent } from "./laborPlanning.ts";
 import { laborWeekStarts } from "./weekRange.ts";
 
 /**
@@ -99,12 +108,17 @@ export type ClosedDay = { date: string; label: string | null };
 /** A row of public.sales_daily_in_store, as the card reads it: delivery null when not on file. */
 export type SalesDayRow = { day: string; in_store: number; delivery: number | null };
 
+/** A concession event as it stands today: its revision in force and the day that revision took effect. */
+export type ConcessionSales = ConcessionEvent & { effective_from: string };
+
 export type LaborTargetInputs = {
   today: string;
   labor: LaborDayRow[];
   sales: SalesDayRow[];
   /** Booked catering sales by event day (cateringByDay); a day with none is absent. */
   catering: Record<string, number>;
+  /** Every concession event in force today (none when absent). */
+  concessions?: ConcessionSales[];
   /** Every control_settings and profile_salaries row (all dates), and everyone in fixed payroll. */
   settings: SettingRow[];
   salaries: SalaryRow[];
@@ -122,11 +136,15 @@ export type LaborTargetWeek = {
   available: boolean;
   /** Why something in the row is not available, in words. */
   why: string[];
-  /** In-store + delivery + catering. */
+  /** In-store + delivery + catering + concessions. */
   sales: number | null;
   inStoreSales: number | null;
   deliverySales: number | null;
   cateringSales: number | null;
+  /** Concession events' net sales on the week's days. */
+  concessionSales: number | null;
+  /** The events among them still at their expected sales, the actual not entered yet. */
+  concessionEstimates?: string[];
   /** Hours paid, catering, marketing and training included. */
   hours: number | null;
   /** Hourly hours that count: hours paid less marketing and training hours. */
@@ -212,6 +230,7 @@ function week(
   labor: Map<string, LaborDayRow>,
   sales: Map<string, SalesDayRow>,
   closedOn: Map<string, ClosedDay>,
+  concessions: Map<string, { sales: number; events: ConcessionSales[] }>,
 ): LaborTargetWeek {
   const days = eachDay(start, addDays(start, 6));
   const closedDays = days.flatMap((d) => (closedOn.has(d) ? [closedOn.get(d)!] : []));
@@ -281,10 +300,15 @@ function week(
   if (over && inStoreDays < 7) why.push(WHY.sales(inStoreDays));
   else if (over && deliveryDays < 7) why.push(WHY.delivery(deliveryDays));
   const salesKnown = over && deliveryDays === 7;
-  const daySales = days.map((d, k) => (salesKnown ? salesRows[k]!.in_store + salesRows[k]!.delivery! + (i.catering[d] ?? 0) : 0));
+  const concessionOn = (d: string) => concessions.get(d)?.sales ?? 0;
+  const daySales = days.map((d, k) => (salesKnown ? salesRows[k]!.in_store + salesRows[k]!.delivery! + (i.catering[d] ?? 0) + concessionOn(d) : 0));
   const inStoreSales = salesKnown ? sum(salesRows, (r) => r!.in_store) : null;
   const deliverySales = salesKnown ? sum(salesRows, (r) => r!.delivery!) : null;
   const cateringSales = salesKnown ? sum(days, (d) => i.catering[d] ?? 0) : null;
+  const concessionSales = salesKnown ? sum(days, concessionOn) : null;
+  const concessionEstimates = salesKnown
+    ? [...new Set(days.flatMap((d) => concessions.get(d)?.events ?? []).filter((e) => !isConcessionActual(e)).map((e) => e.name))]
+    : [];
   const weekSales = salesKnown ? sum(daySales, (v) => v) : null;
 
   // The target: each day's sales at that day's target, or one % when it held all week.
@@ -318,6 +342,8 @@ function week(
     inStoreSales,
     deliverySales,
     cateringSales,
+    concessionSales,
+    concessionEstimates,
     hours,
     hourlyHours,
     hourly,
@@ -346,5 +372,6 @@ export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTarg
   const labor = new Map(i.labor.map((r) => [r.day, r]));
   const sales = new Map(i.sales.map((r) => [r.day, r]));
   const closedOn = new Map((i.closedDays ?? []).map((c) => [c.date, c]));
-  return starts.map((start) => week(start, i, labor, sales, closedOn));
+  const concessions = concessionSalesByDay(i.concessions ?? []);
+  return starts.map((start) => week(start, i, labor, sales, closedOn, concessions));
 }

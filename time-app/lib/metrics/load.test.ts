@@ -321,6 +321,60 @@ test("labor vs target: booked deals add their sales on the event day and never t
   assert.equal(first.targetDollars, 7_900 * 0.25);
 });
 
+/** Revisions of an invented show, Thursday Sep 10 to Sunday Sep 13: an estimate, then its actual. */
+const SHOW = { event_key: "test-expo-2026", name: "Test Expo", start_date: "2026-09-10", end_date: "2026-09-13", review_by: null, source: "invented", method: null, recorded_by: null, cancelled: false };
+const estimate = { ...SHOW, id: 1, expected_net_sales: "2000.00", provisional: true, effective_from: "2026-07-01", recorded_at: "2026-07-01T12:00:00Z" };
+const actual = { ...SHOW, id: 2, expected_net_sales: "4000.00", provisional: false, effective_from: "2026-09-20", recorded_at: "2026-09-20T12:00:00Z" };
+const septWeek = async () => {
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  return { data, week: data.laborTarget?.weeks.find((w) => w.start === "2026-09-06") };
+};
+
+test("labor vs target: a concession event counts at its estimate, then at its actual once entered, never both", async () => {
+  seedLaborTarget();
+  db.tables.concession_events = [estimate];
+  const before = (await septWeek()).week!;
+  assert.equal(before.concessionSales, 1_500); // three of its four days
+  assert.equal(before.sales, 6_400);
+  assert.deepEqual(before.concessionEstimates, ["Test Expo"]);
+  db.tables.concession_events = [estimate, actual];
+  const after = (await septWeek()).week!;
+  assert.equal(after.concessionSales, 3_000);
+  assert.equal(after.sales, 7_900);
+  assert.deepEqual(after.concessionEstimates, []);
+});
+
+test("labor vs target: an event taken off adds nothing", async () => {
+  seedLaborTarget();
+  db.tables.concession_events = [estimate, { ...actual, cancelled: true }];
+  assert.equal((await septWeek()).week!.concessionSales, 0);
+});
+
+test("labor vs target: before migration 47 there are no concession events, and the card still draws", async () => {
+  seedLaborTarget();
+  db.missingTables = ["concession_events"];
+  const { week } = await septWeek();
+  assert.equal(week!.available, true);
+  assert.equal(week!.concessionSales, 0);
+});
+
+test("labor vs target: concession events that cannot be read fail the card, never a show's crew without its sales", async () => {
+  seedLaborTarget();
+  const project = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).includes("/rest/v1/concession_events")
+      ? new Response(JSON.stringify({ code: "XX000", details: null, hint: null, message: "read failed" }), { status: 400, headers: { "content-type": "application/json" } })
+      : project(input, init)) as typeof fetch;
+  let data;
+  try {
+    ({ data } = await septWeek());
+  } finally {
+    globalThis.fetch = project;
+  }
+  assert.equal(data.laborTarget, null);
+  assert.ok(data.problems.some((p) => p.startsWith("labor vs target: concession events:")), data.problems.join("; "));
+});
+
 test("labor vs target: a day from before migration 61 (delivery null) reads n/a for its week, never as zero delivery", async () => {
   seedLaborTarget();
   const rows = db.tables.sales_daily_in_store as Record<string, unknown>[];
