@@ -209,6 +209,14 @@ test("a figure typed and put back is still the estimate", async () => {
   assert.equal(body.provisional, true);
 });
 
+test("the estimate typed back with a comma or a dollar sign is still the estimate, and a figure that does not read is not an actual", async () => {
+  for (const [typed, provisional] of [["3,000", true], ["$3,000.00", true], ["4,000", false], ["", true], ["about 4000", true]] as const) {
+    sent = [];
+    const { body } = await savedShow([ESTIMATE], (card) => card.fill(SALES, typed));
+    assert.equal(body.provisional, provisional, JSON.stringify(typed));
+  }
+});
+
 test("unticking the estimate saves the same figure as the actual, for a show that made exactly that", async () => {
   const { body } = await savedShow([ESTIMATE], (card) => card.tick("label input[type=checkbox]"));
   assert.deepEqual([body.provisional, body.expected_net_sales], [false, "3000"]);

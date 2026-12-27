@@ -23,7 +23,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { money, shortDate } from "@/lib/controlBoard/format";
-import { addMonthsTo } from "@/lib/controlBoard/settings";
+import { addMonthsTo, parseField } from "@/lib/controlBoard/settings";
 import {
   eventList,
   quickHolidays,
@@ -478,7 +478,10 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
   const { busy, err, run } = useSave(send, onDone);
   const typeSales = (v: string) => {
     setSales(v);
-    if (awaiting) setProvisional(v.trim() === "" || Number(v) === Number(c.expected_net_sales));
+    if (!awaiting) return;
+    // Read as the route reads it, so "3,000" is the 3,000 on file.
+    const typed = parseField({ name: "value", kind: "money", digits: 2, label: "Net sales" }, v);
+    setProvisional(!typed.ok || typed.value === Number(c.expected_net_sales));
   };
   return (
     <div>
