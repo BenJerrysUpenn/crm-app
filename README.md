@@ -530,8 +530,8 @@ then. Variance hours price the variance at the week's own hourly cost per hour, 
 can change. A Sunday-to-Saturday week shows only once it is over with all
 seven days of payroll, their catering, marketing and training split, and in-store and delivery sales on file, and hourly hours
 and hourly labor still above zero after the marketing work and training come off, otherwise "n/a" with the reason (for a split
-or delivery missing, how many of the 7 days lack it). A deals read failure blanks the card, since catering sales are
-part of the sales. The card covers a range of weeks
+or delivery missing, how many of the 7 days lack it). A deals or concession-events read failure blanks the card, since both feed
+the sales. The card covers a range of weeks
 (`lib/metrics/weekRange.ts`), saved in the widget's settings as `from` and `to`, the Sundays of its first and last
 week, chosen from 2026-05-03 (`FIRST_LABOR_WEEK`) to the week holding today. Unset, it shows the last 8 weeks ending
 with the most recent one that is over. A saved view holding a `month` instead reads as the weeks
