@@ -156,7 +156,7 @@ function kindOf(row: AvailabilityRow): Kind {
 
 /**
  * The New York calendar date a row was created on, or null when it has no
- * readable created_at (such a row applies to every date).
+ * readable created_at (with no repeat_from either, such a row has no first date).
  */
 function createdOn(row: AvailabilityRow): string | null {
   if (!row.created_at) return null;

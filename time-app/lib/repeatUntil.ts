@@ -10,8 +10,8 @@
 //     team grid; and weeklyRowApplies below for the person's own calendar).
 //   * It starts on the day it was added to (repeat_from, migration 64): "every
 //     Mon" added on a Monday three weeks out leaves the Mondays before it alone.
-//     Rows saved before migration 64 have none and start on the day they were
-//     saved.
+//     Rows saved before migration 64 have none: resolveDay starts them on the
+//     day they were saved, the person's own calendar gives them no start.
 //   * Rows saved before migration 48 have none and stay open-ended until the
 //     person saves them again.
 //
