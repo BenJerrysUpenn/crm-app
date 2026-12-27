@@ -414,11 +414,11 @@ switch on bj-box.
 
 The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
-Today the check runs from a LaunchAgent on the Mac, which calls this URL every 5 minutes (setup: `time-app/ALEX-CRON-SETUP.md`):
+The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. An outside scheduler can call it with the secret in the URL instead:
 
   `https://time.withers-ventures.com/api/cron/missed-clockins?secret=YOUR_CRON_SECRET`
 
-(swap in the `CRON_SECRET` you set in Part 4). Any outside scheduler that calls the same URL, such as [cron-job.org](https://cron-job.org), does the same job. On Vercel Pro you could instead add a 5-minute cron for that path to `vercel.json`.
+(swap in the `CRON_SECRET` you set in Part 4). Any outside scheduler that calls this URL, such as [cron-job.org](https://cron-job.org), does the same job. On Vercel Pro you could instead add a 5-minute cron for that path to `vercel.json`.
 
 Not sure which plan you're on? Vercel → your account → **Settings → Billing** shows it. If you never paid Vercel anything, you're on Hobby.
 
