@@ -14,7 +14,7 @@
 //     reminder picks them. notif_prefs availability_change or email switched
 //     off means no email.
 //   * Not counted: time-off requests (their own alert), a save that changes
-//     nothing, a manager removing someone else's block. A scheduler is not
+//     nothing, a manager adding or removing someone else's block. A scheduler is not
 //     told of their own changes.
 //
 // Stand-in Supabase: lib/testing/fakeSupabase.ts. Time: node:test's mock Date.
@@ -447,4 +447,38 @@ test("when the changes cannot even be put back, the cron answer says they are lo
   db.beforeWrite = null;
   db.missingTables = [];
   assert.match(out.availabilityDigestError, /profiles.*could not put 1 changes back, so they are lost/);
+});
+
+test("a manager or an owner can add someone else's availability, and it does not count", async () => {
+  for (const who of [MANAGER, OWNER]) {
+    as(who);
+    await addDay("2026-10-13", { employee_id: SAM });
+  }
+  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM, SAM]);
+  assert.deepEqual(db.rows("availability_notices"), []);
+  assert.deepEqual(db.rows("notifications"), []);
+});
+
+test("staff cannot add someone else's availability", async () => {
+  const res = await availability.POST(req("POST", { employee_id: JO, specific_date: "2026-10-13", is_available: true, preference: "preferred" }), noParams);
+  assert.equal(res.status, 403);
+  assert.deepEqual(db.rows("availability"), []);
+});
+
+test("staff who name themselves save their own availability, and it counts", async () => {
+  await addDay("2026-10-13", { employee_id: SAM });
+  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM]);
+  assert.deepEqual(bells().map(([who]) => who).sort(), [OWNER, MANAGER].sort());
+});
+
+test("a manager cannot ask for time off as someone else, by range or by day", async () => {
+  as(MANAGER);
+  for (const body of [
+    { employee_id: JO, start_date: "2026-10-20", end_date: "2026-10-21" },
+    { employee_id: JO, specific_date: "2026-10-20", is_available: false },
+  ]) {
+    const res = await availability.POST(req("POST", body), noParams);
+    assert.equal(res.status, 400);
+  }
+  assert.deepEqual(db.rows("availability"), []);
 });
