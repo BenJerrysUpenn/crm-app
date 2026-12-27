@@ -10,7 +10,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type ConcessionSales, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
+import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
+import type { ConcessionRevision } from "./laborPlanning.ts";
 import { monthWeeks } from "./weekRange.ts";
 import { addDays, eachDay } from "./dates.ts";
 import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
@@ -554,7 +555,7 @@ test("a day whose training is not yet split makes the week's labor n/a, never ze
 // ---- Concession events (Alina, 2026-12-26) --------------------------------------------------
 
 /** A show from Friday Oct 11 to Sunday Oct 13 2030: two days in the week of the 6th, one in the next. */
-const show = (over: Partial<ConcessionSales> = {}): ConcessionSales => ({
+const show = (over: Partial<ConcessionRevision> = {}): ConcessionRevision => ({
   name: "Test Expo", start_date: "2030-10-11", end_date: "2030-10-13", expected_net_sales: 3_000, provisional: false, effective_from: "2030-09-01", ...over,
 });
 
@@ -573,7 +574,7 @@ test("a concession event's net sales count on its days, in each week it falls in
 });
 
 test("an event is on its estimate until a figure dated after it ends is entered; a placeholder never counts as the actual", () => {
-  const named = (e: ConcessionSales) => octWeeks(inputs({ concessions: [e] })).weeks.map((w) => w.concessionEstimates);
+  const named = (e: ConcessionRevision) => octWeeks(inputs({ concessions: [e] })).weeks.map((w) => w.concessionEstimates);
   assert.deepEqual(named(show()), [["Test Expo"], ["Test Expo"], [], []]);
   assert.deepEqual(named(show({ effective_from: "2030-10-13" })), [["Test Expo"], ["Test Expo"], [], []], "its last day is not after it");
   assert.deepEqual(named(show({ effective_from: "2030-10-14" })), [[], [], [], []]);

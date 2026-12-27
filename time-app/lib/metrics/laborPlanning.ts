@@ -94,6 +94,12 @@ export type ConcessionEvent = {
 /** A stored revision of a concession event: a board value with its own dates. */
 export type EventRevision = { id: number; event_key: string; effective_from: string; recorded_at: string; cancelled: boolean };
 
+/** A concession event as one of its revisions has it, with the day that revision took effect. */
+export type ConcessionRevision = ConcessionEvent & Pick<EventRevision, "effective_from">;
+
+/** Per day (YYYY-MM-DD) with a concession event on it: the day's concession sales and the events. */
+export type ConcessionDays<T extends ConcessionEvent> = Map<string, { sales: number; events: T[] }>;
+
 /**
  * Each event as it stands on `day`: per event_key, the revision with the
  * latest effective_from on or before the day (then recorded_at, then id),
@@ -298,9 +304,9 @@ function eventDays(e: ConcessionEvent): string[] {
   return e.end_date < e.start_date ? [] : eachDay(e.start_date, e.end_date);
 }
 
-/** Each event's net sales spread evenly over its days: a day's sales and the events on it. */
-export function concessionSalesByDay<T extends ConcessionEvent>(events: T[]): Map<string, { sales: number; events: T[] }> {
-  const byDay = new Map<string, { sales: number; events: T[] }>();
+/** Each event's net sales, spread evenly over its days. */
+export function concessionSalesByDay<T extends ConcessionEvent>(events: T[]): ConcessionDays<T> {
+  const byDay: ConcessionDays<T> = new Map();
   for (const e of events) {
     const days = eventDays(e);
     for (const d of days) {
@@ -317,7 +323,7 @@ export function concessionSalesByDay<T extends ConcessionEvent>(events: T[]): Ma
  * Whether an event's figure is what it made, not what it was expected to
  * make: a revision dated after the event's last day and not a placeholder.
  */
-export function isConcessionActual(e: ConcessionEvent & { effective_from: string }): boolean {
+export function isConcessionActual(e: ConcessionRevision): boolean {
   return !e.provisional && e.effective_from > e.end_date;
 }
 

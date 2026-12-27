@@ -82,7 +82,7 @@ import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
 import type { SalariedProfile } from "../controlBoard/load.ts";
 import { resolveOpenWindow, type ClosedDateRange, type StoreHoursException } from "../coverage.ts";
 import { addDays, eachDay } from "./dates.ts";
-import { concessionSalesByDay, isConcessionActual, type ConcessionEvent } from "./laborPlanning.ts";
+import { concessionSalesByDay, isConcessionActual, type ConcessionDays, type ConcessionRevision } from "./laborPlanning.ts";
 import { laborWeekStarts } from "./weekRange.ts";
 
 /**
@@ -108,17 +108,14 @@ export type ClosedDay = { date: string; label: string | null };
 /** A row of public.sales_daily_in_store, as the card reads it: delivery null when not on file. */
 export type SalesDayRow = { day: string; in_store: number; delivery: number | null };
 
-/** A concession event as it stands today: its revision in force and the day that revision took effect. */
-export type ConcessionSales = ConcessionEvent & { effective_from: string };
-
 export type LaborTargetInputs = {
   today: string;
   labor: LaborDayRow[];
   sales: SalesDayRow[];
   /** Booked catering sales by event day (cateringByDay); a day with none is absent. */
   catering: Record<string, number>;
-  /** Every concession event in force today (none when absent). */
-  concessions?: ConcessionSales[];
+  /** Every concession event as it stands today: its revision in force (none when absent). */
+  concessions?: ConcessionRevision[];
   /** Every control_settings and profile_salaries row (all dates), and everyone in fixed payroll. */
   settings: SettingRow[];
   salaries: SalaryRow[];
@@ -230,7 +227,7 @@ function week(
   labor: Map<string, LaborDayRow>,
   sales: Map<string, SalesDayRow>,
   closedOn: Map<string, ClosedDay>,
-  concessions: Map<string, { sales: number; events: ConcessionSales[] }>,
+  concessions: ConcessionDays<ConcessionRevision>,
 ): LaborTargetWeek {
   const days = eachDay(start, addDays(start, 6));
   const closedDays = days.flatMap((d) => (closedOn.has(d) ? [closedOn.get(d)!] : []));
