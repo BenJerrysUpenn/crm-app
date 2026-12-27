@@ -9,7 +9,7 @@ import { useState } from "react";
 import Modal from "./Modal";
 import type { Availability } from "@/lib/types";
 import { weekdayOf } from "@/lib/coverage";
-import { defaultRepeatUntil, parseRepeatFrom, parseRepeatUntil, shortDate } from "@/lib/repeatUntil";
+import { defaultRepeatUntil, parseRepeatDates, shortDate } from "@/lib/repeatUntil";
 import { shortWeekday } from "@/lib/scheduleWeek";
 
 const FIELD =
@@ -46,14 +46,11 @@ export default function AvailabilityForm({
   const weekdayText = shortWeekday(date);
 
   async function save() {
-    // The server's own checks (lib/repeatUntil.ts), asked here first.
-    if (repeats) {
-      const end = parseRepeatUntil(until, today);
-      const checked = end.ok ? parseRepeatFrom(date, end.value) : end;
-      if (!checked.ok) {
-        setErr(checked.error);
-        return;
-      }
+    // The server's own check (lib/repeatUntil.ts), asked here first.
+    const parsed = repeats ? parseRepeatDates({ repeat_from: date, repeat_until: until }, today) : null;
+    if (parsed && !parsed.ok) {
+      setErr(parsed.error);
+      return;
     }
     setBusy(true);
     setErr(null);
@@ -65,7 +62,7 @@ export default function AvailabilityForm({
       end_time: allDay ? null : end + ":00",
       note: note || null,
       status: "approved",
-      ...(repeats ? { weekday: weekdayOf(date), repeat_from: date, repeat_until: until } : { specific_date: date }),
+      ...(parsed ? { weekday: weekdayOf(date), ...parsed.value } : { specific_date: date }),
     };
     const res = await fetch("/api/availability", {
       method: "POST",

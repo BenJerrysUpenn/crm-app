@@ -58,15 +58,21 @@ export const REPEAT_FROM_INVALID = "The day this starts isn't a real date.";
 export const REPEAT_FROM_AFTER_UNTIL = "The repeat-until date can't be before the day it starts.";
 
 /**
- * The first date a weekly block applies, checked against its repeat-until date.
- * Null when the save names none: the row then starts on the day it is saved. A
- * past date is allowed: undoing a removal puts a block back as it was.
+ * The dates a weekly block is saved with, checked together: parseRepeatUntil
+ * for the last, and a first that is a real date no later than it. With no first
+ * date the row carries none and starts on the day it is saved. A past first
+ * date is allowed: undoing a removal puts a block back as it was.
  */
-export function parseRepeatFrom(value: unknown, until: string): { ok: true; value: string | null } | { ok: false; error: string } {
-  if (value === null || value === undefined) return { ok: true, value: null };
-  if (typeof value !== "string" || !isRealDate(value)) return { ok: false, error: REPEAT_FROM_INVALID };
-  if (value > until) return { ok: false, error: REPEAT_FROM_AFTER_UNTIL };
-  return { ok: true, value };
+export function parseRepeatDates(
+  { repeat_from, repeat_until }: { repeat_from?: unknown; repeat_until?: unknown },
+  today: string,
+): { ok: true; value: { repeat_from?: string; repeat_until: string } } | { ok: false; error: string } {
+  const until = parseRepeatUntil(repeat_until, today);
+  if (!until.ok) return until;
+  if (repeat_from === null || repeat_from === undefined) return { ok: true, value: { repeat_until: until.value } };
+  if (typeof repeat_from !== "string" || !isRealDate(repeat_from)) return { ok: false, error: REPEAT_FROM_INVALID };
+  if (repeat_from > until.value) return { ok: false, error: REPEAT_FROM_AFTER_UNTIL };
+  return { ok: true, value: { repeat_from, repeat_until: until.value } };
 }
 
 /**

@@ -3,7 +3,7 @@ import { getProfile } from "@/lib/auth";
 import { notifyManagers } from "@/lib/notify";
 import { fmtDate } from "@/lib/format";
 import { blockChange, queueAvailabilityChange } from "@/lib/availabilityNotice";
-import { missingRepeatColumn, parseRepeatFrom, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { missingRepeatColumn, parseRepeatDates, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
 import { isManager } from "@/lib/roles";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
@@ -111,11 +111,9 @@ export async function POST(request: Request) {
   const weekly = body.weekday !== null && body.weekday !== undefined;
   let repeats: { repeat_from?: string; repeat_until?: string } = {};
   if (weekly) {
-    const parsed = parseRepeatUntil(body.repeat_until, todayEastern());
+    const parsed = parseRepeatDates(body, todayEastern());
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    const from = parseRepeatFrom(body.repeat_from, parsed.value);
-    if (!from.ok) return NextResponse.json({ error: from.error }, { status: 400 });
-    repeats = { repeat_until: parsed.value, ...(from.value ? { repeat_from: from.value } : {}) };
+    repeats = parsed.value;
   }
   const { data, error } = await supabase
     .from("availability")
