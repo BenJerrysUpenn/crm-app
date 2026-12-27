@@ -392,12 +392,17 @@ export function laborVsTarget(starts: string[], i: LaborTargetInputs): LaborTarg
  * Concession events on their own over `weeks`: hourly crew all-in over net
  * sales, whole weeks added up, so an event across a weekend reads as one. Only
  * weeks with a crew set apart count: a show crewed on Catering shifts has no
- * crew to read. `estimates` names, once each, the events in those weeks still at
+ * crew to read. A crew in a week with no concession sales (set-up the Saturday
+ * before a show, pack-out the Sunday after) counts when the week beside it
+ * counts; on its own it has no show to be read against. `estimates` names, once each, the events in those weeks still at
  * their expected sales. Null when none.
  */
 export function concessionsAlone(weeks: LaborTargetWeek[]): { sales: number; cost: number; pct: number; estimates: string[] } | null {
-  const on = weeks.filter((w) => w.concessionHours && w.concessionCost != null && w.concessionSales);
+  const crewed = weeks.filter((w) => w.concessionHours && w.concessionCost != null);
+  const on = crewed.filter((w) => w.concessionSales);
+  const showWeeks = new Set(on.map((w) => w.start));
+  const beside = crewed.filter((w) => w.concessionSales === 0 && [-7, 7].some((d) => showWeeks.has(addDays(w.start, d))));
   const sales = sum(on, (w) => w.concessionSales!);
-  const cost = sum(on, (w) => w.concessionCost!);
+  const cost = sum([...on, ...beside], (w) => w.concessionCost!);
   return sales > 0 ? { sales, cost, pct: cost / sales, estimates: [...new Set(on.flatMap((w) => w.concessionEstimates ?? []))] } : null;
 }

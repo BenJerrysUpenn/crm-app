@@ -519,7 +519,7 @@ are not taken off the actual. **Training never counts either** (its own shift ty
 trainer's Training shifts alike, whatever deal they are on, come off the same way and are listed under "Show numbers". **Concession events are never in the store's figures**, sales or
 crew: each day's `concession_hours` and `concession_wages` (migration 64: hourly staff's Concessions shifts, whatever deal they are
 on) come off, and the card reads the events on their own, crew all-in over net sales for the weeks shown
-(`concessionsAlone`; a show crewed on Catering shifts lists its sales with no %). A salaried manager working an
+(`concessionsAlone`; a show crewed on Catering shifts lists its sales with no %; set-up or pack-out in the week beside a show counts with it). A salaried manager working an
 event stays in the store's salaried labor. Salaried labor is the board's fixed payroll in force that day (the people salaried that
 day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per day: `in_store` and `delivery` from
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked

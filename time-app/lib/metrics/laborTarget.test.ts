@@ -614,6 +614,23 @@ test("a week whose show has no crew set apart adds no sales and no estimate to t
   assert.deepEqual(alone.estimates, ["Test Expo"]);
 });
 
+test("a crew that sets up the week before a show or packs out the week after counts in its concessions %", () => {
+  const crew = { concession_hours: 8, concession_wages: 120 };
+  const sunday = show({ start_date: "2030-10-13", end_date: "2030-10-14" });
+  const before = concessionsAlone(octWeeks(withDays({ "2030-10-12": crew, "2030-10-13": crew }, { concessions: [sunday] })).weeks)!;
+  close(before.cost, 300); // (120 + 120) x 1.25
+  close(before.pct, 0.1);
+  const saturday = show({ start_date: "2030-10-12", end_date: "2030-10-12" });
+  close(concessionsAlone(octWeeks(withDays({ "2030-10-12": crew, "2030-10-13": crew }, { concessions: [saturday] })).weeks)!.cost, 300);
+});
+
+test("a crew two weeks from any counted show is not held against it", () => {
+  const crew = { concession_hours: 8, concession_wages: 120 };
+  const sunday = show({ start_date: "2030-10-06", end_date: "2030-10-06" });
+  close(concessionsAlone(octWeeks(withDays({ "2030-10-06": crew, "2030-10-21": crew }, { concessions: [sunday] })).weeks)!.cost, 150);
+  assert.equal(concessionsAlone(octWeeks(withDays({ "2030-10-21": crew })).weeks), null);
+});
+
 test("a show with no crew set apart (crewed on Catering shifts) has no % of its own, never 0%", () => {
   assert.equal(concessionsAlone(octWeeks(inputs({ concessions: [show()] })).weeks), null);
   assert.equal(concessionsAlone([]), null);
