@@ -580,6 +580,21 @@ test("an event is on its estimate until a figure dated after it ends is entered;
   assert.deepEqual(named(show({ effective_from: "2030-10-14", provisional: true })), [["Test Expo"], ["Test Expo"], [], []]);
 });
 
+test("events that share days add up, and only the one without its actual is named", () => {
+  const entered = show({ name: "Test Fair", start_date: "2030-10-12", end_date: "2030-10-12", expected_net_sales: 500, effective_from: "2030-10-15" });
+  const [first] = octWeeks(inputs({ concessions: [show(), entered] })).weeks;
+  close(first.concessionSales, 2_500);
+  close(first.sales, 7_300);
+  assert.deepEqual(first.concessionEstimates, ["Test Expo"]);
+});
+
+test("concession sales are held to the payroll target in force on each of the event's days", () => {
+  // From Saturday the 12th the target is 20%: Sunday to Friday sell 3,850 plus 1,000 of the show, Saturday 950 plus 1,000.
+  const settings = [...BOARD, row("target.payroll_pct", 0.2, {}, "2030-10-12")];
+  const [first] = octWeeks(inputs({ settings, concessions: [show()] })).weeks;
+  close(first.targetDollars, 1_602.5); // 4,850 at 25% + 1,950 at 20%
+});
+
 test("a week whose sales are not on file has no concession sales either, and names no estimate", () => {
   const w = octWeeks(withSales({ "2030-10-08": { delivery: null } }, { concessions: [show()] })).weeks[0];
   assert.equal(w.sales, null);
