@@ -899,10 +899,15 @@ availability answers 503 with a message.
   My Availability). `/api/availability` POST takes `employee_id` from managers and owners only, and
   never for time off.
 - **Repeat-until** (`lib/repeatUntil.ts`): `availability.repeat_until` is the last date, inclusive,
-  a weekly row applies. Saving a weekly block requires it (the calendar fills in three months
-  out). `resolveDay` in `lib/availabilityCheck.ts` drops a weekly row after it, so the save and
-  auto-fill checks, the schedule cells and the team grid all stop there; the personal calendar
-  uses `weeklyRowApplies`. Null means open-ended: every row saved before migration 48.
+  a weekly row applies. Saving a weekly block requires it (the form fills in three months from
+  the day clicked). `repeat_from` (migration 64) is that day, the first the row applies. It is null
+  on rows saved before migration 64: `resolveDay` in `lib/availabilityCheck.ts` starts those on the
+  day saved, and the personal calendar (`weeklyRowApplies`) gives them no start. `resolveDay` serves
+  the save and auto-fill checks, the schedule cells and the team grid. It and `weeklyRowApplies` stop
+  a weekly row after `repeat_until`. A null `repeat_until` means open-ended: every row saved before
+  migration 48.
+  Apply `time-app/supabase/migration_64.sql` by hand, in either order with the code: until it runs,
+  saving weekly availability answers 503 with a message. `_verify.sql` and `_down.sql` beside it.
 
 ## Cash count reminders in Slack (droplet command, crm-app #129)
 Every 5 minutes on bj-box (`bj-cash-count-reminders.timer`, withers-ventures-home `droplet/`), reminds

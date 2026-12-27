@@ -313,6 +313,8 @@ message the person yourself.
    lines, the schedulers' availability email and weekly repeat-until dates
    below. Its availability claim fails on every run until
    `supabase/migration_55.sql` (after `migration_54.sql`) is also run.
+   `supabase/migration_64.sql` (after `migration_63.sql`) adds a weekly block's
+   first date; weekly availability can't be saved until it is run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
    (Part 8). It goes out on that check's first run at or after 8pm, once per
    person per day. If the check does not run between 8pm and midnight (the Mac
@@ -340,12 +342,15 @@ Switching off *When someone changes their availability* (or email) in
 
 ### Weekly availability repeats until a date
 
-Ticking **Repeats every …** on the Availability calendar now asks for an
-**Until** date, filled in three months from today; it can't be saved without
-one. After that date the weekly block stops counting everywhere: the schedule's
+Ticking **Repeats every …** on the Availability calendar asks for an
+**Until** date, filled in three months from the day clicked; it can't be saved
+without one. The block starts on the day clicked (`migration_64.sql`), not
+before. After its last date the weekly block stops counting everywhere: the schedule's
 availability warnings and cells, auto-fill, the Team availability view and the
 person's own calendar. Weekly blocks saved before `migration_48.sql` have no end
-date and keep repeating until the person saves them again.
+date and keep repeating until the person saves them again; ones saved before
+`migration_64.sql` count in the schedule checks and team view from the day they
+were saved; the person's own calendar shows them on earlier dates too.
 
 ### Cash count reminders in Slack #cash-count
 

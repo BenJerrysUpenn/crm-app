@@ -301,7 +301,8 @@ test("a manager can add a day every week, all day, that the person prefers to wo
     await click(labelled(page, /Repeats every Tue/));
     await click(button(page, "Save"));
     assert.deepEqual(savedBlocks(), [[SAM, null, 2, "preferred", null, null, "approved"]]);
-    assert.equal(db.rows("availability")[0].repeat_until, "2030-12-15", "three months from today unless moved");
+    const { repeat_from, repeat_until } = db.rows("availability")[0];
+    assert.deepEqual([repeat_from, repeat_until], [THIS_TUE, "2030-12-17"], "from the day clicked, for three months unless moved");
     assert.match(text(page), /Added availability for Sam Test, every Tue/);
   });
 });
@@ -313,6 +314,9 @@ test("a weekly block needs a last date that is not gone by, and stops on the one
     await fill(labelled(page, /^Until/), "2030-09-14");
     await click(button(page, "Save"));
     assert.match(text(page), /The repeat-until date can't be in the past\./);
+    await fill(labelled(page, /^Until/), "2030-09-16");
+    await click(button(page, "Save"));
+    assert.match(text(page), /The repeat-until date can't be before the day it starts\./);
     assert.deepEqual(savedBlocks(), []);
 
     await fill(labelled(page, /^Until/), "2030-10-29");
@@ -353,5 +357,44 @@ test("My Availability still adds the signed-in person's own", async () => {
     assert.deepEqual(savedBlocks(), [[SAM, THIS_TUE, null, "unavailable", "09:00:00", "17:00:00", "approved"]]);
     assert.doesNotMatch(text(page), /Add preference/);
     assert.equal(refreshes, 1, "the calendar reloads");
+  });
+});
+
+test("My Availability shows a weekly block from its first day, and Undo puts a removed one back with it", async () => {
+  db.signIn(SAM);
+  const row = { id: 95, employee_id: SAM, weekday: 2, specific_date: null, start_time: null, end_time: null, is_available: true, status: "approved", preference: "unavailable", note: null, repeat_from: THIS_TUE, repeat_until: "2030-12-17" };
+  db.tables.availability.push(row);
+  const calendar = React.createElement(AvailabilityCalendar, {
+    monthKey: "2030-09", gridStart: "2030-09-01", specific: [], recurring: [row], timeOff: [], today: WEEK,
+  } as never) as unknown as React.ReactElement;
+  await onPage(calendar, async (page) => {
+    const chips = [...page.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("\u21bb"));
+    assert.equal(chips.length, 4, "Sep 17 and 24, Oct 1 and 8; not Sep 3 or 10");
+    await click(chips[0]);
+    assert.match(text(page), /Every Tue from Tue, Sep 17 until Tue, Dec 17/);
+    await click(button(page, "Remove"));
+    assert.deepEqual(savedBlocks(), []);
+    await click(button(page, "Undo"));
+    assert.deepEqual(db.rows("availability").map((r) => [r.weekday, r.repeat_from, r.repeat_until]), [[2, THIS_TUE, "2030-12-17"]]);
+  });
+});
+
+test("My Availability shows a weekly block saved with no first date on every one of its weekdays, and Undo puts it back, before migration 64 too", async () => {
+  db.missingColumns = { availability: ["repeat_from"] };
+  db.signIn(SAM);
+  const row = { id: 96, employee_id: SAM, weekday: 2, specific_date: null, start_time: null, end_time: null, is_available: true, status: "approved", preference: "unavailable", note: null, repeat_until: "2030-12-17" };
+  db.tables.availability.push(row);
+  const calendar = React.createElement(AvailabilityCalendar, {
+    monthKey: "2030-09", gridStart: "2030-09-01", specific: [], recurring: [row], timeOff: [], today: WEEK,
+  } as never) as unknown as React.ReactElement;
+  await onPage(calendar, async (page) => {
+    const chips = [...page.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("\u21bb"));
+    assert.equal(chips.length, 6, "every Tuesday from Sep 3 to Oct 8");
+    await click(chips[0]);
+    assert.match(text(page), /Every Tue until Tue, Dec 17/);
+    await click(button(page, "Remove"));
+    assert.deepEqual(savedBlocks(), []);
+    await click(button(page, "Undo"));
+    assert.deepEqual(db.rows("availability").map((r) => [r.weekday, r.repeat_until]), [[2, "2030-12-17"]]);
   });
 });
