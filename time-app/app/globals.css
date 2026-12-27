@@ -49,6 +49,10 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
   --m-serious: #d03b3b;
   --m-other: #64748b;
   --m-good: #0ca30c;
+  /* Queue tile states (withers-ventures-home #881): the reference status steps,
+     always beside an icon and a label. */
+  --m-warning: #fbb315;
+  --m-critical: #dc3c3d;
   --m-muted: #475569;
   --m-text: #0f172a;
   --m-grid: #e2e8f0;
@@ -65,6 +69,10 @@ html.dark .metrics-root {
   --m-serious: #e66767;
   --m-other: #94a3b8;
   --m-good: #0ca30c;
+  /* Queue tile states (withers-ventures-home #881): the reference status steps,
+     always beside an icon and a label. */
+  --m-warning: #fbb315;
+  --m-critical: #dc3c3d;
   --m-muted: #94a3b8;
   --m-text: #f1f5f9;
   --m-grid: #1e293b;

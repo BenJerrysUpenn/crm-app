@@ -166,12 +166,14 @@ A few things you do once, from the app itself, as a manager.
 ### 6a. Add your employees
 
 1. In the app, open the **Team** page and click **+ Add employee**.
-2. Fill in their email (required), name, phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Send invite**.
+2. Fill in their email and full name (both required; the name is what shows on the schedule, timesheets and alerts), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Send invite**.
 3. They get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
 4. Links work once and expire after about an hour. If someone's link expired, click **Resend invite** on their row.
 5. Anyone who forgets their password can use the **Forgot password?** link on the sign-in page.
 
-Manual fallback: Supabase **Authentication → Users → Add user → Create new user** with a password (tick **Auto Confirm User**) still works if you'd rather set the password yourself.
+Adding someone from the Team page stores their name. If you create them in the Supabase dashboard instead (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked), that account has no name. Open the **Team** page right away: their row shows a **Name missing** badge next to their email. Type their full name in the Name box. Until you do, they show as "No name set" on the schedule and timesheets (in lists and totals it is followed by the first 8 characters of their id, so two unnamed people stay apart), and as "An employee" in alerts — never a blank and never their login email.
+
+One-time setup for this: in Supabase, **SQL Editor**, run `supabase/migration_21.sql` (after `migration_20.sql`). It stops new accounts from getting their login email as their name, and fixes the one old account whose real name is known. Safe to re-run.
 
 #### Supabase URL configuration
 
@@ -245,7 +247,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener and Marketing.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -257,6 +259,15 @@ Marketing already exists in the live database. Any other environment gets it by
 running `supabase/migration_22.sql` in the Supabase SQL editor (after
 `migration_21.sql`). It only inserts the row if it is missing, so it is safe to
 re-run.
+
+**Training** is for the trainee and the trainer: put each of them on a Training
+shift. Neither counts as running the store, so *Check week* still asks for
+someone on an in-store shift at the same time. Training hours stay out of the
+hourly labor target and Labor vs target, and count against the training budget
+on the Targets tab instead (salaried and overhead staff never do; the training
+line names them). Set each
+trainee's and trainer's pay type on the Team page: the training line leaves out
+anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
 
 
 ---
@@ -271,6 +282,8 @@ The app always shows notifications in the in-app bell (the little bell in the to
 2. From the Twilio console copy your **Account SID**, **Auth Token**, and the **phone number** you bought.
 3. In the Vercel **time** project, **Settings → Environment Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
 4. Make sure each employee's phone number is filled in on the Team page.
+
+If Twilio or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
 
 ### Email (Resend)
 
@@ -300,6 +313,8 @@ message the person yourself.
    lines, the schedulers' availability email and weekly repeat-until dates
    below. Its availability claim fails on every run until
    `supabase/migration_55.sql` (after `migration_54.sql`) is also run.
+   `supabase/migration_64.sql` (after `migration_63.sql`) adds a weekly block's
+   first date; weekly availability can't be saved until it is run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
    (Part 8). It goes out on that check's first run at or after 8pm, once per
    person per day. If the check does not run between 8pm and midnight (the Mac
@@ -327,12 +342,15 @@ Switching off *When someone changes their availability* (or email) in
 
 ### Weekly availability repeats until a date
 
-Ticking **Repeats every …** on the Availability calendar now asks for an
-**Until** date, filled in three months from today; it can't be saved without
-one. After that date the weekly block stops counting everywhere: the schedule's
+Ticking **Repeats every …** on the Availability calendar asks for an
+**Until** date, filled in three months from the day clicked; it can't be saved
+without one. The block starts on the day clicked (`migration_64.sql`), not
+before. After its last date the weekly block stops counting everywhere: the schedule's
 availability warnings and cells, auto-fill, the Team availability view and the
 person's own calendar. Weekly blocks saved before `migration_48.sql` have no end
-date and keep repeating until the person saves them again.
+date and keep repeating until the person saves them again; ones saved before
+`migration_64.sql` count in the schedule checks and team view from the day they
+were saved; the person's own calendar shows them on earlier dates too.
 
 ### Cash count reminders in Slack #cash-count
 

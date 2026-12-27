@@ -1,3 +1,4 @@
+import { mondayOf } from "@/lib/scheduleWeek";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -65,10 +66,11 @@ export default async function AvailabilityPage({
 
   // ---- Manager: weekly team availability + approvals ----
   if (isManager && view === "team") {
-    const weekStart = sundayOf(searchParams.week);
+    // The team grid shows the Schedule page's week, Monday to Sunday (lib/scheduleWeek.ts).
+    const weekStart = mondayOf(searchParams.week);
     // The grid lists everyone on the roster (the Schedule page's list), and
     // reads availability through the shared loader: dated rows from the day
-    // before the week (an overnight block from that Saturday reaches Sunday)
+    // before the week (an overnight block from that Sunday reaches Monday)
     // plus every weekly "Repeats every …" row.
     const [roster, availability] = await Promise.all([
       loadRoster(supabase),
@@ -103,7 +105,7 @@ export default async function AvailabilityPage({
     );
     return (
       <div className="min-h-screen flex flex-col">
-        <TopBar email={profile.full_name ?? ""} role={profile.role} name={profile.full_name ?? ""} />
+        <TopBar role={profile.role} name={profile.full_name} />
         <main className="flex-1">
           {/* Full page width so all seven days fit side by side. */}
           <div className="mx-auto px-4 sm:px-6 py-6">
@@ -152,7 +154,7 @@ export default async function AvailabilityPage({
 
   return (
     <div className="min-h-screen flex flex-col">
-      <TopBar email={profile.full_name ?? ""} role={profile.role} name={profile.full_name ?? ""} />
+      <TopBar role={profile.role} name={profile.full_name} />
       <main className="flex-1">
         <div className="mx-auto max-w-5xl px-4 py-6">
           {isManager && <Tabs active="mine" />}

@@ -318,7 +318,7 @@ function matrixRow(markup: string, label: string): string {
   throw new Error(`unterminated row ${label}`);
 }
 
-async function page(week = "2026-12-06") {
+async function page(week = "2026-12-07") { // a Monday: weeks run Monday to Sunday
   const board = findBoard(await SchedulePage({ searchParams: { week } }));
   assert.ok(board, "the page renders the board");
   return board;
@@ -336,6 +336,14 @@ test("a shift on an inactive person still shows: a flagged row for them that wee
   assert.match(row, /5\.0h · not on the schedule, reassign/);
   // Her shift's chip (12:00 to 5:00 PM, Tuesday) sits in her row, not just a row header.
   assert.match(row, /12:00 PM–5:00 PM/);
+});
+
+test("the inactive row never shows a login email or a raw id in place of a name", async () => {
+  for (const noName of ["staff2@example.com", null]) {
+    seed([FUTURE_A(), JOS()]);
+    Object.assign(db.rows("profiles").find((p) => p.id === SAM)!, { active: false, full_name: noName });
+    matrixRow(html(await page()), "No name set (00000000) (inactive)");
+  }
 });
 
 test("the inactive row offers no + Add and no availability: nothing new is scheduled on them", async () => {

@@ -38,6 +38,7 @@ export const METRIC_IDS = [
   "outreach",
   "quote_to_booking",
   "pass_history",
+  "queue_quality",
 ] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
 
@@ -116,7 +117,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
     id: "labour",
     code: "W5",
     title: "Labour: hours and sales per scooper-hour",
-    blurb: "Clocked hours by week, in-store, catering and marketing, and what they cost.",
+    blurb: "Clocked hours by week, in-store, catering, marketing and training, and what they cost.",
     periods: ["4w", "8w", "13w"],
     defaultPeriod: "8w",
     streams: false,
@@ -126,7 +127,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
     id: "labor_vs_target",
     code: "W6",
     title: "Labor vs target",
-    blurb: "Each week of the chosen range, Sunday to Saturday: in-store, delivery and catering sales, all labor all-in (salaried and hourly; marketing work left out: it has its own budget), and how far it sits from the payroll target.",
+    blurb: "Each week of the chosen range, Sunday to Saturday: in-store, delivery and catering sales, all labor all-in (salaried and hourly; marketing work and training left out: each has its own budget), and how far it sits from the payroll target.",
     periods: ["mtd"],
     defaultPeriod: "mtd",
     streams: false,
@@ -193,6 +194,16 @@ export const METRICS: Record<MetricId, MetricDef> = {
     defaultPeriod: "30d",
     streams: false,
     source: "mixed",
+  },
+  queue_quality: {
+    id: "queue_quality",
+    code: "Queues",
+    title: "How each queue is doing",
+    blurb: "One tile per queue in the deviation log: the share of its items with no miss over the last 28 days, against its own target. Green at or better, amber when worse, red while a deviation over the severity bar is open.",
+    periods: ["30d", "90d"],
+    defaultPeriod: "30d",
+    streams: false,
+    source: "crm",
   },
 };
 

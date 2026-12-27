@@ -21,9 +21,22 @@ vi.mock("@/lib/supabase/server", async () => {
   return { createClient: () => fakeClient(h.sessionDb, () => h.user) };
 });
 
-vi.mock("@/lib/supabase/admin", async () => {
+// The admin client is the real lib/supabase/admin; only supabase-js (the
+// database boundary) is replaced. Each client built records the X-Bj-Actor
+// header it would send, so a test reads who the deal trace would name.
+const adminActors = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock("@supabase/supabase-js", async () => {
   const { fakeClient } = await import("./support/fakeSupabase");
-  return { createAdminClient: () => fakeClient(h.adminDb, () => null) };
+  return {
+    createClient: (
+      _url: string,
+      _key: string,
+      options?: { global?: { headers?: Record<string, string> } },
+    ) => {
+      adminActors.push(options?.global?.headers?.["X-Bj-Actor"]);
+      return fakeClient(h.adminDb, () => null);
+    },
+  };
 });
 
 const { makeFakeDb } = await import("./support/fakeSupabase");
@@ -88,6 +101,12 @@ describe("POST /api/enquiries/:id/dismiss", () => {
     expect(statusOf(h.adminDb, 7)).toBe("dismissed");
     // The session client's view of the table is untouched.
     expect(statusOf(h.sessionDb, 7)).toBe("new");
+  });
+
+  it("dismisses as the signed-in person, for the deal trace (withers-ventures-home #875)", async () => {
+    adminActors.length = 0;
+    expect((await call("7")).status).toBe(200);
+    expect([...new Set(adminActors)]).toEqual(["crm:mgr@example.com"]);
   });
 
   it("answers changed=false and keeps a blessed candidate blessed", async () => {

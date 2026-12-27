@@ -33,10 +33,10 @@ async function own(params: Params["params"]) {
 // The staff member edits their own while Submitted, or fixes a Rejected one,
 // which resubmits it (bj-finance #210, ruling 20). Changing the miles drops an
 // Adjustment's mileage amount: the new miles need deciding again. A Catering
-// Event's miles are the deal's (the owner, 2026-11-16), whatever is sent. A
-// resubmission tells the Approvers, as a new submission does. Either queues a
-// Miles recalculation for a Catering Event whose deal has no round-trip miles, as
-// POST does.
+// Event car trip's miles are the deal's (the owner, 2026-11-16), whatever is
+// sent. A resubmission tells the Approvers, as a new submission does. Either
+// queues a miles recalculation for a car trip to a Catering Event whose deal has
+// no round-trip miles, as POST does.
 export async function PATCH(request: Request, { params }: Params) {
   const found = await own(params);
   if (found.res) return found.res;
@@ -55,11 +55,13 @@ export async function PATCH(request: Request, { params }: Params) {
 
   // A 'deal' trip's miles follow the deal, not the staff member: an edit that
   // keeps it on the deal keeps an Approver's Mileage Adjustment. Moving it
-  // onto the deal's miles from typed miles is a change of miles.
+  // onto the deal's miles from typed miles is a change of miles. A ride has no
+  // miles at all, so it never keeps one.
   const milesChanged =
-    resolved.cols.mileage_mode === "deal"
+    resolved.cols.mileage_mode === "ride" ||
+    (resolved.cols.mileage_mode === "deal"
       ? row.mileage_mode !== "deal"
-      : Number(resolved.cols.miles) !== Number(row.miles) || row.mileage_mode === "deal";
+      : Number(resolved.cols.miles) !== Number(row.miles) || row.mileage_mode === "deal");
   const { data, error } = await supabase
     .from("travel_reimbursements")
     .update({

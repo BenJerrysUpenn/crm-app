@@ -27,7 +27,7 @@ export async function POST(
 
   // Read the deal with a privileged client (service role) so we can also write
   // to shifts, which the CRM user's RLS doesn't cover.
-  const admin = createAdminClient();
+  const admin = createAdminClient({ signedInAs: user.email });
   const { data: deal, error } = await admin
     .from("deals")
     .select(DEAL_SHIFT_COLUMNS)

@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
+import { alertName } from "@/lib/profileName";
 import { notifyManagers } from "@/lib/notify";
 import { fmtDate } from "@/lib/format";
 import { blockChange, queueAvailabilityChange } from "@/lib/availabilityNotice";
-import { missingRepeatUntilColumn, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { missingRepeatColumn, parseRepeatDates, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { isManager } from "@/lib/roles";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -15,11 +17,23 @@ function addDays(d: string, n: number) {
 function todayEastern() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
+
+// Add availability or ask for time off. It is the signed-in person's own unless
+// the body names someone else (employee_id), which only a manager or owner may
+// do, and only for a block: time off is asked for by the person themselves.
 export async function POST(request: Request) {
   const profile = await getProfile();
   if (!profile) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const body = await request.json();
   const supabase = createClient();
+
+  const employeeId: string = body.employee_id || profile.id;
+  const forSomeoneElse = employeeId !== profile.id;
+  if (forSomeoneElse) {
+    if (!isManager(profile)) return NextResponse.json({ error: "Managers only" }, { status: 403 });
+    if (body.start_date || body.is_available === false)
+      return NextResponse.json({ error: "Time off has to be requested by the person taking it." }, { status: 400 });
+  }
 
   // Time-off range: start_date .. end_date (inclusive) -> one row per day,
   // tied by a shared request_group so it can be approved/deleted as a unit.
@@ -68,7 +82,7 @@ export async function POST(request: Request) {
 
     // Notify managers of a new time-off request.
     if ((body.is_available ?? false) === false) {
-      const who = profile.full_name ?? "An employee";
+      const who = alertName(profile.full_name);
       const when =
         start === end
           ? fmtDate(start + "T12:00:00")
@@ -93,19 +107,19 @@ export async function POST(request: Request) {
       );
     }
   }
-  // A weekly block repeats until a date (lib/repeatUntil.ts, migration 48);
-  // a dated one carries none.
+  // A weekly block repeats from the day it was added to until a date
+  // (lib/repeatUntil.ts, migrations 48 and 64); a dated one carries neither.
   const weekly = body.weekday !== null && body.weekday !== undefined;
-  let repeatUntil: string | null = null;
+  let repeats: { repeat_from?: string; repeat_until?: string } = {};
   if (weekly) {
-    const parsed = parseRepeatUntil(body.repeat_until, todayEastern());
+    const parsed = parseRepeatDates(body, todayEastern());
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    repeatUntil = parsed.value;
+    repeats = parsed.value;
   }
   const { data, error } = await supabase
     .from("availability")
     .insert({
-      employee_id: profile.id,
+      employee_id: employeeId,
       weekday: body.weekday ?? null,
       specific_date: body.specific_date ?? null,
       start_time: body.start_time ?? null,
@@ -116,17 +130,17 @@ export async function POST(request: Request) {
         ? body.preference
         : "available",
       status: body.status ?? (body.is_available === false ? "pending" : "approved"),
-      ...(weekly ? { repeat_until: repeatUntil } : {}),
+      ...repeats,
     })
     .select()
     .single();
   if (error) {
-    if (missingRepeatUntilColumn(error)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
+    if (missingRepeatColumn(error)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
   // The schedulers hear of it on their bell now and by email at 8pm
-  // (lib/availabilityNotice.ts).
-  if (body.is_available !== false) {
+  // (lib/availabilityNotice.ts), unless a scheduler made the change for them.
+  if (body.is_available !== false && !forSomeoneElse) {
     await queueAvailabilityChange(profile, blockChange(body));
   }
   return NextResponse.json({ availability: data });

@@ -1,7 +1,9 @@
 "use client";
 
+import { shortWeekday } from "@/lib/scheduleWeek";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AvailabilityForm from "./AvailabilityForm";
 import Modal from "./Modal";
 import CheckWeekButton from "./CheckWeekButton";
 import { fmtTime } from "@/lib/format";
@@ -14,9 +16,11 @@ import {
   type AvailabilityMismatch,
   type AvailabilityRow,
 } from "@/lib/availabilityCheck";
+import { shortDate } from "@/lib/repeatUntil";
 import { availabilityCell, type CellAvailability, type CellLine } from "@/lib/availabilityCell";
 import { managerAssignsOnly } from "@/lib/managerAssigns";
-import type { Profile, Shift, ShiftWithEmployee, Location, ShiftRequest, ShiftType, Annotation } from "@/lib/types";
+import { alertName, displayName, displayNameOrId, firstName } from "@/lib/profileName";
+import type { Availability, Profile, Shift, ShiftWithEmployee, Location, ShiftRequest, ShiftType, Annotation } from "@/lib/types";
 import type { ScheduleLaborLoad } from "@/lib/controlBoard/scheduleLoad";
 import ScheduleLaborLine from "./ScheduleLaborLine";
 import { useUndo } from "./UndoProvider";
@@ -40,7 +44,6 @@ import {
 } from "@/lib/scheduleEvents";
 
 const TZ = "America/New_York";
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // All week math is done on YYYY-MM-DD strings in the business timezone so the
 // server (UTC) and the browser (Eastern) always agree on which day a shift is on.
@@ -126,7 +129,7 @@ export default function ScheduleBoard({
   eventNames = {},
 }: {
   isManager: boolean;
-  weekStart: string; // YYYY-MM-DD (Sunday)
+  weekStart: string; // YYYY-MM-DD (Monday: weeks run Monday to Sunday, lib/scheduleWeek.ts)
   shifts: ShiftWithEmployee[];
   employees: Profile[];
   /** Manager view: people no longer on the schedule who still have a shift this week. Each gets a flagged row so no shift is ever hidden (lib/inactiveShifts.ts). */
@@ -187,6 +190,8 @@ export default function ScheduleBoard({
   const [eventPick, setEventPick] = useState<EventPick>(null);
   const [otherDayEvents, setOtherDayEvents] = useState<Record<string, ScheduleEvent[] | "loading" | "failed">>({});
   const [eventListOpen, setEventListOpen] = useState(false);
+  // Whose availability a manager is adding, and for which day.
+  const [availAdd, setAvailAdd] = useState<{ employeeId: string; date: string } | null>(null);
   const draftKey = (d: Draft | null) => (d ? `${d.employee_id}|${d.starts_at}|${d.ends_at}` : "");
   const availConfirmed = availSave !== null && availSave.key === draftKey(draft);
 
@@ -231,9 +236,22 @@ export default function ScheduleBoard({
     router.refresh();
   }
 
+  // Availability a manager added for someone, as an undo step.
+  function availabilityAdded(name: string, date: string, saved: Availability, fields: Record<string, unknown>) {
+    const when = saved.specific_date ? shortDate(saved.specific_date) : `every ${shortWeekday(date)}`;
+    let id = saved.id;
+    record({
+      label: `Added availability for ${name}, ${when}`,
+      undo: async () => { await send(`/api/availability/${id}`, "DELETE"); },
+      redo: async () => { id = (await send<{ availability: Availability }>("/api/availability", "POST", fields)).availability.id; },
+    });
+    setAvailAdd(null);
+    router.refresh();
+  }
+
   // "Donte's shift, Tue Nov 17" / "open shift, Tue Nov 17": how the undo bar names a shift.
   function shiftLabel(employeeId: string | null | undefined, startsAt: string) {
-    const who = employeeId ? `${(nameById.get(employeeId) ?? "someone").split(" ")[0]}'s shift` : "open shift";
+    const who = employeeId ? `${firstName(everyone.find((e) => e.id === employeeId)?.full_name) ?? "someone"}'s shift` : "open shift";
     const day = new Date(startsAt).toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
     return `${who}, ${day}`;
   }
@@ -243,7 +261,7 @@ export default function ScheduleBoard({
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const everyone = [...employees, ...inactiveEmployees];
   const rateById = new Map(everyone.map((e) => [e.id, e.hourly_rate ?? 0]));
-  const nameById = new Map(everyone.map((e) => [e.id, e.full_name ?? e.id]));
+  const nameById = new Map(everyone.map((e) => [e.id, displayNameOrId(e.full_name, e.id)]));
   // Split pending requests by type so drop and pickup can render in their
   // own sections. `dropRequests` prop still carries both (schedule/page.tsx
   // pulls the full pending set); we partition here.
@@ -741,7 +759,7 @@ export default function ScheduleBoard({
               return (
                 <div key={r.id} className="flex items-center justify-between gap-3 text-sm border-b border-slate-200 dark:border-slate-800 pb-2 last:border-0">
                   <span className="text-slate-800 dark:text-slate-200">
-                    {r.profiles?.full_name ?? "Employee"} wants to pick up{" "}
+                    {alertName(r.profiles?.full_name)} wants to pick up{" "}
                     {s ? `${dayLabel(nyDate(s.starts_at))} ${fmtTime(s.starts_at)}–${fmtTime(s.ends_at)}` : "a shift"}
                     {r.note ? ` · ${r.note}` : ""}
                   </span>
@@ -769,7 +787,7 @@ export default function ScheduleBoard({
               return (
                 <div key={r.id} className="flex items-center justify-between gap-3 text-sm border-b border-slate-200 dark:border-slate-800 pb-2 last:border-0">
                   <span className="text-slate-800 dark:text-slate-200">
-                    {r.profiles?.full_name ?? "Employee"} wants to drop{" "}
+                    {alertName(r.profiles?.full_name)} wants to drop{" "}
                     {s ? `${dayLabel(nyDate(s.starts_at))} ${fmtTime(s.starts_at)}–${fmtTime(s.ends_at)}` : "a shift"}
                     {r.note ? ` · ${r.note}` : ""}
                   </span>
@@ -797,8 +815,9 @@ export default function ScheduleBoard({
           newShift={newShift}
           fmtTime={fmtTime}
           dayLabel={dayLabel}
-          DAYS={DAYS}
           availability={availability}
+          addAvailability={(employeeId, date) => setAvailAdd({ employeeId, date })}
+          today={today}
           badges={badges}
           eventNames={eventNames}
         />
@@ -810,7 +829,7 @@ export default function ScheduleBoard({
           <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 min-h-[120px]">
             <div className="flex items-center justify-between mb-2">
               <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                {DAYS[i]} {dayLabel(dateStr)}
+                {shortWeekday(dateStr)} {dayLabel(dateStr)}
                 {(() => {
                   const h = shiftsForDay(dateStr).reduce((sum, s) => sum + shiftHours(s), 0);
                   return h > 0 ? <span className="text-slate-600"> · {h.toFixed(1)}h</span> : null;
@@ -833,7 +852,7 @@ export default function ScheduleBoard({
                   <div className="font-medium">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
                   {isManager ? (
                     <div className={s.employee_id ? "text-slate-600 dark:text-slate-400" : "text-amber-400"}>
-                      {s.employee_id ? (s.profiles?.full_name ?? "—") : "Open shift"}
+                      {s.employee_id ? displayName(s.profiles?.full_name) : "Open shift"}
                     </div>
                   ) : (
                     !s.employee_id && <div className="text-amber-400">Open shift</div>
@@ -990,7 +1009,7 @@ export default function ScheduleBoard({
             <label className="block text-xs text-slate-600 dark:text-slate-400">Employee
               <select value={draft.employee_id} onChange={(e) => setDraft({ ...draft, employee_id: e.target.value })} className="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-900 dark:text-slate-100">
                 <option value="">Open (unassigned)</option>
-                {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name ?? e.id}</option>)}
+                {employees.map((e) => <option key={e.id} value={e.id}>{displayNameOrId(e.full_name, e.id)}</option>)}
               </select>
             </label>
             {!draft.id && !draft.employee_id && (
@@ -1128,6 +1147,19 @@ export default function ScheduleBoard({
           </div>
         </Modal>
       )}
+
+      {availAdd && (() => {
+        const name = nameById.get(availAdd.employeeId) ?? "this person";
+        return (
+          <AvailabilityForm
+            date={availAdd.date}
+            today={today}
+            person={{ id: availAdd.employeeId, name }}
+            onClose={() => setAvailAdd(null)}
+            onSaved={(saved, fields) => availabilityAdded(name, availAdd.date, saved, fields)}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -1146,8 +1178,9 @@ function ManagerMatrix({
   newShift,
   fmtTime,
   dayLabel,
-  DAYS,
   availability,
+  addAvailability,
+  today,
   badges,
   eventNames,
 }: {
@@ -1161,8 +1194,9 @@ function ManagerMatrix({
   newShift: (d: string, employeeId?: string) => void;
   fmtTime: (iso: string | null) => string;
   dayLabel: (d: string) => string;
-  DAYS: string[];
   availability: AvailabilityRow[];
+  addAvailability: (employeeId: string, d: string) => void;
+  today: string;
   badges: Map<number, EventBadge>;
   eventNames: Record<number, string>;
 }) {
@@ -1229,7 +1263,23 @@ function ManagerMatrix({
           const avail = id === null || inactive ? null : availabilityCell(resolveDay(id, d, availability));
           return (
             <div key={i} className={`min-w-0 px-1.5 py-1.5 border-r border-slate-200 dark:border-slate-800 min-h-[56px] ${tint ? "bg-emerald-50/40 dark:bg-emerald-950/10" : avail ? CELL_BG[avail.state] : ""}`}>
-              {avail && <AvailabilityNote a={avail} />}
+              {avail && id !== null && (
+                // Not on a day gone by, nor over approved time off, which
+                // outranks anything added under it.
+                d < today || avail.state === "time_off" ? (
+                  <AvailabilityNote a={avail} />
+                ) : (
+                  <button
+                    onClick={() => addAvailability(id, d)}
+                    title={`${avail.title}. Click to add availability.`}
+                    aria-label={`Add availability for ${label}, ${shortDate(d)}`}
+                    className="flex w-full items-start justify-between gap-1 text-left rounded hover:bg-slate-200/70 dark:hover:bg-slate-700/50"
+                  >
+                    <span className="min-w-0"><AvailabilityNote a={avail} /></span>
+                    <span aria-hidden className="text-[11px] leading-none text-slate-400">+</span>
+                  </button>
+                )
+              )}
               {cs.map((s) => <Chip key={s.id} s={s} />)}
               {!inactive && (
                 <button
@@ -1254,7 +1304,7 @@ function ManagerMatrix({
         <div className="px-3 py-2 sticky left-0 bg-slate-100 dark:bg-slate-800/60 z-10 text-xs font-medium text-slate-500">Staff</div>
         {dates.map((d, i) => (
           <div key={i} className="px-2 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 border-l border-slate-200 dark:border-slate-800">
-            {DAYS[i]} {dayLabel(d)}
+            {shortWeekday(d)} {dayLabel(d)}
           </div>
         ))}
       </div>
@@ -1262,11 +1312,11 @@ function ManagerMatrix({
       <Row id={null} label="Open shifts" sub={`${weekHoursFor(null).toFixed(1)}h open`} tint />
       {/* Employee rows */}
       {employees.map((e) => (
-        <Row key={e.id} id={e.id} label={e.full_name ?? e.id} sub={`${weekHoursFor(e.id).toFixed(1)}h`} />
+        <Row key={e.id} id={e.id} label={displayNameOrId(e.full_name, e.id)} sub={`${weekHoursFor(e.id).toFixed(1)}h`} />
       ))}
       {/* Inactive people who still hold a shift this week: the shift is never hidden. Open it and give it to someone. */}
       {inactiveEmployees.map((e) => (
-        <Row key={e.id} id={e.id} inactive label={`${e.full_name ?? e.id} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
+        <Row key={e.id} id={e.id} inactive label={`${displayNameOrId(e.full_name, e.id)} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
       ))}
       </div>
     </div>

@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { DAYS_A_YEAR, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
+import { DAYS_A_YEAR, closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type SalesDayRow } from "./laborTarget.ts";
 import { monthWeeks } from "./weekRange.ts";
 import { addDays, eachDay } from "./dates.ts";
 import type { SalaryRow, SettingRow } from "../controlBoard/settings.ts";
@@ -60,6 +60,8 @@ const day = (d: string, over: Partial<LaborDayRow> = {}): LaborDayRow => ({
   catering_wages: 0,
   marketing_hours: 0,
   marketing_wages: 0,
+  training_hours: 0,
+  training_wages: 0,
   ...over,
 });
 /** inputs() with some days changed. */
@@ -376,7 +378,7 @@ test("a day whose catering work is not yet split out of the payroll makes the we
   assert.equal(w.cateringCost, null);
   assert.equal(w.hourlyHours, null);
   // The count is of the days NOT yet split: one here.
-  assert.deepEqual(w.why, ["catering and marketing work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
   close(w.sales, 4_800);
   close(w.hours, 70);
   close(w.targetPct.value, 0.25);
@@ -428,9 +430,9 @@ test("a day whose marketing work is not yet split makes the week's labor n/a, an
   assert.equal(w.marketingHours, null);
   assert.equal(w.marketingOffset, null);
   assert.equal(w.cateringHours, null);
-  assert.deepEqual(w.why, ["catering and marketing work not yet split out of the payroll for 3 of 7 days"]);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 3 of 7 days"]);
   const none = Object.fromEntries(eachDay("2030-10-13", "2030-10-19").map((d) => [d, unsplit]));
-  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering and marketing work not yet split out of the payroll for 7 of 7 days"]);
+  assert.deepEqual(octWeeks(withDays(none)).weeks[1].why, ["catering, marketing and training work not yet split out of the payroll for 7 of 7 days"]);
 });
 
 test("when marketing takes up every hour paid, the week is n/a and says why, never a variance in hours", () => {
@@ -439,7 +441,7 @@ test("when marketing takes up every hour paid, the week is n/a and says why, nev
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
   close(w.hourlyHours, 0);
-  assert.ok(w.why.includes("no hourly hours left once the marketing work is taken off"), w.why.join("; "));
+  assert.ok(w.why.includes("no hourly hours left once the marketing work and training are taken off"), w.why.join("; "));
 });
 
 test("when the marketing work leaves hourly labor at zero or less, the week is n/a and says why", () => {
@@ -449,5 +451,102 @@ test("when the marketing work leaves hourly labor at zero or less, the week is n
   close(w.hourlyHours, 65);
   assert.equal(w.available, false);
   assert.equal(w.varianceHours, null);
-  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work is taken off"]);
+  assert.deepEqual(w.why, ["hourly labor is zero or less once the marketing work and training are taken off"]);
+});
+
+// ---------------------------------------------------------------------------
+// Ruling 2026-12-09 (Alina): a week the shop was shut for part of (a
+// Targets-tab closed day or a "Business closed" note) is judged on the days it
+// was open. The salaried pay for the shut days is still paid, so it is kept as
+// closed-day salary and counted in the card's totals, never dropped.
+// ---------------------------------------------------------------------------
+
+test("a closed day's salary comes off the week's bar and is kept as closed-day salary; hourly and sales are untouched", () => {
+  // Person S: 100 a day all-in. Oct 6-12 is shut on the 9th and 10th.
+  const salaries = [salary(1, "s1", 29_200)];
+  const salaried = [{ id: "s1", name: "Person S" }];
+  const closedDays = [
+    { date: "2030-10-09", label: "Holiday" },
+    { date: "2030-10-10", label: "Holiday" },
+  ];
+  const [shut, open] = octWeeks(inputs({ salaries, salaried, closedDays })).weeks;
+  assert.equal(shut.available, true, shut.why.join("; "));
+  close(shut.salaried, 500, "five open days");
+  close(shut.closedSalary ?? null, 200, "two shut days, still paid");
+  close(shut.closedSalaryHours ?? null, 10, "1,400 over 70 hourly hours is 20 an hour, so the 200 is 10 hours");
+  assert.deepEqual(shut.closedDays, closedDays);
+  close(shut.hourly, 1_400);
+  close(shut.sales, 4_800);
+  close(shut.actual, 1_900);
+  close(shut.actualPct, 1_900 / 4_800);
+  close(shut.varianceDollars, 1_900 - 1_200);
+  // A week with no closed day keeps all seven days' salary and no closed-day salary.
+  close(open.salaried, 700);
+  close(open.closedSalary ?? null, 0);
+  close(open.closedSalaryHours ?? null, 0);
+  assert.deepEqual(open.closedDays, []);
+});
+
+test("closed days outside a week never touch it, and with salaried pay unknown the closed-day salary is unknown too", () => {
+  const closedDays = [{ date: "2030-10-09", label: "Holiday" }];
+  const w = octWeeks(inputs({ salaried: [{ id: "s1", name: "Person S" }], closedDays })).weeks[0];
+  assert.equal(w.salaried, null);
+  assert.equal(w.closedSalary, null);
+  assert.equal(w.closedSalaryHours, null);
+  assert.deepEqual(w.closedDays, closedDays);
+  const later = octWeeks(inputs({ closedDays })).weeks[1];
+  assert.deepEqual(later.closedDays, []);
+  close(later.closedSalary ?? null, 0);
+});
+
+test("closed days come from closed store-hours exceptions and from each day under a Business closed note, inside the window", () => {
+  const days = closedDaysIn(
+    "2030-10-01",
+    "2030-10-31",
+    [
+      { date: "2030-10-09", label: "Holiday", is_closed: true },
+      { date: "2030-10-11", label: "Short day", is_closed: false, opens: "12:00", closes: "16:00" },
+      { date: "2030-11-05", label: "Later", is_closed: true },
+    ],
+    [{ start_date: "2030-09-30", end_date: "2030-10-02", title: "Shut for repairs" }, { start_date: "2030-10-20", end_date: "2030-10-20", title: null }],
+  );
+  assert.deepEqual(days, [
+    { date: "2030-10-01", label: "Shut for repairs" },
+    { date: "2030-10-02", label: "Shut for repairs" },
+    { date: "2030-10-09", label: "Holiday" },
+    { date: "2030-10-20", label: null },
+  ]);
+});
+
+test("a day with both a closed exception and a Business closed note is named by the note, as resolveOpenWindow names it everywhere else", () => {
+  const days = closedDaysIn(
+    "2030-10-01",
+    "2030-10-31",
+    [{ date: "2030-10-09", label: "Targets-tab name", is_closed: true }],
+    [{ start_date: "2030-10-09", end_date: "2030-10-09", title: "Note name" }],
+  );
+  assert.deepEqual(days, [{ date: "2030-10-09", label: "Note name" }]);
+});
+
+// Training (the owner, 2026-12-10): its own budget, "not count against labor ratios".
+
+test("training comes off hourly labor at what it was paid, beside marketing work", () => {
+  // Tuesday the 8th: 4 of its 10 hours were training (paid 60), 2 marketing (paid 30).
+  // (150 - 60 - 30 + 10) x 1.25 = 87.50; the week 6 x 200 + 87.50 = 1,287.50 over 70 - 4 - 2 = 64 hours.
+  const w = octWeeks(withDays({ "2030-10-08": { training_hours: 4, training_wages: 60, marketing_hours: 2, marketing_wages: 30 } })).weeks[0];
+  assert.equal(w.available, true, w.why.join("; "));
+  close(w.hours, 70);
+  close(w.hourlyHours, 64);
+  close(w.trainingHours, 4);
+  close(w.trainingOffset, 75); // 60 x 1.25
+  close(w.marketingOffset, 37.5);
+  close(w.actual, 1_287.5);
+});
+
+test("a day whose training is not yet split makes the week's labor n/a, never zero", () => {
+  const w = octWeeks(withDays({ "2030-10-08": { training_hours: null, training_wages: null } })).weeks[0];
+  assert.equal(w.available, false);
+  assert.equal(w.trainingHours, null);
+  assert.equal(w.trainingOffset, null);
+  assert.deepEqual(w.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
 });

@@ -225,7 +225,7 @@ function seedLaborTarget() {
   db.tables.profile_salaries = [];
   // Each day 10 hours and 160 paid (as PostgREST sends numerics: strings), 200 with taxes and comp; sales 600 in-store + 100 delivery a day.
   db.tables.labor_daily_actuals = SEPT_WEEK.map((day) => ({
-    day, hours: "10.00", wages: "150.00", catering_premium: "0.00", solo_close: "10.00", catering_hours: "0.00", catering_wages: "0.00", marketing_hours: "0.00", marketing_wages: "0.00", period_start: "2026-08-31", period_end: "2026-09-13", source: "punches", built_by: "test", updated_at: "2026-09-15T00:00:00Z",
+    day, hours: "10.00", wages: "150.00", catering_premium: "0.00", solo_close: "10.00", catering_hours: "0.00", catering_wages: "0.00", marketing_hours: "0.00", marketing_wages: "0.00", training_hours: "0.00", training_wages: "0.00", period_start: "2026-08-31", period_end: "2026-09-13", source: "punches", built_by: "test", updated_at: "2026-09-15T00:00:00Z",
   }));
   db.tables.sales_daily_in_store = SEPT_WEEK.map((day) => ({ day, in_store: "600.00", delivery: "100.00", basis: "booked", source: "square" }));
 }
@@ -298,7 +298,7 @@ test("labor vs target: a day the marketing split has not reached reads n/a, neve
   const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
   const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
   assert.equal(first.available, false);
-  assert.deepEqual(first.why, ["catering and marketing work not yet split out of the payroll for 1 of 7 days"]);
+  assert.deepEqual(first.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
 });
 
 test("labor vs target: booked deals add their sales on the event day and never the labor, a deal with no billed crew hours or a drop-off with no crew included", async () => {
@@ -344,7 +344,7 @@ test("labor vs target: a day bj-finance has not split yet reads n/a for its week
   const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
   assert.equal(first.available, false);
   assert.equal(first.actual, null);
-  assert.ok(first.why.includes("catering and marketing work not yet split out of the payroll for 1 of 7 days"), first.why.join("; "));
+  assert.ok(first.why.includes("catering, marketing and training work not yet split out of the payroll for 1 of 7 days"), first.why.join("; "));
 });
 
 // A past week is judged by the board as it stood that week (bj-finance #696):
@@ -368,6 +368,52 @@ test("labor vs target: a week's fixed payroll is the people salaried that week, 
   assert.ok(Math.abs(first.salaried! - (7 * 12_500) / 365) < 1e-9, String(first.salaried));
   assert.ok(Math.abs(first.actual! - (1_400 + (7 * 12_500) / 365)) < 1e-9, String(first.actual));
   assert.equal(first.targetPct.value, 0.25); // the payroll target, whoever is salaried
+});
+
+test("labor vs target: a closed Targets-tab day and a Business closed note keep their salary off the week's bar, as closed-day salary (Alina, 2026-12-09)", async () => {
+  seedLaborTarget();
+  // Invented: one person salaried all year on 36,500, 45,625 with taxes and comp: 125 a day.
+  db.tables.profiles.push({ id: "p-gm", role: "manager", active: true, full_name: "Salaried GM", hourly_rate: null, pay_type: "salaried", archived_at: null, is_overhead: false });
+  db.tables.profile_salaries = [
+    { id: 1, profile_id: "p-gm", annual_salary: "36500.00", effective_from: "2026-01-01", review_by: "2027-12-31", source: "invented", method: null, recorded_by: null, recorded_at: "2026-01-01T00:00:00Z" },
+  ];
+  db.tables.store_hours_exceptions = [
+    { id: 1, date: "2026-09-09", label: "Holiday", is_closed: true, opens: null, closes: null },
+    { id: 2, date: "2026-09-10", label: "Short day", is_closed: false, opens: "12:00", closes: "16:00" },
+  ];
+  db.tables.annotations = [
+    { id: 1, title: "Repairs", start_date: "2026-09-11", end_date: "2026-09-11", business_closed: true },
+    { id: 2, title: "Busy weekend", start_date: "2026-09-12", end_date: "2026-09-12", business_closed: false },
+  ];
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  assert.deepEqual(data.problems, []);
+  const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
+  assert.equal(first.available, true, first.why.join("; "));
+  assert.deepEqual(first.closedDays, [
+    { date: "2026-09-09", label: "Holiday" },
+    { date: "2026-09-11", label: "Repairs" },
+  ]);
+  assert.ok(Math.abs(first.salaried! - 625) < 1e-9, String(first.salaried)); // five open days
+  assert.ok(Math.abs(first.closedSalary! - 250) < 1e-9, String(first.closedSalary)); // two shut days, still paid
+  assert.ok(Math.abs(first.actual! - 2_025) < 1e-9, String(first.actual)); // 1,400 hourly + 625
+});
+
+test("labor vs target: when the closed days cannot be read the card cannot load and says so, never a week judged as if open", async () => {
+  // Labor hours planning reads the same tables, so it may name the refusal too; the card must name it.
+  const reads = [
+    { table: "store_hours_exceptions", filter: "is_closed", says: "labor vs target: store-hours exceptions: permission denied" },
+    { table: "annotations", filter: "business_closed", says: 'labor vs target: "Business closed" notes: permission denied' },
+  ];
+  for (const { table, filter, says } of reads) {
+    seedLaborTarget();
+    const client = managerClient((url) =>
+      url.pathname.endsWith(`/${table}`) && url.searchParams.has(filter) ? refusal(403, "42501", "permission denied") : undefined,
+    );
+    const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+    assert.equal(data.laborTarget, null, table);
+    assert.ok(data.problems.includes(says), data.problems.join("; "));
+    assert.equal(data.catering?.byDay["2026-10-04"], 1000, table);
+  }
 });
 
 test("labor vs target: when the paid actuals cannot be read the card cannot load and says so; the rest still draws", async () => {
@@ -466,4 +512,76 @@ test("a pass history read that is refused is unreadable and says why, never an e
   );
   const data = buildMetricsData(await loadMetricsInputs(client, NOW));
   assert.deepEqual(data.passRuns, { status: "unreadable", message: "permission denied for table bookkeeping_pass_runs" });
+});
+
+// The queue tiles (withers-ventures-home #881) read public.metric_queue_days
+// (crm/021). Invented counts.
+
+test("before crm/021 the queue tiles are not set up, which is not a problem to report", async () => {
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  assert.deepEqual(data.queueDays, { status: "not_enabled" });
+  assert.deepEqual(data.problems, []);
+});
+
+test("the queue tiles get crm/021's counts from early enough for a 90-day chart's first 28-day window", async () => {
+  const asked: unknown[] = [];
+  db.rpc.metric_queue_days = (args) => {
+    asked.push(args);
+    return [
+      { part: "items", name: "quote_jobs", day: "2026-10-09", n: 12 },
+      { part: "misses", name: "quote_jobs_failed", day: "2026-10-09T00:00:00", n: "1" },
+      { part: "over_bar", name: "processes", day: null, n: 1 },
+    ];
+  };
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  // Oct 10 less 89 days for the chart, less 27 more for its first window.
+  assert.deepEqual(asked, [{ p_from: "2026-06-16" }]);
+  assert.deepEqual(data.queueDays, {
+    status: "ok",
+    from: "2026-06-16",
+    rows: [
+      { part: "items", name: "quote_jobs", day: "2026-10-09", n: 12 },
+      { part: "misses", name: "quote_jobs_failed", day: "2026-10-09", n: 1 },
+      { part: "over_bar", name: "processes", day: null, n: 1 },
+    ],
+  });
+});
+
+test("a queue tiles read refused to a non-manager is unreadable and says why, never zeros; the rest still draws", async () => {
+  const client = managerClient((url) =>
+    url.pathname.endsWith("/rpc/metric_queue_days") ? refusal(403, "42501", "metric_queue_days is for managers") : undefined,
+  );
+  const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+  assert.deepEqual(data.queueDays, { status: "unreadable", message: "metric_queue_days is for managers" });
+  assert.equal(data.catering?.byDay["2026-10-04"], 1000);
+});
+
+test("a queue tiles request that never completes is unreadable and says why", async () => {
+  const client = managerClient((url) => {
+    if (url.pathname.endsWith("/rpc/metric_queue_days")) throw new DOMException("The request was aborted", "AbortError");
+    return undefined;
+  });
+  const data = buildMetricsData(await loadMetricsInputs(client, NOW));
+  assert.deepEqual(data.queueDays, { status: "unreadable", message: "AbortError: The request was aborted" });
+});
+
+test("labor vs target: the training recorded on a day comes off at what it was paid, all-in", async () => {
+  seedLaborTarget();
+  // Invented: Tuesday the 8th, 4 of its 10 hours training, paid 60 (as PostgREST sends numerics).
+  laborDay("2026-09-08", { training_hours: "4.00", training_wages: "60.00" });
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  assert.deepEqual(data.problems, []);
+  const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
+  assert.equal(first.available, true, first.why.join("; "));
+  assert.deepEqual([first.trainingHours, first.trainingOffset, first.actual], [4, 75, 1_325]);
+});
+
+test("labor vs target: a day the training split has not reached reads n/a, never zero", async () => {
+  seedLaborTarget();
+  laborDay("2026-09-08", { training_hours: null, training_wages: null });
+  const data = buildMetricsData(await loadMetricsInputs(managerClient(), NOW));
+  const first = data.laborTarget!.weeks.find((w) => w.start === "2026-09-06")!;
+  assert.equal(first.available, false);
+  assert.equal(first.actual, null);
+  assert.deepEqual(first.why, ["catering, marketing and training work not yet split out of the payroll for 1 of 7 days"]);
 });

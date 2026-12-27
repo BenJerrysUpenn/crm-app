@@ -1,7 +1,7 @@
 // Call desk types (bj-finance #409).
 //
 // The shapes here mirror the migrations exactly — the view `call_desk_queue`
-// (defined by supabase/crm/003_call_desk_compliance.sql, superseding 001/002)
+// (defined by supabase/crm/022_dnc_registry.sql, superseding 001/002/003)
 // and the `detail` JSON on an outreach_events 'called' row. Keep them in step
 // with the migration; the migration is the source of truth.
 
@@ -71,6 +71,28 @@ export type CallDeskRow = {
   phone_suppressed: boolean;
   dnc_status: DncStatus;
   dnc_checked_at: string | null;
+
+  /* --- the National Do Not Call Registry (supabase/crm/022) -------------- */
+
+  /** Looked up by the view on every read. Absent until crm/022 is applied:
+   *  read it through registryStatus() in compliance.ts. */
+  registry_status?: RegistryStatus | null;
+  /** The day the copy the number was checked against was downloaded. */
+  registry_obtained_on?: string | null;
+};
+
+/**
+ * What the national registry says about a number. `listed` holds however old
+ * the copy; `not_listed` only against a copy no more than 31 days old. `stale`
+ * and `not_covered` both mean the number has not been checked.
+ */
+export type RegistryStatus = "listed" | "not_listed" | "stale" | "not_covered";
+
+export const REGISTRY_STATUS_LABEL: Record<RegistryStatus, string> = {
+  listed: "On the national list",
+  not_listed: "Not on the national list",
+  stale: "Not checked: our copy is too old",
+  not_covered: "Not checked: area code not covered",
 };
 
 /** Which leg of the established business relationship a row's window rests on. */
@@ -85,10 +107,10 @@ export type DncStatus =
   | "internal";
 
 export const DNC_STATUS_LABEL: Record<DncStatus, string> = {
-  unknown: "Never scrubbed",
-  clear: "Scrubbed clear",
+  unknown: "Not checked",
+  clear: "Not on the Pennsylvania list",
   national: "On the national registry",
-  pa_list: "On the PA registry",
+  pa_list: "On the Pennsylvania list",
   internal: "On our own list",
 };
 
@@ -122,6 +144,11 @@ export type CalledDetail = {
   outside_window?: true;
   /** The window's expiry as the queue saw it when the call was placed. */
   ebr_expires_on?: string;
+  /** What the national registry said when the call was placed, and the date of
+   *  the copy that said it: the record the 31-day rule asks for. `listed` here
+   *  means the call rested on a booking (registryExempt). */
+  registry_status?: RegistryStatus;
+  registry_obtained_on?: string;
 };
 
 export const DISPOSITIONS: {

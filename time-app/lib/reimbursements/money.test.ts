@@ -83,9 +83,9 @@ test("mileageCents: exactly half a cent rounds up, without floating-point drift"
 
 test("reimbursementCents: mileage at the trip date's rate plus tolls and parking", () => {
   const before = reimbursementCents({ trip_date: "2026-06-30", miles: 10, tolls_cents: 450, parking_cents: 1200, mileage_cents_override: null }, RATES);
-  assert.deepEqual(before, { rate: 72.5, capped: false, mileage_cents: 725, tolls_cents: 450, parking_cents: 1200, total_cents: 2375 });
+  assert.deepEqual(before, { rate: 72.5, capped: false, mileage_cents: 725, tolls_cents: 450, parking_cents: 1200, ride_fare_cents: 0, total_cents: 2375 });
   const after = reimbursementCents({ trip_date: "2026-07-01", miles: 10, tolls_cents: 0, parking_cents: 0, mileage_cents_override: null }, RATES);
-  assert.deepEqual(after, { rate: 76, capped: false, mileage_cents: 760, tolls_cents: 0, parking_cents: 0, total_cents: 760 });
+  assert.deepEqual(after, { rate: 76, capped: false, mileage_cents: 760, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 0, total_cents: 760 });
 });
 
 test("reimbursementCents: an Adjustment to the mileage amount replaces the computed one", () => {
@@ -125,7 +125,7 @@ test("rateForTrip: a cap alone does not price a trip with no IRS rate", () => {
 test("reimbursementCents: a Catering Event whose quote charged 72.5c a mile pays 72.5c, not the IRS 76c", () => {
   // 46.3 mi x 72.5c = 3356.75 -> 3357, plus tolls.
   const r = reimbursementCents({ ...trip, miles: 46.3, tolls_cents: 450, cap_cents_per_mile: 72.5 }, RATES);
-  assert.deepEqual(r, { rate: 72.5, capped: true, mileage_cents: 3357, tolls_cents: 450, parking_cents: 0, total_cents: 3807 });
+  assert.deepEqual(r, { rate: 72.5, capped: true, mileage_cents: 3357, tolls_cents: 450, parking_cents: 0, ride_fare_cents: 0, total_cents: 3807 });
 });
 
 test("reimbursementCents: the Uber flat fee and errands have no cap: the IRS rate", () => {
@@ -136,7 +136,7 @@ test("reimbursementCents: the Uber flat fee and errands have no cap: the IRS rat
 test("reimbursementCents: a Catering Event with no quote has no cap: the IRS rate", () => {
   // deal_mileage_cap() answers no cap (no_quote). 30.4 mi x 76c = 2310.4 -> 2310.
   const r = reimbursementCents({ ...trip, trip_date: "2026-10-21", miles: 30.4, cap_cents_per_mile: null }, RATES);
-  assert.deepEqual(r, { rate: 76, capped: false, mileage_cents: 2310, tolls_cents: 0, parking_cents: 0, total_cents: 2310 });
+  assert.deepEqual(r, { rate: 76, capped: false, mileage_cents: 2310, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 0, total_cents: 2310 });
   assert.equal(reimbursementCents({ ...trip, trip_date: "2026-06-30", cap_cents_per_mile: null }, RATES).rate, 72.5);
 });
 
@@ -149,7 +149,7 @@ test("reimbursementCents: a $0 mileage quote pays no mileage, but tolls and park
   // deal_mileage_cap() answers 0c (no_rate_on_quote, no_miles_on_deal; migration 50), and since
   // migration 52 for a $0 quote that stores a per-mile rate too; migration_52_verify.sql checks the view's 1650.
   const r = reimbursementCents({ ...trip, miles: 3.2, tolls_cents: 450, parking_cents: 1200, cap_cents_per_mile: 0 }, RATES);
-  assert.deepEqual(r, { rate: 0, capped: true, mileage_cents: 0, tolls_cents: 450, parking_cents: 1200, total_cents: 1650 });
+  assert.deepEqual(r, { rate: 0, capped: true, mileage_cents: 0, tolls_cents: 450, parking_cents: 1200, ride_fare_cents: 0, total_cents: 1650 });
 });
 
 test("reimbursementCents: an Adjustment's mileage replaces a 0c amount", () => {
@@ -433,4 +433,21 @@ test("staff mileage words: no em dashes, no deal ids, no design shorthand", () =
     pendingMilesText(null),
     "Mileage for this event: the round-trip miles are not in yet. They are being looked up automatically, and your mileage is added once they are in.",
   );
+});
+
+test("reimbursementCents: an Uber or Lyft they paid for pays its fare, whatever the cap, and needs no Mileage rate", () => {
+  const ride = { trip_date: "2026-10-07", miles: 0, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 1834, mileage_cents_override: null, cap_cents_per_mile: 0 };
+  const r = reimbursementCents(ride, RATES);
+  assert.equal(r.mileage_cents, 0);
+  assert.equal(r.ride_fare_cents, 1834);
+  assert.equal(r.total_cents, 1834);
+  assert.equal(reimbursementCents({ ...ride, trip_date: "2024-06-01" }, RATES).total_cents, 1834, "a date before any Mileage rate");
+});
+
+test("amountsBeforeAdjustments: an adjusted fare reads old -> new", () => {
+  const r = { trip_date: "2026-10-07", miles: 0, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 1500, mileage_cents_override: null };
+  const before_adjustments = amountsBeforeAdjustments(r, [{ field: "ride_fare", old_cents: 1834, new_cents: 1500, adjusted_at: "2026-10-08T00:00:00Z" }], RATES);
+  const shown = { amounts: reimbursementCents(r, RATES), before_adjustments };
+  assert.equal(amountText(shown, "ride_fare"), "$18.34 → $15.00 (adjusted)");
+  assert.equal(totalText(shown), "$18.34 → $15.00");
 });
