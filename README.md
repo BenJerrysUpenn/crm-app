@@ -525,7 +525,7 @@ day: salary, employer taxes with caps and comp), a 365th of it a day. Sales per 
 `sales_daily_in_store` (migrations 41 and 61: the scoopers make the delivery orders, so delivery counts) and booked
 catering deals by event date, before tax (`lib/metrics/catering.ts`). Beside them, each concession event's net sales
 (`concession_events`, migration 47, the revision in force today) are spread evenly over its days. An event counts at its expected sales until a revision dated after its last day, and not a placeholder, gives the
-actual (`isConcessionActual`); the card names the events still on an estimate. Owners enter the actual on the Targets tab,
+actual (`isConcessionActual`); the card's concessions line names those of its events still on an estimate. Owners enter the actual on the Targets tab,
 under Concession events, Past; the form keeps a finished event marked as an estimate until a new figure is typed or the
 tick is taken off, so a change to its notes alone never makes the estimate the actual. The hours a quote billed
 (`labor_hours` x `staff_count`) are not read as labor. The Schedule page's labor line is hourly only (see "The Schedule
