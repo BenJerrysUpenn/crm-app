@@ -5,6 +5,8 @@
 // The stories:
 //   * Saving a weekly block needs a repeat-until date; the editor starts it
 //     three months from the day the block starts. A date in the past, or none, is refused.
+//   * A weekly row starts on its first date (repeat_from, migration 64), saved
+//     with it; the weeks before it are left alone.
 //   * A weekly row speaks for dates up to and including its repeat-until date
 //     and for none after, in every reader: the save check and auto-fill, the
 //     schedule grid cell, the team grid, the person's own calendar.
@@ -32,7 +34,6 @@ import {
   weeklyRowApplies,
 } from "./repeatUntil.ts";
 import { resolveDay, type AvailabilityRow } from "./availabilityCheck.ts";
-import { addDays } from "./coverage.ts";
 import { availabilityCell } from "./availabilityCell.ts";
 import { buildTeamGrid } from "./teamAvailability.ts";
 
@@ -134,21 +135,32 @@ test("the person's own calendar shows the chip up to the date and not after", ()
   assert.equal(weeklyRowApplies(row, "2026-10-12", 1), false);
 });
 
-test("a weekly row starts on its repeat_from date, whenever it was saved", () => {
-  const later = [weeklyRow(SAM, 2, { repeat_from: LAST_TUE, repeat_until: null })];
-  const before = addDays(LAST_TUE, -7);
-  assert.deepEqual(resolveDay(SAM, before, later).blocks, [], "not the weeks before it");
-  assert.equal(resolveDay(SAM, LAST_TUE, later).blocks.length, 1);
-  assert.equal(resolveDay(SAM, NEXT_TUE, later).blocks.length, 1);
-  // Put back by Undo: saved again after its first day, it still counts from it.
-  const restored = [weeklyRow(SAM, 2, { repeat_from: before, created_at: `${NEXT_TUE}T12:00:00Z`, repeat_until: null })];
-  assert.equal(resolveDay(SAM, LAST_TUE, restored).blocks.length, 1);
-  // An overnight block's spill belongs to the day it starts on.
-  const overnight = [weeklyRow(SAM, 1, { repeat_from: LAST_TUE, start_time: "20:00:00", end_time: "02:00:00", repeat_until: null })];
-  assert.deepEqual(resolveDay(SAM, LAST_TUE, overnight).blocks, []);
+test("a weekly row starts on its first date, not in the weeks before it", () => {
+  const rows = [weeklyRow(SAM, 2, { repeat_from: LAST_TUE, repeat_until: null })];
+  assert.deepEqual(resolveDay(SAM, "2026-10-06", rows).blocks, []);
+  assert.deepEqual(resolveDay(SAM, LAST_TUE, rows).blocks.map((b) => b.kind), ["preferred"]);
+  assert.deepEqual(resolveDay(SAM, NEXT_TUE, rows).blocks.map((b) => b.kind), ["preferred"]);
+});
 
-  assert.equal(weeklyRowApplies(later[0], before, 2), false);
-  assert.equal(weeklyRowApplies(later[0], LAST_TUE, 2), true);
+test("a weekly row saved after its first date (put back by Undo) still counts from that date", () => {
+  const rows = [weeklyRow(SAM, 2, { repeat_from: "2026-10-06", created_at: "2026-10-20T12:00:00Z", repeat_until: null })];
+  assert.deepEqual(resolveDay(SAM, LAST_TUE, rows).blocks.map((b) => b.kind), ["preferred"]);
+});
+
+test("a block crossing midnight counts on the morning after its first date, and not after a night before it", () => {
+  // Mondays 20:00-02:00, starting Monday 10-12.
+  const rows = [weeklyRow(SAM, 1, { repeat_from: "2026-10-12", start_time: "20:00:00", end_time: "02:00:00", repeat_until: null })];
+  assert.deepEqual(resolveDay(SAM, "2026-10-06", rows).blocks, []);
+  assert.deepEqual(resolveDay(SAM, LAST_TUE, rows).blocks.map((b) => [b.from, b.to]), [[0, 120]]);
+  // A first date of Tuesday leaves out the Monday night before it.
+  const fromTue = [{ ...rows[0], repeat_from: LAST_TUE }];
+  assert.deepEqual(resolveDay(SAM, LAST_TUE, fromTue).blocks, []);
+});
+
+test("the person's own calendar shows the chip from the first date and not before", () => {
+  const row = { weekday: 2, repeat_from: LAST_TUE, repeat_until: null };
+  assert.equal(weeklyRowApplies(row, "2026-10-06", 2), false);
+  assert.equal(weeklyRowApplies(row, LAST_TUE, 2), true);
 });
 
 // ---- through the routes ----------------------------------------------------------
@@ -204,10 +216,11 @@ test("the first date of a weekly block is saved with it, and refused when it isn
   assert.equal(db.rows("availability").length, 0);
 
   // An earlier first date is Undo putting a removed block back as it was.
-  for (const repeat_from of ["2026-10-20", "2026-09-01"]) {
+  // The last date itself is allowed: a block that applies once.
+  for (const repeat_from of ["2026-10-20", "2026-09-01", "2027-01-08"]) {
     assert.equal((await availability.POST(req("POST", { ...body, repeat_from }), noParams)).status, 200);
   }
-  assert.deepEqual(db.rows("availability").map((r) => r.repeat_from), ["2026-10-20", "2026-09-01"]);
+  assert.deepEqual(db.rows("availability").map((r) => r.repeat_from), ["2026-10-20", "2026-09-01", "2027-01-08"]);
 });
 
 test("before migration 64, a block with a first date is refused with a message, and nothing is saved", async () => {
@@ -219,14 +232,15 @@ test("before migration 64, a block with a first date is refused with a message, 
   assert.deepEqual(db.rows("availability"), []);
 });
 
-test("a dated block needs no repeat-until date and is saved without one", async () => {
+test("a dated block needs no repeat dates and is saved without them", async () => {
   db.signIn(SAM);
   const res = await availability.POST(
-    req("POST", { specific_date: "2026-10-13", is_available: true, preference: "preferred", repeat_until: "2027-01-08", status: "approved" }),
+    req("POST", { specific_date: "2026-10-13", is_available: true, preference: "preferred", repeat_from: "2026-10-13", repeat_until: "2027-01-08", status: "approved" }),
     noParams,
   );
   assert.equal(res.status, 200);
   assert.equal("repeat_until" in db.rows("availability")[0], false);
+  assert.equal("repeat_from" in db.rows("availability")[0], false);
 });
 
 test("weekly blocks saved together need one repeat-until date, and every block carries it", async () => {
@@ -290,6 +304,30 @@ test("auto-fill does not pick someone whose weekly block has ended", async () =>
   db.signIn(MANAGER);
 
   const res = await autoFill.POST(req("POST", { weekStart: "2026-10-18" }), noParams);
+  assert.equal(res.status, 200);
+  assert.equal(db.rows("shifts")[0].employee_id, JO);
+});
+
+test("saving a shift before someone's weekly can't-work block starts does not ask; from its first date it does", async () => {
+  db.tables.availability.push(
+    weeklyRow(SAM, 2, { repeat_until: null }),
+    weeklyRow(SAM, 2, { repeat_from: NEXT_TUE, repeat_until: null, preference: "unavailable" }),
+  );
+  db.signIn(MANAGER);
+  const on = (date: string) => ({ employee_id: SAM, starts_at: edt(date, "12:00"), ends_at: edt(date, "17:00") });
+
+  assert.equal((await shifts.POST(req("POST", on(LAST_TUE)), noParams)).status, 200);
+  const after = await shifts.POST(req("POST", on(NEXT_TUE)), noParams);
+  assert.equal(after.status, 409);
+  assert.deepEqual((await after.json()).mismatch.reasons, [{ kind: "unavailable_overlap", date: NEXT_TUE, from: "12:00", to: "17:00" }]);
+});
+
+test("auto-fill does not pick someone whose weekly block has not started yet", async () => {
+  db.tables.availability.push(weeklyRow(SAM, 2, { repeat_from: NEXT_TUE, repeat_until: null }), weeklyRow(JO, 2, { repeat_until: null, preference: "available" }));
+  db.tables.shifts.push({ id: 9, employee_id: null, starts_at: edt(LAST_TUE, "12:00"), ends_at: edt(LAST_TUE, "17:00"), published: true });
+  db.signIn(MANAGER);
+
+  const res = await autoFill.POST(req("POST", { weekStart: "2026-10-11" }), noParams);
   assert.equal(res.status, 200);
   assert.equal(db.rows("shifts")[0].employee_id, JO);
 });
