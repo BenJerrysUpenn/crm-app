@@ -11,8 +11,8 @@
 --
 -- WHO WRITES WHAT
 --   the bill job (withers-ventures-home agent-chrome/utility_worker.py, as the
---     database owner) adds a row in 'waiting' for a bill it has checked, and
---     moves it after it is approved;
+--     database owner; not built yet) adds a row in 'waiting' for a bill it has
+--     checked, and moves it after it is approved;
 --   an owner approves it, only through approve_utility_payment(). There is no
 --     insert, update or delete policy, so nobody approves by writing the row.
 --

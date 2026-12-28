@@ -1,6 +1,7 @@
 // One landlord water and electric bill, approved by an owner from the link in
-// the bill email (time-app migration 66). The row is written, and after the
-// approval moved, by withers-ventures-home agent-chrome/utility_worker.py.
+// the bill email (time-app migration 66). The bill job that writes the row, and
+// moves it after the approval, is withers-ventures-home
+// agent-chrome/utility_worker.py, which is not built yet.
 // Pure: shared by the approve route, its page and the tests.
 
 import { money } from "./payroll/paySheet.ts";

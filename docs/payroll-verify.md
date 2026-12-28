@@ -437,8 +437,9 @@ scanner cannot, and signed out you are sent back to the link after signing in
 - The row says what is approved: payee, electric, water, total and the arrive-by date. The
   database freezes them, lets only an owner approve, only from `waiting`, and not after
   `approve_by`. A repeat shows the payment as it is.
-- The bill job (withers-ventures-home `agent-chrome/`) adds the row and moves it after the
-  approval. `pressing` is written before the press that schedules the payment, and a
-  payment that reached `pressing` is never tried again: it ends `scheduled`, or `unknown`
-  until a person has looked in QuickBooks.
+- The bill job, which adds the row, emails the link and schedules the payment, belongs in
+  withers-ventures-home `agent-chrome/` and is not built yet: until it is, nothing adds a
+  row or pays anything. It must write `pressing` before the press that schedules the
+  payment. A payment that reached `pressing` is never tried again: it ends `scheduled`, or
+  `unknown` until a person has looked in QuickBooks.
 - `failed` and `cancelled` are over. Trying again is a new row with a new link.
