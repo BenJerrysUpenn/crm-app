@@ -64,7 +64,7 @@
 // unwritten step: whoever had the steps before it is not finished, but it is
 // sent to nobody, so it never makes anyone Up next (the sender's
 // ready_touches() rule). Opens and clicks per template come from the
-// 'opened'/'clicked' rows, joined to the send on its tracking id, as
+// 'opened'/'clicked' rows a person made, joined to the send on its tracking id, as
 // Catering-Manager's outreach_send_engagement view does (the view is not
 // granted to the app). Two of the sender's facts hold for its own list (own
 // category 'wedding'): it mails Yahoo/Microsoft addresses, so they are not
@@ -302,8 +302,8 @@ const COLD_LABELS: Record<string, string> = {
   nonprofit_events: "Nonprofit events",
   coworking: "Coworking",
 };
-// The markets of people from the public lists (Catering-Manager
-// outreach/load_lists.py). Named here, and shown once somebody is in them.
+// The markets Catering-Manager gives people from the public lists, as
+// `category`. Named here, and shown once somebody is in them.
 const LIST_MARKET_LABELS: Record<string, string> = {
   office: "Offices",
   school: "Schools",
