@@ -302,6 +302,16 @@ const COLD_LABELS: Record<string, string> = {
   nonprofit_events: "Nonprofit events",
   coworking: "Coworking",
 };
+// The markets of people from the public lists (Catering-Manager
+// outreach/load_lists.py). Named here, and shown once somebody is in them.
+const LIST_MARKET_LABELS: Record<string, string> = {
+  office: "Offices",
+  school: "Schools",
+  property: "Apartments & property",
+  community: "Community groups",
+  wedding: "Wedding venues",
+  party: "Party planners",
+};
 
 export const BOOKED_STAGES = new Set(["Event Complete", "Booked Paid", "Booked Unpaid"]);
 
@@ -726,7 +736,7 @@ export function compute(data: RawData, now: Date): Payload {
       tier === "warm" ? latestDeal.get(email) : tier === "offer" ? (latestBooked.get(email) ?? latestDeal.get(email)) : undefined;
     if (tier === "cold") {
       catKey = p.category ?? "uncategorised";
-      catLabel = COLD_LABELS[catKey] ?? "Uncategorised";
+      catLabel = COLD_LABELS[catKey] ?? LIST_MARKET_LABELS[catKey] ?? "Uncategorised";
     } else if (lc(p.category) === WEDDING.key) {
       // Their own category: Weddings & showers even with no deal (2026-10-27).
       catKey = WEDDING.key;

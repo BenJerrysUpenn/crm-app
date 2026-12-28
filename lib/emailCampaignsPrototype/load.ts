@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { leadStatusOf, type DealRow, type HitRow, type MailboxRow, type ProspectRow, type RawData, type SentRow } from "./model";
 
 const PAGE = 1000; // PostgREST max-rows
+const MACHINE = "detail->>machine"; // why an open or click was a machine's; absent on a person's
 
 async function all<T>(
   supabase: SupabaseClient,
@@ -18,10 +19,12 @@ async function all<T>(
   orderBy: string,
   eq?: [string, string],
   like?: [string, string],
+  isNull?: string,
 ): Promise<T[]> {
   let head = supabase.from(table).select("*", { count: "exact", head: true });
   if (eq) head = head.eq(eq[0], eq[1]);
   if (like) head = head.like(like[0], like[1]);
+  if (isNull) head = head.is(isNull, null);
   const { count, error } = await head;
   if (error) throw error;
   const n = count ?? 0;
@@ -31,6 +34,7 @@ async function all<T>(
       let q = supabase.from(table).select(columns);
       if (eq) q = q.eq(eq[0], eq[1]);
       if (like) q = q.like(like[0], like[1]);
+      if (isNull) q = q.is(isNull, null);
       return q.order(orderBy, { ascending: true }).range(i * PAGE, i * PAGE + PAGE - 1);
     }),
   );
@@ -78,13 +82,16 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
       "id",
       ["event", "sequenced"],
     ),
-    // Opens and clicks (docs/tracking.md): one row per pixel fetch / click.
+    // Opens and clicks (docs/tracking.md): one row per pixel fetch / click,
+    // without the ones Catering-Manager marked as a machine's.
     all<Omit<HitRow, "event"> & { id: number }>(
       supabase,
       "outreach_events",
       "id,prospect_id,tracking_id:detail->>tracking_id",
       "id",
       ["event", "opened"],
+      undefined,
+      MACHINE,
     ),
     all<Omit<HitRow, "event"> & { id: number }>(
       supabase,
@@ -92,6 +99,8 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
       "id,prospect_id,tracking_id:detail->>tracking_id",
       "id",
       ["event", "clicked"],
+      undefined,
+      MACHINE,
     ),
     all<{ email: string | null }>(supabase, "outreach_suppression", "id,email", "id"),
     supabase.from("outreach_blocked_providers").select("domain"),

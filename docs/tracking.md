@@ -141,8 +141,10 @@ re-aimed at another destination, and nothing unverified gets a `Location`.
 
 ## Reading the numbers
 
-Both counts are inflated, and the user agent is recorded so they can be
-filtered:
+Both raw counts are inflated. Catering-Manager `outreach/machine_hits.py` marks each
+open and click that was a machine's by writing the reason to `detail.machine`. A row
+without it is a person's. Count only those, as `lib/emailCampaignsPrototype/load.ts`
+does. The rows are kept, and the user agent stays on each. What inflates them:
 
 - **Opens.** Apple Mail Privacy Protection fetches every pixel on delivery,
   whether or not anyone reads the message, and Gmail fetches images through its
