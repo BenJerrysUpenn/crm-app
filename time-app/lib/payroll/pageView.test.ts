@@ -71,8 +71,10 @@ test("a check is named for the part it is in, and an unknown one keeps the ruleb
   assert.deepEqual(checkWords({ check: "9.9", title: "New check", findings: [] }, "notes"), { title: "New check", help: "" });
 });
 
-test("the 1.1 note does not say an open punch with no shift is paid", () => {
-  assert.doesNotMatch(checkWords({ check: "1.1", title: "x", findings: [] }, "notes").help, /paid/i);
+test("the 1.1 note sends an open punch with no shift to its fix, and does not say it is paid", () => {
+  const { help } = checkWords({ check: "1.1", title: "x", findings: [finding({ check: "1.1" })] }, "notes");
+  assert.match(help, /a fix at the top of the page/);
+  assert.doesNotMatch(help, /paid/i);
 });
 
 test("dates read as days, and the picker offers the running period and earlier ones", () => {

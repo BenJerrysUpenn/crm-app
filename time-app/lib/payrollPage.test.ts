@@ -122,10 +122,11 @@ async function open(answer: Answer) {
       ([...container.querySelectorAll("details")] as unknown as HTMLDetailsElement[])
         .filter((d) => !d.open && d.querySelector("summary")?.textContent?.startsWith(summary))
         .map((d) => d.textContent ?? ""),
-    pick: (end: string) =>
+    /** Pick this value in the one menu that offers it: a period, or somebody to pay. */
+    pick: (value: string) =>
       act(async () => {
-        const select = container.querySelector("select") as unknown as HTMLSelectElement;
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, end);
+        const select = container.querySelector(`option[value="${value}"]`)!.closest("select")!;
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, value);
         select.dispatchEvent(new Event("change", { bubbles: true }));
       }),
   };
@@ -310,15 +311,28 @@ test("changing the period while Submit is on its way leaves the page usable", as
   assert.equal(page.text(), before);
 });
 
-test("a Submit refused after the period was changed says which period it was", async () => {
-  const post = heldPost(answers((end) => verify(end, [])));
+for (const [what, clicks] of [["Submit", ["Submit payroll", "Submit and pay"]], ["Rebuild", ["Rebuild pay table"]]] as const) {
+  test(`a ${what} refused after the period was changed says which period it was`, async () => {
+    const post = heldPost(answers((end) => verify(end, [])));
+    const page = await open(post.answer);
+    for (const name of clicks) await page.click(name);
+    await page.pick(EARLIER);
+    await post.release(Response.json({ error: "The reason it was refused." }, { status: 409 }));
+    assert.match(page.text(), /Dec 24 to Jan 6: The reason it was refused\./);
+    assert.ok(page.button("Check again"));
+  });
+}
+
+test("a Submit refused while the next period is still being checked leaves that check running", async () => {
+  const usual = answers((end) => verify(end, []));
+  const post = heldPost((url, init) => (url === `/api/payroll/verify?window_end=${EARLIER}` ? new Promise<Response>(() => {}) : usual(url, init)));
   const page = await open(post.answer);
   await page.click("Submit payroll");
   await page.click("Submit and pay");
   await page.pick(EARLIER);
   await post.release(Response.json({ error: "Rebuild the pay table." }, { status: 409 }));
-  assert.match(page.text(), /Dec 24.*Jan 6.*: Rebuild the pay table\./);
-  assert.ok(page.button("Check again"));
+  assert.match(page.text(), /Rebuild the pay table\./);
+  assert.equal(page.button("Checking…")!.disabled, true);
 });
 
 test("a late answer to Rebuild about the old period is dropped", async () => {
@@ -337,6 +351,54 @@ test("an unanswered catering tip asks who is paid, not for a punch", async () =>
   assert.match(page.text(), /Choose who is paid this event's tip/);
   assert.doesNotMatch(page.text(), /Add the punch/);
 });
+
+const DEFAULT_PAYEE = { id: "p", name: "Test Payee" };
+const OTHER_PAYEE = { id: "q", name: "Other Payee" };
+/** An Olo tip that stands on its default, or on the other person once that is recorded. */
+const oloTip = (recorded: boolean): CheckGroup => ({
+  check: "3.7", title: "t", rule: "r",
+  findings: [
+    finding({
+      check: "3.7", key: "3.7:2030-01-06", status: "needs_ruling", defaultChoice: "staff", defaultPayee: DEFAULT_PAYEE, candidates: [DEFAULT_PAYEE, OTHER_PAYEE],
+      effective: recorded ? { choice: "staff", payee: OTHER_PAYEE, source: "recorded" } : { choice: "staff", payee: DEFAULT_PAYEE, source: "default" },
+    }),
+  ],
+});
+
+test("choosing who is paid is recorded and shown, and resetting it puts the default back", async () => {
+  let recorded = false;
+  let choice: unknown = null;
+  const page = await open((url, init) => {
+    if (init?.method === "POST") {
+      recorded = true;
+      choice = [url, JSON.parse(String(init.body))];
+      return Response.json({});
+    }
+    if (init?.method === "DELETE") {
+      assert.equal(url, "/api/payroll/rulings?window_end=2030-01-06&check_id=3.7&finding_key=3.7%3A2030-01-06");
+      recorded = false;
+      return Response.json({});
+    }
+    return answers((end) => verify(end, [oloTip(recorded)]))(url, init);
+  });
+  assert.equal(page.button("reset to default"), undefined);
+  await page.pick("q");
+  assert.deepEqual(choice, ["/api/payroll/rulings", { window_end: "2030-01-06", check_id: "3.7", finding_key: "3.7:2030-01-06", choice: "staff", payee_id: "q" }]);
+  await page.click("reset to default");
+  assert.equal(page.button("reset to default"), undefined);
+  assert.ok(page.button("Check again"));
+});
+
+for (const [what, change] of [["choice", (p) => p.pick("p")], ["reset", (p) => p.click("reset to default")]] as [string, (p: Awaited<ReturnType<typeof open>>) => Promise<void>][]) {
+  test(`a refused ${what} shows the reason, and the page can still be used`, async () => {
+    const page = await open((url, init) =>
+      init?.method ? Response.json({ error: "This run is already submitted." }, { status: 409 }) : answers((end) => verify(end, [oloTip(true)]))(url, init),
+    );
+    await change(page);
+    assert.match(page.text(), /This run is already submitted\./);
+    assert.equal(page.button("reset to default")!.disabled, false);
+  });
+}
 
 test("a failed check says so", async () => {
   const page = await open((url, init) =>
