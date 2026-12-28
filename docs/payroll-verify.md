@@ -282,7 +282,7 @@ does migration 36's submittal guard.
 
 **Not reported**: 0.1 pay window,
 1.10 cover punches, 1.13 deleted rows and 1.14 name hygiene. They are not
-findings and do not count in the summary. The window is still computed by
+findings. The window is still computed by
 `window.ts` and shown in the page header, and an unfinished period is still
 not ready and cannot be submitted. Blank-`shift_id` punches are still matched
 to their own shift or a cover (the 1.10 ladder), because pay depends on it.
