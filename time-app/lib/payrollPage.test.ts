@@ -198,6 +198,16 @@ test("the pay table says the wages total leaves salaries out only when somebody 
   assert.match(mixed.text(), /The wages total leaves their salaries out/);
 });
 
+test("overtime only a salaried person worked is on screen in the totals, not named as something nobody has", async () => {
+  const manager = { ...ROW, person: "Test Manager", display: "Manager, Test", salaried: true, overtime_hours: 4.75, hourly_rate: null, wages_cents: null, wages_basis: "salary" };
+  const totals = { hours: 54.75, regular_hours: 50, overtime_hours: 4.75, wages_cents: 15000, tips_cents: 1000, solo_close_cents: 0, travel_cents: 0, premium_cents: 0 };
+  const page = await open(answers((end) => verify(end, []), sheet({ rows: [ROW, manager], totals })));
+  const heads = [...page.container.querySelectorAll("th")].map((h) => h.textContent);
+  const total = [...page.container.querySelectorAll("tfoot td")].map((d) => d.textContent);
+  assert.equal(total[heads.indexOf("Overtime hours")], "4.75");
+  assert.doesNotMatch(page.text(), /Nobody has any this period:[^.]*overtime/);
+});
+
 test("saving a punch fix runs the checks again, and a run with nothing left to fix can be submitted", async () => {
   const punch = { id: 7, employee_id: "p", employee_name: "Test Person", clock_in: "2030-01-03T10:00", clock_out: "2030-01-03T14:00" };
   const missing: CheckGroup = {
