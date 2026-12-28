@@ -330,5 +330,57 @@ describe.skipIf(!ADMIN_URL)("outreach_offers_opt_in in Postgres", () => {
         anon: false, authenticated: false, service_role: true, public: false,
       });
     });
+
+    // The whole life of one person through the real unsubscribe function
+    // (crm/005), so the two functions are tested together, not against rows
+    // written by hand.
+    it("follows a signup_form person out, back in, out and back in again", async () => {
+      await sql.unsafe(migration("005_unsubscribe.sql"));
+      const id = await prospect({ marketing_opt_in: true, opt_in_source: "signup_form", opt_in_at: FORM_DATE });
+      const optOut = async () => {
+        const [r] = await sql`SELECT public.outreach_one_click_unsubscribe(${id}, 'link') AS r`;
+        return r.r as Record<string, unknown>;
+      };
+
+      expect(await optOut()).toMatchObject({ suppressed: true });
+      expect(await row(id)).toMatchObject({ status: "suppressed" });
+      expect(await press(id)).toMatchObject({ opted_in: true, already: false, lifted: true });
+      expect(await press(id)).toMatchObject({ opted_in: false, already: true });
+      expect(await counts(id)).toEqual({ consents: 1, events: 2, email_supp: 0 });
+
+      expect(await optOut()).toMatchObject({ suppressed: true });
+      expect(await counts(id)).toEqual({ consents: 1, events: 3, email_supp: 1 });
+      expect(await press(id)).toMatchObject({ opted_in: true, already: false, lifted: true });
+      expect(await row(id)).toMatchObject({ opt_in_source: "explicit_yes", status: "sequenced" });
+      expect(await counts(id)).toEqual({ consents: 2, events: 4, email_supp: 0 });
+    });
+  });
+
+  // Declared last: it leaves the database on crm/007's function.
+  describe("after the crm/009 rollback", () => {
+    const definition = async () =>
+      (await sql`SELECT p.prosrc, obj_description(p.oid, 'pg_proc') AS comment
+                   FROM pg_proc p WHERE p.oid = ${FN}::regprocedure`)[0];
+
+    it("puts crm/007's function back exactly, and can be run twice", async () => {
+      await sql.unsafe(migration("009_offers_opt_in_signup_form.sql"));
+      await sql.unsafe(migration("009_offers_opt_in_signup_form_down.sql"));
+      await sql.unsafe(migration("009_offers_opt_in_signup_form_down.sql"));
+      const rolledBack = await definition();
+      expect(await functionFacts()).toEqual({
+        prosecdef: false, proconfig: ["search_path=public"],
+        anon: false, authenticated: false, service_role: true, public: false,
+      });
+
+      await sql.unsafe(migration("007_offers_opt_in.sql"));
+      expect(rolledBack).toEqual(await definition());
+    });
+
+    it("still lifts an opt-out for a signup_form person", async () => {
+      const id = await prospect({ marketing_opt_in: true, opt_in_source: "signup_form", opt_in_at: FORM_DATE });
+      await suppress();
+      expect(await press(id)).toMatchObject({ opted_in: true, lifted: true });
+      expect(await counts(id)).toEqual({ consents: 1, events: 1, email_supp: 0 });
+    });
   });
 });

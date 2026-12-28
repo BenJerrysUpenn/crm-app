@@ -7,6 +7,7 @@
 -- Idempotent: CREATE OR REPLACE of one function, plus its comment and grants.
 -- Requires crm/007 (the consent table this writes). No table, column, index
 -- or policy changes.
+-- Undo: supabase/crm/009_offers_opt_in_signup_form_down.sql.
 --
 -- ORDER MATTERS IF 007 IS EVER RE-RUN. 007 is written to be re-runnable and
 -- CREATE OR REPLACEs this same function with its original body. Re-running
