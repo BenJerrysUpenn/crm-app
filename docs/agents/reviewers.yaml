@@ -125,7 +125,7 @@ documentation_map:
     docs: [README.md]
   - paths: ["time-app/lib/controlBoard/schedule.ts", "time-app/lib/controlBoard/scheduleLoad.ts"]
     docs: [README.md, GLOSSARY.md]
-  - paths: ["time-app/components/finance/PayTable.tsx", "time-app/components/finance/PayrollVerify.tsx"]
+  - paths: ["time-app/components/finance/PayTable.tsx", "time-app/components/finance/PayrollVerify.tsx", "time-app/components/finance/PunchFixForm.tsx"]
     docs: [docs/payroll-verify.md]
   - paths: ["time-app/supabase/migration_46*.sql"]
     docs: [README.md, docs/payroll-verify.md]
