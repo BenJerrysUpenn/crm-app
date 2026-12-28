@@ -105,6 +105,8 @@ documentation_map:
     docs: [README.md]
   - paths: ["time-app/lib/hosts.ts", "time-app/middleware.ts"]
     docs: [time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/nextPath.ts", "time-app/lib/supabase/middleware.ts", "time-app/app/login/page.tsx"]
+    docs: [time-app/SETUP-GUIDE.md]
   - paths: ["time-app/app/metrics/**", "time-app/app/api/metrics/**", "time-app/components/metrics/**", "time-app/lib/metrics/**"]
     docs: [README.md]
   - paths: ["time-app/supabase/migration_39*.sql", "time-app/supabase/migration_40*.sql", "time-app/supabase/migration_57*.sql"]
