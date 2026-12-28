@@ -40,8 +40,9 @@ when the period changes; "Check again" runs them again.
 2. **What holds the run** ("needs a fix", and a choice that names nobody), with its fix form.
 3. **The solo-close card**, when the period has a 1.9 night.
 4. **Choices** already standing on a default or an answer (older periods only).
-5. **The pay table.** A column nobody has a figure in, other than Regular
-   hours and Paycheck tips, is named under the table instead of shown, so the wages stay on screen. Open items and flags sit above the figures.
+5. **The pay table.** A column nobody has a figure in is named under
+   the table instead of shown, so the wages stay on screen; Regular hours, Paycheck tips and
+   overtime that only the total has stay shown. Open items and flags sit above the figures.
 6. **Submit payroll**, or where a submitted run is.
 7. **Nothing to do here**: everything resolved by rule, each check closed with its count.
 
@@ -166,10 +167,11 @@ QBO lists no paycheck for the run, then saves the paystub PDF to the Drive and
 emails it to the store's printer. Nothing in this app starts it or touches QBO;
 the app only writes the row. Migration 53 lets the chain write what it did back
 onto the row: `status` 'qbo_previewed' (waiting on a person at Preview),
-'qbo_submitted', 'qbo_outcome_unknown' (Submit was pressed and QBO did not
-confirm it: check QBO), 'qbo_stopped' (stopped before Submit, nothing sent) or
-'qbo_paystubs_sent', with `qbo_outcome` in words and `qbo_outcome_at`. Once a
-row reads 'qbo_submitted' it only moves on to 'qbo_paystubs_sent', which never
+'qbo_submitted' (QBO has the payroll; the row stays there if saving the paystubs stops),
+'qbo_outcome_unknown' (Submit was pressed and QBO did not confirm it: check QBO),
+'qbo_stopped' (the chain stopped without pressing Submit; QBO may still show a paycheck for
+the run, so look there before running it) or 'qbo_paystubs_sent', with `qbo_outcome`
+in words and `qbo_outcome_at`. Once a row reads 'qbo_submitted' it only moves on to 'qbo_paystubs_sent', which never
 moves, and no qbo_ status goes back to pending. Until migration 53 is applied the chain writes
 nothing here and its record on the Mac is the only trace. Once a run is submitted the page
 shows this status in words in place of the button (`submittedView`), as of the last check.
