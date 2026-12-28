@@ -102,11 +102,7 @@ after(async () => {
 type Answer = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 async function open(answer: Answer) {
-  const calls: string[] = [];
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    calls.push(`${init?.method ?? "GET"} ${url}`);
-    return answer(url, init);
-  }) as typeof fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => answer(url, init)) as typeof fetch;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -118,10 +114,14 @@ async function open(answer: Answer) {
   const text = () => (container.textContent ?? "").replace(/\s+/g, " ");
   const buttons = () => [...container.querySelectorAll("button")] as unknown as HTMLButtonElement[];
   return {
-    calls, text, container,
+    text, container,
     button: (name: string) => buttons().find((b) => b.textContent === name),
     click: (name: string) => act(async () => buttons().find((b) => b.textContent === name)!.click()),
-    closed: () => ([...container.querySelectorAll("details")] as unknown as HTMLDetailsElement[]).filter((d) => !d.open).map((d) => d.textContent ?? ""),
+    /** What is inside the closed sections that open on this summary line. */
+    closed: (summary: string) =>
+      ([...container.querySelectorAll("details")] as unknown as HTMLDetailsElement[])
+        .filter((d) => !d.open && d.querySelector("summary")?.textContent?.startsWith(summary))
+        .map((d) => d.textContent ?? ""),
     pick: (end: string) =>
       act(async () => {
         const select = container.querySelector("select") as unknown as HTMLSelectElement;
@@ -136,79 +136,181 @@ const answers = (v: (end: string) => unknown, s: unknown = sheet()): Answer => (
   return Response.json(url.startsWith("/api/payroll/sheet") ? s : v(end));
 };
 
-test("the checks run on opening, what holds the run comes first, and the notes are closed at the end", async () => {
-  const page = await open(answers((end) => verify(end, [NOTES, FIX])));
-  assert.ok(page.calls.includes(`GET /api/payroll/verify?window_end=${END}`));
-  const text = page.text();
-  const order = ["Pay date Wed, Jan 9", "1 left", "Catering crew didn't clock in", "Add Test Person's punch", "Pay table", "Submit payroll", "Nothing to do here", "Changed after an earlier run was paid"].map((t) => text.indexOf(t));
-  assert.ok(order.every((at) => at >= 0), `missing: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.ok(page.closed().some((d) => d.includes('{"id":9}')), "raw rows are closed");
-  assert.ok(page.closed().some((d) => d.includes("the rulebook's own line")), "the rulebook's line is in Details");
+/** Every phrase is on the page, in this order. */
+function assertInOrder(text: string, phrases: string[]) {
+  const at = phrases.map((t) => text.indexOf(t));
+  assert.ok(at.every((n) => n >= 0), `missing: ${phrases.filter((_, i) => at[i] < 0).join(", ")}`);
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+}
+
+test("on opening, what holds the run comes first, then a standing choice, the pay table, Submit and the notes", async () => {
+  const standing = finding({
+    check: "3.7", key: "c", status: "needs_ruling", severity: "warn", summary: "Olo tips for Fri Jan 4",
+    defaultChoice: "staff", defaultPayee: { id: "p", name: "Test Payee" }, candidates: [{ id: "p", name: "Test Payee" }],
+  });
+  const page = await open(answers((end) => verify(end, [NOTES, { check: "3.7", title: "t", rule: "r", findings: [standing] }, FIX])));
+  assertInOrder(page.text(), [
+    "Pay date Wed, Jan 9", "1 left", "Catering crew didn't clock in", "Add Test Person's punch", "Olo tips with no bake shift",
+    "Pay table", "Submit payroll", "Nothing to do here", "Changed after an earlier run was paid",
+  ]);
+});
+
+test("a run with something to fix cannot be submitted, and the page says why", async () => {
+  const page = await open(answers((end) => verify(end, [FIX])));
   assert.equal(page.button("Submit payroll")!.disabled, true);
-  assert.match(text, /Fix the item at the top of the payroll page first/);
+  assert.match(page.text(), /Fix the item at the top of the payroll page first/);
+});
+
+test("the notes, the raw rows and the rulebook's own words are closed until somebody opens them", async () => {
+  const page = await open(answers((end) => verify(end, [NOTES, FIX])));
+  assert.equal(page.closed("Changed after an earlier run was paid (1)").length, 1);
+  const [fixDetails, noteDetails] = page.closed("Details");
+  assert.match(fixDetails, /the rulebook's own line/);
+  assert.match(noteDetails, /before: {"id":9}/);
+  assert.match(noteDetails, /Reported/);
+  assert.match(page.closed("The exact rule (3.5)")[0], /the spec's rule text/);
 });
 
 test("the pay table keeps the wages on screen and names the columns nobody has", async () => {
-  const flags = [{ code: "travel.waiting", clause: "§4.6", message: "2 Travel Reimbursement(s) still waiting" }, { code: "other", clause: "x", message: "Another flag" }];
-  const page = await open(answers((end) => verify(end, []), sheet({ flags, open_items: [{ code: "o", clause: "x", message: "An open item" }] })));
+  const page = await open(answers((end) => verify(end, [])));
   const heads = [...page.container.querySelectorAll("th")].map((h) => h.textContent);
   assert.deepEqual(heads.slice(0, 5), ["Employee", "Regular hours", "Paycheck tips", "Rate", "Wages"]);
   assert.match(page.text(), /Nobody has any this period: overtime hours, solo close, catering premium, marketing hours, marketing cost, travel reimbursement/);
-  assert.match(page.text(), /1 of 1 paid the \$30/);
-  assert.match(page.text(), /Fix: An open item/);
-  assert.equal([...page.container.querySelectorAll('a[href="/payroll/reimbursements"]')].length, 1);
-  assert.doesNotMatch(page.text(), /leaves their salaries out/);
+  assert.match(page.closed("Solo-close nights")[0], /1 of 1 paid the \$30/);
+});
+
+test("the pay table's open items and flags sit above its figures, and waiting travel links to Reimbursements", async () => {
+  const flags = [{ code: "travel.waiting", clause: "§4.6", message: "2 Travel Reimbursement(s) still waiting" }, { code: "other", clause: "x", message: "Another flag" }];
+  const page = await open(answers((end) => verify(end, []), sheet({ flags, open_items: [{ code: "o", clause: "x", message: "An open item" }] })));
+  assertInOrder(page.text(), ["Fix: An open item", "Check: 2 Travel Reimbursement(s) still waiting", "Check: Another flag", "Regular hours"]);
+  const links = [...page.container.querySelectorAll('a[href="/payroll/reimbursements"]')];
+  assert.equal(links.length, 1);
+  assert.match(links[0].closest("li")!.textContent!, /Travel Reimbursement/);
+});
+
+test("the pay table says the wages total leaves salaries out only when somebody is salaried", async () => {
+  const hourly = await open(answers((end) => verify(end, [])));
+  assert.doesNotMatch(hourly.text(), /leaves their salaries out/);
   await unmount!();
   const salaried = { ...ROW, person: "Test Manager", display: "Manager, Test", salaried: true, hourly_rate: null, wages_cents: null, wages_basis: "salary" };
   const mixed = await open(answers((end) => verify(end, []), sheet({ rows: [ROW, salaried] })));
   assert.match(mixed.text(), /The wages total leaves their salaries out/);
 });
 
-test("Submit warns that it pays people through QuickBooks, then says the Mac is running it", async () => {
-  let submitted = false;
+test("saving a punch fix runs the checks again, and a run with nothing left to fix can be submitted", async () => {
+  const punch = { id: 7, employee_id: "p", employee_name: "Test Person", clock_in: "2030-01-03T10:00", clock_out: "2030-01-03T14:00" };
+  const missing: CheckGroup = {
+    check: "1.1", title: "t", rule: "r",
+    findings: [finding({ check: "1.1", key: "1.1:7", summary: "No clock-out", fixNote: "Ask who closed.", fix: { kind: "edit", punch } })],
+  };
+  let saved: unknown = null;
   const page = await open((url, init) => {
-    if (init?.method === "POST") {
-      submitted = true;
+    if (init?.method === "PATCH") {
+      saved = [url, JSON.parse(String(init.body))];
       return Response.json({});
     }
-    const over = submitted
-      ? { submittalState: "submitted", submittal: { submitted_by: "me", submitted_at: BUILT_AT, window_end: END, status: "submitted_pending_stage" }, flags: [{ key: "f", message: "A flag for the submitter" }] }
-      : {};
-    return answers((end) => verify(end, [], over))(url, init);
+    return answers((end) => verify(end, saved ? [] : [missing]))(url, init);
+  });
+  assert.match(page.text(), /1 left/);
+  assert.match(page.text(), /Ask who closed\./);
+  await page.click("Fix Test Person's punch");
+  await page.click("Save");
+  assert.deepEqual(saved, ["/api/time-entries/7", { clock_in_at: "2030-01-03T15:00:00.000Z", clock_out_at: "2030-01-03T19:00:00.000Z" }]);
+  assert.doesNotMatch(page.text(), /1 left/);
+  assert.equal(page.button("Submit payroll")!.disabled, false);
+});
+
+test("a period with no pay table offers to build it, and holds Submit until it is built", async () => {
+  const none = { available: true, latest: null, built: null, changedAt: null, builds: 0 };
+  const queued = { ...none, latest: { id: 1, window_end: END, status: "queued", requested_at: BUILT_AT } };
+  const page = await open((url, init) => (init?.method === "POST" ? Response.json(queued) : answers((end) => verify(end, []), none)(url, init)));
+  assert.match(page.text(), /Build the pay table for this period first/);
+  assert.equal(page.button("Submit payroll")!.disabled, true);
+  await page.click("Build pay table");
+  assert.equal(page.button("Building…")!.disabled, true);
+  assert.equal(page.button("Submit payroll")!.disabled, true);
+});
+
+const submittedRun = (status: string) => ({
+  submittalState: "submitted",
+  submittal: { submitted_by: "me", submitted_at: BUILT_AT, window_end: END, status },
+  flags: [{ key: "f", message: "A flag for the submitter" }],
+});
+
+test("Submit warns that it pays people through QuickBooks, then says the Mac is running it", async () => {
+  const sent: unknown[] = [];
+  const page = await open((url, init) => {
+    if (init?.method === "POST") {
+      sent.push([url, JSON.parse(String(init.body))]);
+      return Response.json({});
+    }
+    return answers((end) => verify(end, [], sent.length > 0 ? submittedRun("submitted_pending_stage") : {}))(url, init);
   });
   assert.match(page.text(), /Pays everyone in the table above on Wed, Jan 9/);
   await page.click("Submit payroll");
   assert.match(page.text(), /This pays people/);
   await page.click("Not yet");
-  assert.equal(submitted, false);
+  assert.deepEqual(sent, []);
   await page.click("Submit payroll");
   await page.click("Submit and pay");
-  assert.equal(submitted, true);
+  assert.deepEqual(sent, [["/api/payroll/submit", { window_end: "2030-01-06" }]]);
   assert.match(page.text(), /The office Mac is running it in QuickBooks/);
   assert.match(page.text(), /A flag for the submitter/);
   assert.doesNotMatch(page.text(), /key the pay run/i);
   assert.equal(page.button("Submit payroll"), undefined);
 });
 
-test("changing the period checks that one, and a late answer about the old one is dropped", async () => {
-  let release!: (r: Response) => void;
-  const late = new Promise<Response>((r) => (release = r));
+test("a refused Submit shows the reason, and the run can still be submitted", async () => {
   const page = await open((url, init) =>
-    url === `/api/payroll/verify?window_end=${END}` ? late : answers((end) => verify(end, []))(url, init),
+    init?.method === "POST" ? Response.json({ error: "Rebuild the pay table." }, { status: 409 }) : answers((end) => verify(end, []))(url, init),
   );
-  await page.pick(EARLIER);
-  assert.match(page.text(), /Pay date Wed, Dec 26/);
-  await act(async () => release(Response.json(verify(END, [FIX]))));
-  assert.match(page.text(), /Pay date Wed, Dec 26/);
-  assert.doesNotMatch(page.text(), /Catering crew didn't clock in/);
+  await page.click("Submit payroll");
+  await page.click("Submit and pay");
+  assert.match(page.text(), /Rebuild the pay table\./);
+  assert.equal(page.button("Submit payroll")!.disabled, false);
 });
 
-test("a failed check says so, and a database behind the page says what is switched off", async () => {
-  const page = await open((url) => (url.startsWith("/api/payroll/sheet") ? new Response("", { status: 500 }) : new Response("", { status: 500 })));
+test("a submitted run shows the status the submit chain wrote back", async () => {
+  const page = await open(answers((end) => verify(end, [], submittedRun("qbo_stopped"))));
+  assert.match(page.text(), /The run stopped before anyone was paid/);
+  assert.doesNotMatch(page.text(), /is running it in QuickBooks/);
+});
+
+for (const [what, path] of [["checks", "/api/payroll/verify"], ["pay table", "/api/payroll/sheet"]]) {
+  test(`changing the period checks that one, and a late answer about the old one's ${what} is dropped`, async () => {
+    let release!: (r: Response) => void;
+    const late = new Promise<Response>((r) => (release = r));
+    const page = await open((url, init) => (url === `${path}?window_end=${END}` ? late : answers((end) => verify(end, []))(url, init)));
+    await page.pick(EARLIER);
+    assert.match(page.text(), /Pay date Wed, Dec 26/);
+    const before = page.text();
+    const old = sheet({ open_items: [{ code: "o", clause: "x", message: "An open item" }] });
+    await act(async () => release(Response.json(what === "checks" ? verify(END, [FIX]) : old)));
+    assert.equal(page.text(), before);
+  });
+}
+
+test("a failed check says so", async () => {
+  const page = await open((url, init) =>
+    url.startsWith("/api/payroll/verify") ? new Response("", { status: 500 }) : answers(() => null)(url, init),
+  );
   assert.match(page.text(), /could not be checked \(500\)/);
-  await unmount!();
-  const behind = await open(answers((end) => verify(end, [], { migrations: { storeHours: false, rulings: false, submittals: true } }), { available: false, reason: "no table" }));
+  assert.equal(page.button("Submit payroll"), undefined);
+});
+
+test("a pay table that cannot be read says so and holds Submit", async () => {
+  const page = await open((url, init) =>
+    url.startsWith("/api/payroll/sheet") ? new Response("", { status: 500 }) : answers((end) => verify(end, []))(url, init),
+  );
+  assert.match(page.text(), /Pay table not available yet: it could not be read \(500\)/);
+  assert.equal(page.button("Submit payroll")!.disabled, true);
+});
+
+test("a database behind the page says what is switched off, and one that is up to date says nothing", async () => {
+  const behind = await open(answers((end) => verify(end, [], { migrations: { storeHours: false, rulings: false, submittals: true } })));
   assert.match(behind.text(), /Run migration 24/);
   assert.match(behind.text(), /Run migration 27/);
+  await unmount!();
+  const current = await open(answers((end) => verify(end, [])));
+  assert.doesNotMatch(current.text(), /Run migration/);
 });
