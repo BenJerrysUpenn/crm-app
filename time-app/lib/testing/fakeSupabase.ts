@@ -83,7 +83,8 @@ export type FakeSupabase = {
   authUpdateError: string | null;
   // Postgres functions callable through rpc(), by name. A test injects one here
   // to stand in for a migration's function; one absent here and from RPC below
-  // answers PGRST202.
+  // answers PGRST202. One that returns a Response answers with it as it is, for
+  // what PostgREST says when the function raises.
   rpc: Record<string, (args: Row) => unknown>;
   // Emails sent through Resend (api.resend.com), oldest first.
   outbox: { to: string; subject: string; text: string }[];
@@ -617,7 +618,10 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     // of the module-level RPC functions; otherwise PGRST202, as hosted
     // PostgREST answers before the migration that creates the function.
     const impl = fake.rpc[fn];
-    if (impl) return json(200, impl(JSON.parse(body ?? "{}") as Row));
+    if (impl) {
+      const answer = impl(JSON.parse(body ?? "{}") as Row);
+      return answer instanceof Response ? answer : json(200, answer);
+    }
     const rpc = RPC[fn];
     if (!rpc) {
       return json(404, {

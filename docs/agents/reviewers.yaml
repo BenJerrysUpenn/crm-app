@@ -83,6 +83,11 @@ documentation_map:
   - paths:
       - time-app/supabase/migration_*.sql
       - time-app/lib/payroll/*.ts
+      - time-app/lib/utilityPayment.ts
+      - time-app/lib/nextPath.ts
+      - time-app/components/finance/ApproveUtility.tsx
+      - time-app/app/payroll/utilities/**
+      - time-app/app/api/payroll/utilities/**
     docs:
       - docs/payroll-verify.md
   - paths:
@@ -99,6 +104,8 @@ documentation_map:
   - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts"]
     docs: [README.md]
   - paths: ["time-app/lib/hosts.ts", "time-app/middleware.ts"]
+    docs: [time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/nextPath.ts", "time-app/lib/supabase/middleware.ts", "time-app/app/login/page.tsx"]
     docs: [time-app/SETUP-GUIDE.md]
   - paths: ["time-app/app/metrics/**", "time-app/app/api/metrics/**", "time-app/components/metrics/**", "time-app/lib/metrics/**"]
     docs: [README.md]

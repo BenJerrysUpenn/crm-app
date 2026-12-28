@@ -396,17 +396,18 @@ Notes on the ones that surprise people:
 | `time-app/supabase/migration_26.sql` | `profiles.qbo_employee_id`, `profiles.pay_type`, `held_tips` — spec 2.5, 3.6 |
 | `time-app/supabase/migration_27.sql` | `payroll_rulings` (per-case choices, locked once their run is submitted) and `payroll_run_submittals` (final; `status` is the §6 seam) |
 | `time-app/supabase/migration_28.sql` | extends migration 26's profile guard: an employee cannot change their own `hourly_rate` or `active` either (managers, owners and the service role still can) |
-| `time-app/supabase/migration_35.sql` | redefines `payroll_punch_blockers()`: 1.5 measures a punch only against its own shift (explicit or the person's that day), never a 1.10 cover; a person's latest punch is no longer skipped as a NULL runaway |
+| `time-app/supabase/migration_35.sql` | redefines `payroll_punch_blockers()`: 1.5 measures a punch only against its own shift (explicit or the person's that day), never a 1.10 cover; a person's latest punch, which has no next punch, is not a runaway, so it is tested too |
 | `time-app/supabase/migration_36.sql` | `payroll_sheets` (every pay table build and Rebuild request; service-role writes, manager reads, built rows frozen), `payroll_rulings` audited in `row_audit`, and the submittal guard's pay-table condition |
-| `time-app/supabase/migration_42.sql` | the `owner` role: `is_manager()` is now true for owners, so every manager policy here (rulings, submittals, sheets) admits them, and migration 37's travel-reimbursement guard and payroll views read the owner role; `is_owner()` and a profile guard keep the owner role and owners' rows to owners |
+| `time-app/supabase/migration_42.sql` | the `owner` role: `is_manager()` is true for owners, so every manager policy here (rulings, submittals, sheets) admits them, and migration 37's travel-reimbursement guard and payroll views read the owner role; `is_owner()` and a profile guard keep the owner role and owners' rows to owners |
 | `time-app/supabase/migration_46.sql` | `labor_paycheck_actuals`: one row per hourly paycheck as QBO Payroll paid it, written from the saved paystub PDFs by bj-finance (`modules.labor_actuals`), and `labor_daily_actuals`: a tied pay period's labor placed on its days (When I Work timesheets before the time app, punches after). Both read by managers only. Nothing in the verify reads them; see README, "Hourly payroll actuals" |
-| `time-app/supabase/migration_47.sql` | `store_hours_seasons`: opening hours from a first day until the next season's, which 1.8 and 1.9 now read beside `store_hours`; also `concession_events` and `catering_hours_history`, which the verify does not read. See README, "Labor Hours Planning" |
+| `time-app/supabase/migration_47.sql` | `store_hours_seasons`: opening hours from a first day until the next season's, which 1.8 and 1.9 read beside `store_hours`; also `concession_events` and `catering_hours_history`, which the verify does not read. See README, "Labor Hours Planning" |
 | `time-app/supabase/migration_49.sql` | redefines `travel_reimbursements_payable`, the view payroll pays travel reimbursements from: a Catering Event trip is paid at the lower of the IRS rate and `deal_mileage_cap()`, what its deal's quote charged a mile; every other trip at the IRS rate. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_50.sql` | redefines `deal_mileage_cap()`, which the payable view reads: a quote that charged no mileage, or charged it on a deal with no round-trip miles, caps a Catering Event trip at 0c; the May 2026 quote keys for the Uber flat fee and a stored rate are read. Nothing in the verify reads it; see README, "Travel Reimbursements" |
-| `time-app/supabase/migration_52.sql` | redefines `deal_mileage_cap()` again: a quote whose transportation subtotal is $0 caps at 0c before any stored per-mile rate is read, since every quote now stores one. Nothing in the verify reads it; see README, "Travel Reimbursements" |
+| `time-app/supabase/migration_52.sql` | redefines `deal_mileage_cap()` again: a quote whose transportation subtotal is $0 caps at 0c before any stored per-mile rate is read, since a quote stores one even when it charges $0. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_58.sql` | a Catering Event trip in the staff member's own car is paid on the deal's stored round-trip miles (`mileage_mode` `'deal'`): a trigger writes `deals.round_trip_miles` to the row on every write before it is Approved and at the Approve, so `travel_reimbursements_payable` (not redefined) pays the deal's miles as approved, at the same cap. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_63.sql` | an Uber or Lyft a staff member paid for (`mileage_mode` `'ride'`, `ride_fare_cents`): redefines `travel_reimbursements_payable` to add the fare to `total_cents` and list it last; a ride's mileage is 0 and needs no Mileage rate. No other row's amounts change. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_53.sql` | `payroll_run_submittals`: the bj-finance submit chain's statuses (`qbo_previewed`, `qbo_submitted`, `qbo_outcome_unknown`, `qbo_stopped`, `qbo_paystubs_sent`), `qbo_outcome` and `qbo_outcome_at`, and a trigger that keeps a submitted run from moving back. See "The seam to §6" |
+| `time-app/supabase/migration_66.sql` | `utility_payments` and `approve_utility_payment()`: one landlord water and electric payment per bill, approved once by an owner. See "The utility bill approve link" |
 
 All of these are applied by hand in the Supabase SQL editor, in order, and all are
 safe to re-run. Each has a `migration_N_verify.sql` to run afterwards (in a
@@ -423,3 +424,22 @@ PDF to the Drive and the printer are bj-finance `modules/qbo_payroll_stage.py`
 and `modules/qbo_payroll_submit.py` (#213); the run summary email and the HP
 ePrint receipt (§7.2, §7.4) are not built. Item 9.4, the staged sheet, is bj-finance `modules/payroll_sheet.py`
 (bj-finance PR #541), which reads the choices and the submittal recorded here.
+
+## The utility bill approve link
+
+`finance.withers-ventures.com/payroll/utilities/<id>` is where the link in the water and
+electric bill email lands. Opening it signed in as an owner **is** the approval: the page
+(`components/finance/ApproveUtility.tsx`) posts to `/api/payroll/utilities/<id>/approve`
+as it loads. There is no second button. Fetching the link approves nothing, so an email
+scanner cannot, and signed out you are sent back to the link after signing in
+(`lib/nextPath.ts`).
+
+- The row says what is approved: payee, electric, water, total and the arrive-by date. The
+  database freezes them, lets only an owner approve, only from `waiting`, and not after
+  `approve_by`. A repeat shows the payment as it is.
+- The bill job, which adds the row, emails the link and schedules the payment, belongs in
+  withers-ventures-home `agent-chrome/` and is not built yet: until it is, nothing adds a
+  row or pays anything. It must write `pressing` before the press that schedules the
+  payment. A payment that reached `pressing` is never tried again: it ends `scheduled`, or
+  `unknown` until a person has looked in QuickBooks.
+- `failed` and `cancelled` are over. Trying again is a new row with a new link.
