@@ -258,6 +258,8 @@ export type DealRow = {
   event_date: string | null;
   staff_count: number | null;
   company?: string | null;
+  contact_first_name?: string | null;
+  contact_last_name?: string | null;
   stage?: string | null;
   /**
    * Free text. A pickup (isPickupEvent) is exempt from the crew punch from the
@@ -266,6 +268,12 @@ export type DealRow = {
    */
   event_type?: string | null;
 };
+
+/** What a finding calls an event: the company, else the contact, else the deal number. */
+function eventName(deal: DealRow): string {
+  const contact = [deal.contact_first_name, deal.contact_last_name].map((n) => n?.trim()).filter(Boolean).join(" ");
+  return deal.company?.trim() || contact || `deal ${deal.id}`;
+}
 
 /** One row of public.row_audit (migration 25), as §1.15 reads it. */
 export type AuditRow = {
@@ -1497,7 +1505,7 @@ function checkCrewlessEvents(input: VerifyInput, profiles: Map<string, ProfileRo
     const date = deal.event_date!.slice(0, 10);
     const crew = eventCrew(deal, input.shifts, input.punches);
     if (crew.crew.size > 0) continue;
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     const scheduled = crew.unpunched.map((u) => nameOf(profiles, u.employeeId)).sort((a, b) => a.localeCompare(b));
     const summary =
       crew.shifts.length === 0
@@ -1677,7 +1685,7 @@ function settleChoice(f: Finding, submittal: SubmittalRow | null, profiles: Map<
 }
 
 /** A case is answered when a choice is recorded, or its default can stand. */
-function isAnswered(f: Finding): boolean {
+export function isAnswered(f: Finding): boolean {
   if (f.ruling) return true;
   if (!f.defaultChoice) return false;
   return !choicePays(f.check, f.defaultChoice) || !!f.defaultPayee;
@@ -1792,7 +1800,7 @@ function checkUnpunchedCrew(input: VerifyInput, profiles: Map<string, ProfileRow
   const out: Finding[] = [];
   for (const deal of eventsToCheck(input)) {
     const crew = eventCrew(deal, input.shifts, input.punches);
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     for (const u of unpunchedByName(crew, profiles)) {
       const first = crew.shifts.find((sh) => sh.id === u.shiftIds[0])!;
       const date = deal.event_date?.slice(0, 10) || nyWallClock(first.starts_at).date;
@@ -1876,7 +1884,7 @@ function checkCrewDidNotPunch(input: VerifyInput, profiles: Map<string, ProfileR
     if (isPickupEvent(deal.event_type)) continue;
     if (marketingExempt && isMarketingEvent(deal, input.shifts)) continue;
     const crew = eventCrew(deal, input.shifts, input.punches);
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     const resolution =
       "No default (everyone punches, ruled 2026-10-05). Add the missing punch below; once it exists the tip splits by punches. If somebody did not work it, take them off the Catering shift; if the event did not happen, fix the deal's stage. Then verify again.";
 

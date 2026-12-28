@@ -1460,6 +1460,9 @@ test("3.5: a lost deal, or one outside the window, is not asked about", () => {
   const unnamed = { ...CONSULTING, id: 25101, company: null, stage: null };
   assert.deepEqual(only(run({ windowDeals: [lost, later] }).findings, "3.5"), []);
   assert.match(only(run({ windowDeals: [unnamed] }).findings, "3.5")[0].summary, /deal 25101/);
+  // A private event has no company: it is named for its contact.
+  const contact = { ...unnamed, contact_first_name: " Pat ", contact_last_name: "Test" };
+  assert.match(only(run({ windowDeals: [contact] }).findings, "3.5")[0].summary, /Pat Test:/);
 });
 
 test("3.5: a crewless tip paid to the person who submits the run is flagged, default or not", () => {

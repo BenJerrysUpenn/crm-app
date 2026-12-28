@@ -18,7 +18,7 @@ const INPUT =
   "mt-1 w-full min-w-0 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-slate-900 dark:text-slate-100";
 
 function buttonLabel(fix: PunchFix): string {
-  if (fix.kind === "edit") return `Fix punch ${fix.punch.id}`;
+  if (fix.kind === "edit") return `Fix ${fix.punch.employee_name}'s punch`;
   if (fix.kind === "event_shift") return "Add a punch (and the event's Catering shift)";
   return fix.label ?? "Add the missing punch";
 }
@@ -163,7 +163,7 @@ export default function PunchFixForm({
           onClick={save}
           className="rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-medium px-3 py-1.5 disabled:opacity-50"
         >
-          {saving ? "Saving…" : "Save and verify again"}
+          {saving ? "Saving…" : "Save"}
         </button>
         <button
           type="button"

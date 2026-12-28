@@ -16,6 +16,7 @@ the person, with both options costed before they are shown.
 | The rulebook (pure, tested) | `time-app/lib/payroll/verify.ts` |
 | The pay window | `time-app/lib/payroll/window.ts` |
 | Choice rules, submittal snapshot (pure, tested) | `time-app/lib/payroll/choices.ts` |
+| The page's order and words (pure, tested) | `time-app/lib/payroll/pageView.ts` |
 | Loader shared by the routes | `time-app/lib/payroll/loadVerify.ts` |
 | Findings endpoint | `GET /api/payroll/verify?window_end=YYYY-MM-DD` |
 | Choices endpoint | `POST` / `DELETE /api/payroll/rulings` |
@@ -28,6 +29,24 @@ the person, with both options costed before they are shown.
 The rulebook is pure and dependency-free, like `lib/coverage.ts`: the route
 loads rows and hands them in, and everything it decides is decided in a module
 `node --test` can run with fixtures. Nothing is computed in the browser.
+
+## How the page reads
+
+Top to bottom, in the order a person works. The checks run when the page opens and
+when the period changes; "Check again" runs them again.
+
+1. **Pay period and three steps**: Fix timesheets, Check the pay, Submit, each with
+   what is left. Each step links to its part of the page.
+2. **What holds the run** ("needs a fix", and a choice that names nobody), with its fix form.
+3. **Choices** already standing on a default or an answer (older periods only).
+4. **The pay table.** A pay column nobody has a figure in is named under the table
+   instead of shown, so the wages stay on screen. Open items and flags sit above the figures.
+5. **Submit payroll**, or where a submitted run is.
+6. **Nothing to do here**: everything resolved by rule, each check closed with its count.
+
+Each check has a plain title and one line on what to do (`checkWords`). The spec's rule
+text, punch and shift numbers, and the rows before and after a change are one click away,
+under "The exact rule" and "Details". Every finding lands in exactly one part.
 
 ## The pay window
 
@@ -60,7 +79,7 @@ Every finding is one of:
   From the pay period starting **2026-10-19** the 3.7 fix is about whether
   baking happened, not who gets the Olo tips.
 - **Needs a fix** — the data is wrong and no choice can make it right. Fix it in
-  the app and press Verify again. This includes **1.4** (a runaway punch with no
+  the app and the checks run again. This includes **1.4** (a runaway punch with no
   scheduled shift, or an open punch with no scheduled shift, ruled 2026-09-27)
   and **1.5** (a punch under 25% of its scheduled shift, meaning the person's
   own shift or the one its `shift_id` names, never a 1.10 cover guess): they
@@ -72,7 +91,7 @@ Every finding is one of:
   bake shift worked** (3.7, ruled 2026-10-05, kept 2026-11-02), with no default
   payee either.
 
-**The button is green when there is nothing to fix and every case is answered
+**Step 1 reads "done" when there is nothing to fix and every case is answered
 by a recorded choice or its default.**
 
 **Fixing a punch from the page** (2026-10-05). A finding a punch can fix
@@ -83,7 +102,7 @@ punch), with the employee, clock-in, clock-out and an optional shift
 prefilled from the finding. It saves through the Timesheets routes
 (`POST /api/time-entries`, which takes an optional `shift_id`, and
 `PATCH /api/time-entries/:id`), so the manager check, RLS and `row_audit`
-triggers are the same, and then runs Verify again. Times are New York wall
+triggers are the same, and then the checks run again. Times are New York wall
 clock whatever the browser's time zone (`nyInputToIso`). Adding a punch on the
 person's Catering shift makes them the event's crew.
 
@@ -107,7 +126,7 @@ schedule first and add the punch on the Timesheets page.
 
 There is **one submittal for the whole pay run**, not one per case, and **any
 manager** can give it (`POST /api/payroll/submit`, the button on the Finance
-tab). It is refused until the button above is green. While any 1.4 or 1.5
+tab). It is refused until nothing is left to fix. While any 1.4 or 1.5
 punch is uncorrected, Submit is disabled and the reason names each punch; the
 submit route refuses it (409), and migration 27's trigger refuses it in the
 database (`payroll_punch_blockers()`, as migration 35 redefines it). It stores a snapshot of
@@ -151,8 +170,12 @@ confirm it: check QBO), 'qbo_stopped' (stopped before Submit, nothing sent) or
 'qbo_paystubs_sent', with `qbo_outcome` in words and `qbo_outcome_at`. Once a
 row reads 'qbo_submitted' it only moves on to 'qbo_paystubs_sent', which never
 moves, and no qbo_ status goes back to pending. Until migration 53 is applied the chain writes
-nothing here and its record on the Mac is the only trace. The page does not show
-these statuses yet.
+nothing here and its record on the Mac is the only trace. Once a run is submitted the page
+shows this status in words in place of the button (`submittedView`), as of the last check.
+
+**The confirmation says what Submit does** (`submitWarning`): it pays people, the Mac runs the
+payroll in QuickBooks, do not run it there as well, and the Mac starts no run after 8 PM New
+York the day before the pay date. If bj-finance's switch or cutoff changes, change these words with it.
 
 **Flags** never block; they are shown to the submitter and on the sheet:
 

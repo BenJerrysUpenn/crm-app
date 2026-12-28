@@ -117,7 +117,7 @@ export function submittalBlocker(
   const punches = punchesToCorrect(result.findings ?? []);
   if (punches.length > 0)
     return `Correct ${punches.length === 1 ? "this punch" : `these ${punches.length} punches`} on the Timesheets page first. They have no default (ruled 2026-09-22): ${punches.map(describePunchFix).join("; ")}.`;
-  if (result.counts.needsFix > 0) return `${result.counts.needsFix} finding(s) must be fixed in the app first.`;
+  if (result.counts.needsFix > 0) return `Fix the ${result.counts.needsFix === 1 ? "item" : `${result.counts.needsFix} items`} at the top of the payroll page first.`;
   if (!result.ready) return "Some cases still need a choice: their default names nobody to pay.";
   return null;
 }

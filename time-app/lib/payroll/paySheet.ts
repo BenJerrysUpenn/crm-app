@@ -425,7 +425,7 @@ export function whenText(iso: string): string {
 export function payTableBlocker(state: PaySheetState): string | null {
   if (!state.available) return `The pay table is not available yet: ${state.reason}`;
   const built = state.built;
-  if (!built) return "Build the pay table for this period first (Rebuild pay table, above), and check it.";
+  if (!built) return "Build the pay table for this period first, then check it.";
   const open = built.open_items ?? built.sheet.open_items.length;
   if (open > 0)
     return `The pay table has ${open} open item${open === 1 ? "" : "s"}. Fix ${open === 1 ? "it" : "them"} in the app, then rebuild the pay table.`;

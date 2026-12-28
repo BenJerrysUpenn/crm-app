@@ -87,7 +87,7 @@ test("submittal is blocked by a missing table, a fix, or an unanswered case, and
   const counts = { total: 0, autoResolved: 0, needsRuling: 0, ruled: 0, defaulted: 0, needsFix: 0 };
   const base = { ready: true, counts, window: WINDOW, submittal: null };
   assert.match(submittalBlocker(base, false, AFTER)!, /migration 27/);
-  assert.match(submittalBlocker({ ...base, ready: false, counts: { ...counts, needsFix: 2 } }, true, AFTER)!, /2 finding/);
+  assert.match(submittalBlocker({ ...base, ready: false, counts: { ...counts, needsFix: 2 } }, true, AFTER)!, /Fix the 2 items/);
   assert.match(submittalBlocker({ ...base, ready: false }, true, AFTER)!, /still need a choice: their default names nobody/);
   assert.equal(submittalBlocker(base, true, AFTER), null);
 });
