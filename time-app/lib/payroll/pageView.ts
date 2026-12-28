@@ -187,21 +187,26 @@ export function payrollSteps(input: {
         : sheet.available && sheet.built
           ? "needs a rebuild"
           : "not built yet";
-  if (submitted) {
-    return [
-      { label: "Fix timesheets", state: "done", text: "done", href: "#fix" },
-      { label: "Check the pay", state: "done", text: "done", href: "#pay-table" },
-      { label: "Submit", state: "done", text: "submitted", href: "#submit" },
-    ];
-  }
+  const done = { state: "done", text: "done" } as const;
   return [
-    { label: "Fix timesheets", state: toFix > 0 ? "now" : "done", text: toFix > 0 ? `${toFix} left` : "done", href: "#fix" },
-    { label: "Check the pay", state: toFix > 0 ? "waiting" : "now", text: tableText, href: "#pay-table" },
+    {
+      label: "Fix timesheets",
+      href: "#fix",
+      ...(submitted || toFix === 0 ? done : { state: "now", text: `${toFix} left` }),
+    },
+    {
+      label: "Check the pay",
+      href: "#pay-table",
+      ...(submitted ? done : { state: toFix > 0 ? "waiting" : "now", text: tableText }),
+    },
     {
       label: "Submit",
-      state: submitBlocker ? "waiting" : "now",
-      text: submitBlocker ? "not yet" : "ready",
       href: "#submit",
+      ...(submitted
+        ? { state: "done", text: "submitted" }
+        : submitBlocker
+          ? { state: "waiting", text: "not yet" }
+          : { state: "now", text: "ready" }),
     },
   ];
 }
