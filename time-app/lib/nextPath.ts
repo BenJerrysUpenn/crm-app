@@ -14,7 +14,8 @@ export function safeNext(raw: string | null): string {
     return "/";
   }
   if (url.origin !== HERE || /^\/(api|auth|login)(\/|$)/.test(url.pathname)) return "/";
-  return url.pathname + url.search;
+  // Parsing can leave "//host" behind ("/.//host" does), which a browser reads as another site.
+  return url.pathname.startsWith("//") ? "/" : url.pathname + url.search;
 }
 
 /** The login page's query string for someone who opened `path` signed out. */

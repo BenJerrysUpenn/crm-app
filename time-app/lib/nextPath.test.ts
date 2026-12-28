@@ -10,7 +10,7 @@ test("safeNext keeps a page on this site, with its query", () => {
 });
 
 test("safeNext never leaves the site, and never opens an API or the login page", () => {
-  for (const raw of [null, "", "payroll", "https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "/\t/evil.example", "//", "javascript:alert(1)", "/api/logout", "/auth/confirm?x=1", "/login", "/login?next=/login", "/x/../api/logout"])
+  for (const raw of [null, "", "payroll", "https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "/\t/evil.example", "//", "javascript:alert(1)", "/api/logout", "/auth/confirm?x=1", "/login", "/login?next=/login", "/x/../api/logout", "/.//evil.example/x", "/x/..//evil.example/x", "/%2e//evil.example/x", "/./\\evil.example/x"])
     assert.equal(safeNext(raw), "/", String(raw));
 });
 
