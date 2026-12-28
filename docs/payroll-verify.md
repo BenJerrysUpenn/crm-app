@@ -23,8 +23,8 @@ the person, with both options costed before they are shown.
 | Submittal endpoint | `POST /api/payroll/submit` |
 | Event shift + punch, one save (from 2026-10-05) | `POST /api/payroll/event-punch`, shape in `time-app/lib/payroll/eventShift.ts` |
 | The page | `https://finance.withers-ventures.com/payroll` (`/payroll` on localhost and previews), managers and owners only |
-| Solo-close dropdowns | the **Schedule** view, managers and owners only (`components/SoloCloseNights.tsx`) |
-| Tests | `time-app/lib/payroll/*.test.ts` — `npm test` |
+| Solo-close dropdowns | the solo-close card on the payroll page (`components/SoloCloseNights.tsx`) |
+| Tests | `time-app/lib/payroll/*.test.ts`; the routes and the page, `time-app/lib/payroll*.test.ts` — `npm test` |
 
 The rulebook is pure and dependency-free, like `lib/coverage.ts`: the route
 loads rows and hands them in, and everything it decides is decided in a module
@@ -38,11 +38,12 @@ when the period changes; "Check again" runs them again.
 1. **Pay period and three steps**: Fix timesheets, Check the pay, Submit, each with
    what is left. Each step links to its part of the page.
 2. **What holds the run** ("needs a fix", and a choice that names nobody), with its fix form.
-3. **Choices** already standing on a default or an answer (older periods only).
-4. **The pay table.** A column nobody has a figure in, other than Regular
+3. **The solo-close card**, when the period has a 1.9 night.
+4. **Choices** already standing on a default or an answer (older periods only).
+5. **The pay table.** A column nobody has a figure in, other than Regular
    hours and Paycheck tips, is named under the table instead of shown, so the wages stay on screen. Open items and flags sit above the figures.
-5. **Submit payroll**, or where a submitted run is.
-6. **Nothing to do here**: everything resolved by rule, each check closed with its count.
+6. **Submit payroll**, or where a submitted run is.
+7. **Nothing to do here**: everything resolved by rule, each check closed with its count.
 
 Each check has a plain title and one line on what to do (`checkWords`). The spec's rule
 text, punch and shift numbers, and the rows before and after a change are one click away,
@@ -149,7 +150,7 @@ hand:
 - **Once.** There is no re-submittal and no "stale" state. A second submittal,
   an edit or a delete of a submittal is refused by the database.
 - **It locks every choice in the period.** A locked case is read-only on the
-  Finance tab and on the schedule, and migration 27's trigger refuses any
+  payroll page, and migration 27's trigger refuses any
   insert, change or delete of a choice dated inside a submitted run. The
   trigger dates the case from its key: the night (1.9), the event (3.5), the
   window's last day (3.7).
@@ -189,8 +190,7 @@ York the day before the pay date. If bj-finance's switch or cutoff changes, chan
   finds in Square.
 
 Choices are keyed by case (`1.9:2026-09-18`, `3.5:deal:25188`,
-`3.7:olo:2026-09-20`), not by pay window, so the schedule
-(which shows calendar weeks) and the Finance tab write and read the same row.
+`3.7:olo:2026-09-20`), not by pay window.
 
 ## The pay table (2026-10-05)
 
@@ -266,7 +266,7 @@ does migration 36's submittal guard.
 | 1.6 | Under 5 min with nothing scheduled | rule: 0 hours, listed |
 | 1.7 | Same person, overlapping punches | **fix** |
 | 1.8 | Opening hours with no in-store punch running, ≥15 min | rule, warning |
-| 1.9 | Solo-close eligible nights only: last in-store clock-out >2h before close, or a solo tail ≥4h with the closer out before 10 PM (2.4 qualifying) | periods before **2026-10-05** only: **choice on the schedule**: pay scheduled closer / pay unpunched manager / skip (**default: skip**). From 2026-10-05: **not asked** (see below) |
+| 1.9 | Solo-close eligible nights only: last in-store clock-out >2h before close, or a solo tail ≥4h with the closer out before 10 PM (2.4 qualifying) | periods before **2026-10-05** only: **choice in the solo-close card**: pay scheduled closer / pay unpunched manager / skip (**default: skip**). From 2026-10-05: **not asked** (see below) |
 | 1.11 | Catering shift with no `deal_id` | rule (a scheduling-time flag) |
 | 1.12 | Fewer crew punched than `deals.staff_count` | periods before 2026-10-05: rule, warning (never blocks). From 2026-10-05: a line on the 3.5 card |
 | 1.12 | Each person scheduled on an event who did not punch for it, by name | periods before 2026-10-05: rule, warning. From 2026-10-05: on the 3.5 card |
@@ -372,7 +372,7 @@ Notes on the ones that surprise people:
 - **1.9's default is skip** (periods before 2026-10-05
   only): no solo-close bonus unless a
   manager picks the scheduled closer or a manager who closed without punching.
-  The dropdown is on the schedule, next to the week it happened in. It appears
+  The dropdown is in the solo-close card on the payroll page. It appears
   **only on solo-close eligible nights**: the last
   in-store clock-out more than 2h before close (1.9), or somebody alone for 4h
   or more who clocked out before 10 PM (2.4 qualifying, which the rule cannot
