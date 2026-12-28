@@ -88,7 +88,7 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
       "id,contact_email,event_type,stage,event_date,created_at,last_outbound_at,source",
       "id",
     ),
-    // v5: the send history. One row per email sent; `template` says which,
+    // The send history. One row per email sent; `template` says which,
     // and a tracked send's `tracking_id` ties its opens and clicks to it.
     all<SentRow & { id: number }>(
       supabase,
