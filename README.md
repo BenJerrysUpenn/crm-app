@@ -57,6 +57,10 @@ source is resolved in this order:
 With neither set, the pages render a "feed not wired yet" state. No real
 financial data or secrets are ever committed to this repo.
 
+### Privacy page (`/privacy`)
+Public: the page behind the Privacy link in our cold emails. The copy
+(`lib/outreach/privacyPage.ts`) is approved word for word by the owner.
+
 ### One-click unsubscribe (`/api/unsubscribe/[token]`)
 The RFC 8058 unsubscribe control for the warm outreach lane (bj-finance #440).
 Full contract, including how `outreach/warm_sender.py` mints a matching token:
