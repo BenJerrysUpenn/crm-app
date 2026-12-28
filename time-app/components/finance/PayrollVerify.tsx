@@ -549,17 +549,7 @@ function FindingRow({
  * back. §1.9 is changed in the solo-close card above the checks, so here it is
  * shown with a link up to it.
  */
-function ChoiceRow({
-  finding,
-  busy,
-  onRule,
-  onClear,
-}: {
-  finding: Finding;
-  busy: boolean;
-  onRule: (finding: Finding, choice: string, payeeId: string | null, note: string) => void;
-  onClear: (finding: Finding) => void;
-}) {
+function ChoiceRow({ finding, busy, onRule, onClear }: { finding: Finding } & Pick<RowProps, "busy" | "onRule" | "onClear">) {
   const effective = finding.effective;
   const recorded = effective?.source === "recorded";
   const payeeName = effective?.payee?.name;
