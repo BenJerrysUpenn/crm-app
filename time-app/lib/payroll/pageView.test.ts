@@ -18,7 +18,7 @@ import {
   submittedView,
 } from "./pageView.ts";
 import type { CheckGroup, Finding } from "./verify.ts";
-import type { PaySheetState, SheetRow } from "./paySheet.ts";
+import type { PaySheetJson, PaySheetState, SheetRow } from "./paySheet.ts";
 import { payWindowEnding } from "./window.ts";
 
 const built = payWindowEnding("2030-01-06");
@@ -92,10 +92,17 @@ test("dates read as days, and the picker offers the running period and earlier o
 const row = (over: Partial<SheetRow>): SheetRow =>
   ({ salaried: false, hours_owed: 5, overtime_hours: 0, tips_cents: 0, solo_close_cents: 0, premium_cents: 0, travel_cents: 0, ...over }) as SheetRow;
 
+const totals = (overtime_hours: number) => ({ overtime_hours }) as PaySheetJson["totals"];
+
 test("a pay column with a figure in any row is shown, and an empty one is named", () => {
-  const { shown, empty } = payTableColumns({ rows: [row({}), row({ travel_cents: 1 })] });
+  const { shown, empty } = payTableColumns({ rows: [row({}), row({ travel_cents: 1 })], totals: totals(0) });
   assert.deepEqual(shown.map((c) => c.key), ["regular", "tips", "travel"]);
   assert.deepEqual(empty, ["Overtime hours", "Solo close", "Catering premium", "Marketing hours", "Marketing cost"]);
+});
+
+test("overtime only a salaried person worked keeps its column, because the total has it", () => {
+  const { shown } = payTableColumns({ rows: [row({ salaried: true, overtime_hours: 4.75 })], totals: totals(4.75) });
+  assert.ok(shown.some((c) => c.key === "overtime"));
 });
 
 const START = "2030-01-07T15:00:00Z";
@@ -139,8 +146,10 @@ test("after Submit, each status the submit chain writes says who has to act", ()
   says("submitted_pending_stage", "busy", /Don't run it in QuickBooks yourself/);
   says(undefined, "busy", /Don't run it in QuickBooks yourself/);
   says("qbo_previewed", "warn", /Press Submit payroll there/);
-  says("qbo_submitted", "ok", /QuickBooks has the payroll.*being saved now/);
+  says("qbo_submitted", "ok", /QuickBooks has the payroll.*An email says when they are, or if that stops/);
   says("qbo_paystubs_sent", "ok", /Payroll is done/);
-  says("qbo_stopped", "warn", /Nothing was sent to QuickBooks/);
+  // The chain also stops when QuickBooks already shows a paycheck, so this never says nobody was paid.
+  says("qbo_stopped", "warn", /Paycheck list first.*don't run it again/);
+  assert.doesNotMatch(JSON.stringify(submittedView("qbo_stopped")), /anyone was paid|nothing was sent/i);
   says("qbo_outcome_unknown", "warn", /Paycheck list/);
 });

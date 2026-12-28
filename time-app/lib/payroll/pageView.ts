@@ -158,10 +158,15 @@ const ALWAYS_SHOWN: ReadonlySet<PayTableColumn["key"]> = new Set(["regular", "ti
 /**
  * The columns with something in them this period, and the names of the empty
  * ones, which the page lists under the table. Hiding them keeps the wages on
- * screen without a sideways scroll. A column with a figure in any row is always shown.
+ * screen without a sideways scroll. A column with a figure in any row is always
+ * shown, and so is overtime when only the total has it: a salaried row's
+ * overtime cell is blank, but its hours are in the total.
  */
-export function payTableColumns(sheet: Pick<PaySheetJson, "rows">): { shown: PayTableColumn[]; empty: string[] } {
-  const used = (c: PayTableColumn) => ALWAYS_SHOWN.has(c.key) || sheet.rows.some((row) => qboCell(row, c.key) !== "");
+export function payTableColumns(sheet: Pick<PaySheetJson, "rows" | "totals">): { shown: PayTableColumn[]; empty: string[] } {
+  const used = (c: PayTableColumn) =>
+    ALWAYS_SHOWN.has(c.key) ||
+    sheet.rows.some((row) => qboCell(row, c.key) !== "") ||
+    (c.key === "overtime" && sheet.totals.overtime_hours > 0);
   return {
     shown: PAY_TABLE_COLUMNS.filter(used),
     empty: PAY_TABLE_COLUMNS.filter((c) => !used(c)).map((c) => c.label),
@@ -230,7 +235,12 @@ export function submitWarning(window: PayWindow): string {
 
 export type SubmittedView = { tone: "busy" | "ok" | "warn"; title: string; text: string };
 
-/** Where a submitted run is, from the status the submit chain writes back (migration 53). */
+/**
+ * Where a submitted run is, from the status the submit chain writes back
+ * (migration 53). Two statuses cover more than one ending there: qbo_stopped
+ * includes a stop because QuickBooks already showed a paycheck for the run, and
+ * qbo_submitted stays when saving the pay stubs has stopped. Their words hold for both.
+ */
 export function submittedView(status: string | null | undefined): SubmittedView {
   switch (status) {
     case "qbo_previewed":
@@ -240,7 +250,7 @@ export function submittedView(status: string | null | undefined): SubmittedView 
         text: "The run is open on QuickBooks' Preview screen on the office Mac. Press Submit payroll there.",
       };
     case "qbo_submitted":
-      return { tone: "ok", title: "QuickBooks has the payroll", text: "The pay stubs are being saved now." };
+      return { tone: "ok", title: "QuickBooks has the payroll", text: "The pay stubs are saved to the Drive next. An email says when they are, or if that stops." };
     case "qbo_paystubs_sent":
       return { tone: "ok", title: "Payroll is done", text: "QuickBooks has the payroll and the pay stubs are saved to the Drive." };
     case "qbo_outcome_unknown":
@@ -252,8 +262,8 @@ export function submittedView(status: string | null | undefined): SubmittedView 
     case "qbo_stopped":
       return {
         tone: "warn",
-        title: "The run stopped before anyone was paid",
-        text: "Nothing was sent to QuickBooks. The email about this run says why.",
+        title: "The run stopped before the office Mac pressed Submit in QuickBooks",
+        text: "The email about this run says why. Look at QuickBooks' Paycheck list first: if this run's paychecks are there, don't run it again.",
       };
     default:
       return {

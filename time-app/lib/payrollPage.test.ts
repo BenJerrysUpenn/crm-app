@@ -273,7 +273,7 @@ test("a refused Submit shows the reason, and the run can still be submitted", as
 
 test("a submitted run shows the status the submit chain wrote back", async () => {
   const page = await open(answers((end) => verify(end, [], submittedRun("qbo_stopped"))));
-  assert.match(page.text(), /The run stopped before anyone was paid/);
+  assert.match(page.text(), /The run stopped before the office Mac pressed Submit/);
   assert.doesNotMatch(page.text(), /is running it in QuickBooks/);
 });
 
