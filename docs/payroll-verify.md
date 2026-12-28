@@ -75,7 +75,7 @@ Every finding is one of:
   default** (1.9, 3.5, 3.7). The default stands on its own; a manager changes
   it only when the case needs it, and the change is recorded with who and when
   in `payroll_rulings`. From the pay period starting **2026-10-05** none of
-  the three is a choice any more: 1.9 is not asked, and 3.5 and 3.7 are fixes.
+  the three is a choice: 1.9 is not asked, and 3.5 and 3.7 are fixes.
   From the pay period starting **2026-10-19** the 3.7 fix is about whether
   baking happened, not who gets the Olo tips.
 - **Needs a fix** — the data is wrong and no choice can make it right. Fix it in
