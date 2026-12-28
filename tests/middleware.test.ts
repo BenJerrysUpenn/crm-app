@@ -62,6 +62,7 @@ describe("everything else stays behind the login", () => {
     ["a path that only starts with the cron path", "/api/cron/catering-shifts-backfill"],
     ["the cron directory itself", "/api/cron"],
     ["another cron name", "/api/cron/missed-clockins"],
+    ["a path under the privacy page", "/privacy/extra"],
     ["the board", "/"],
   ])("gates %s", async (_label, path) => {
     const response = await middleware(get(path));
@@ -75,6 +76,15 @@ describe("everything else stays behind the login", () => {
 describe("the earlier exemption", () => {
   it("still lets one-click unsubscribe through", async () => {
     const response = await middleware(get("/api/unsubscribe/some-token"));
+
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(gate.calls).toEqual([]);
+  });
+});
+
+describe("the privacy page", () => {
+  it("opens without the login gate", async () => {
+    const response = await middleware(get("/privacy"));
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(gate.calls).toEqual([]);
