@@ -1031,6 +1031,12 @@ test("1.12: a catering event with fewer crew punched than staff_count is reporte
   assert.equal(f.status, "auto_resolved");
 });
 
+test("1.12: an event with no company is named for its contact", () => {
+  const deal = { id: 25101, event_date: "2026-09-09", staff_count: 2, company: null, contact_first_name: "Pat", contact_last_name: "Test" };
+  const shifts = [shift({ id: 1, employee_id: null, position: "Catering", deal_id: 25101, starts_at: "2026-09-09T16:00:00Z", ends_at: "2026-09-09T20:00:00Z" })];
+  assert.match(only(run({ shifts, deals: [deal] }).findings, "1.12")[0].summary, /^Pat Test /);
+});
+
 test("1.12: a fully punched event says nothing", () => {
   const deal: DealRow = { id: 25390, event_date: "2026-09-19", staff_count: 1, company: "Example Nonprofit" };
   const crewShift = shift({
@@ -1457,9 +1463,16 @@ test("3.5: an unassigned Catering shift is not a crew", () => {
 test("3.5: a lost deal, or one outside the window, is not asked about", () => {
   const lost = { ...CONSULTING, stage: "Closed Lost" };
   const later = { ...CONSULTING, event_date: "2026-10-05" };
-  const unnamed = { ...CONSULTING, id: 25101, company: null, stage: null };
   assert.deepEqual(only(run({ windowDeals: [lost, later] }).findings, "3.5"), []);
-  assert.match(only(run({ windowDeals: [unnamed] }).findings, "3.5")[0].summary, /deal 25101/);
+});
+
+test("3.5: an event is named for its company, else its contact, else its deal number", () => {
+  const summary = (over: Partial<DealRow>) => only(run({ windowDeals: [{ ...CONSULTING, id: 25101, stage: null, ...over }] }).findings, "3.5")[0].summary;
+  const contact = { contact_first_name: " Pat ", contact_last_name: "Test" };
+  assert.match(summary({ company: "Test Co", ...contact }), / Test Co:/);
+  assert.match(summary({ company: null, ...contact }), / Pat Test:/);
+  assert.match(summary({ company: " ", contact_first_name: null, contact_last_name: "Test" }), / Test:/);
+  assert.match(summary({ company: null, contact_first_name: "", contact_last_name: null }), / deal 25101:/);
 });
 
 test("3.5: a crewless tip paid to the person who submits the run is flagged, default or not", () => {
@@ -2068,7 +2081,7 @@ test("§1: every option a finding offers is in the API's ruling vocabulary", () 
 //
 // A finding that needs a punch fixed carries what the page needs to fix it in
 // place: the punch to edit, or the punch to add (who, when, which shift). The
-// page writes through the Timesheets routes and runs Verify again; nothing
+// page writes through the Timesheets routes and runs the checks again; nothing
 // here writes. Times are New York wall clock, as datetime-local values.
 
 test("fix: an open punch with no shift (1.4) is fixed by editing that punch", () => {

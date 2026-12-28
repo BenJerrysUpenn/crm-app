@@ -1,4 +1,4 @@
-// Verify timesheets — the button bj-finance #519 asks for.
+// The timesheet checks: payroll spec §1 (bj-finance #519).
 //
 // Payroll spec §1: "All AUTO. Output is a list of findings; the button turns
 // green only when every finding is either auto-resolved by rule or has a
@@ -18,11 +18,11 @@
 //
 //   auto_resolved — a rule decided it. The finding is still reported, because
 //                   the person signing off is entitled to see what the rule
-//                   did, but it does not hold the button.
+//                   did, but it does not hold the run.
 //   needs_ruling  — code cannot decide (§1.9, §3.5, §3.7). These are
 //                   PER-CASE CHOICES WITH A PRESELECTED DEFAULT (Alina,
 //                   2026-09-22, #519): skip, tip payee, tip payee. A default
-//                   satisfies the button on its own; a manager changes it only
+//                   answers the case on its own; a manager changes it only
 //                   when the case needs it. From the period starting
 //                   CREW_PUNCH_REQUIRED_FROM none is left: §1.9 is not
 //                   asked, and §3.5 and §3.7 are fixes (ruled 2026-10-05).
@@ -40,7 +40,7 @@
 //                   §1.12 and §3.5 merged (ruled 2026-10-05), and so is a
 //                   period with no bake shift worked (§3.7). All of these
 //                   clear by fixing the
-//                   data and running Verify again, and until then the run
+//                   data, after which the checks run again; until then the run
 //                   cannot be submitted.
 //
 // NOT REPORTED (Alina, 2026-10-05: "useless, kill these"): §0.1 pay window,
@@ -258,6 +258,8 @@ export type DealRow = {
   event_date: string | null;
   staff_count: number | null;
   company?: string | null;
+  contact_first_name?: string | null;
+  contact_last_name?: string | null;
   stage?: string | null;
   /**
    * Free text. A pickup (isPickupEvent) is exempt from the crew punch from the
@@ -266,6 +268,12 @@ export type DealRow = {
    */
   event_type?: string | null;
 };
+
+/** What a finding calls an event: the company, else the contact, else the deal number. */
+function eventName(deal: DealRow): string {
+  const contact = [deal.contact_first_name, deal.contact_last_name].map((n) => n?.trim()).filter(Boolean).join(" ");
+  return deal.company?.trim() || contact || `deal ${deal.id}`;
+}
 
 /** One row of public.row_audit (migration 25), as §1.15 reads it. */
 export type AuditRow = {
@@ -426,7 +434,7 @@ export type Finding = {
    * How to fix this finding's punch in place on the payroll page (2026-10-05):
    * edit an existing punch, or add a missing one. Only findings a punch can
    * fix carry one. The page writes through the Timesheets routes, then runs
-   * Verify again; nothing here writes.
+   * the checks again; nothing here writes.
    */
   fix?: PunchFix;
   /**
@@ -1497,7 +1505,7 @@ function checkCrewlessEvents(input: VerifyInput, profiles: Map<string, ProfileRo
     const date = deal.event_date!.slice(0, 10);
     const crew = eventCrew(deal, input.shifts, input.punches);
     if (crew.crew.size > 0) continue;
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     const scheduled = crew.unpunched.map((u) => nameOf(profiles, u.employeeId)).sort((a, b) => a.localeCompare(b));
     const summary =
       crew.shifts.length === 0
@@ -1677,7 +1685,7 @@ function settleChoice(f: Finding, submittal: SubmittalRow | null, profiles: Map<
 }
 
 /** A case is answered when a choice is recorded, or its default can stand. */
-function isAnswered(f: Finding): boolean {
+export function isAnswered(f: Finding): boolean {
   if (f.ruling) return true;
   if (!f.defaultChoice) return false;
   return !choicePays(f.check, f.defaultChoice) || !!f.defaultPayee;
@@ -1768,7 +1776,7 @@ function checkCateringUnderPunched(input: VerifyInput, deals: DealRow[]): Findin
         key: `1.12:deal:${dealId}`,
         status: "auto_resolved",
         severity: "warn",
-        summary: `${deal.company ?? `Deal ${dealId}`}${deal.event_date ? ` ${formatDayLabel(deal.event_date)}` : ""}: ${punched} of ${deal.staff_count} crew punched.`,
+        summary: `${eventName(deal)}${deal.event_date ? ` ${formatDayLabel(deal.event_date)}` : ""}: ${punched} of ${deal.staff_count} crew punched.`,
         resolution:
           "Reported. Hours are paid as punched; if somebody worked it and did not punch, fix the punch and verify again.",
         evidence: { deal_id: dealId, date: deal.event_date ?? undefined },
@@ -1792,7 +1800,7 @@ function checkUnpunchedCrew(input: VerifyInput, profiles: Map<string, ProfileRow
   const out: Finding[] = [];
   for (const deal of eventsToCheck(input)) {
     const crew = eventCrew(deal, input.shifts, input.punches);
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     for (const u of unpunchedByName(crew, profiles)) {
       const first = crew.shifts.find((sh) => sh.id === u.shiftIds[0])!;
       const date = deal.event_date?.slice(0, 10) || nyWallClock(first.starts_at).date;
@@ -1876,7 +1884,7 @@ function checkCrewDidNotPunch(input: VerifyInput, profiles: Map<string, ProfileR
     if (isPickupEvent(deal.event_type)) continue;
     if (marketingExempt && isMarketingEvent(deal, input.shifts)) continue;
     const crew = eventCrew(deal, input.shifts, input.punches);
-    const label = deal.company?.trim() || `deal ${deal.id}`;
+    const label = eventName(deal);
     const resolution =
       "No default (everyone punches, ruled 2026-10-05). Add the missing punch below; once it exists the tip splits by punches. If somebody did not work it, take them off the Catering shift; if the event did not happen, fix the deal's stage. Then verify again.";
 

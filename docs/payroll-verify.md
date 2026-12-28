@@ -1,4 +1,4 @@
-# Verify timesheets (Finance tab)
+# The payroll page (Finance tab)
 
 What the **Finance → Payroll** tab in the time app does, and the rules it holds
 timesheets to. Implements §0 and §1 of the payroll pipeline spec
@@ -16,18 +16,39 @@ the person, with both options costed before they are shown.
 | The rulebook (pure, tested) | `time-app/lib/payroll/verify.ts` |
 | The pay window | `time-app/lib/payroll/window.ts` |
 | Choice rules, submittal snapshot (pure, tested) | `time-app/lib/payroll/choices.ts` |
+| The page's order and words (pure, tested) | `time-app/lib/payroll/pageView.ts` |
 | Loader shared by the routes | `time-app/lib/payroll/loadVerify.ts` |
 | Findings endpoint | `GET /api/payroll/verify?window_end=YYYY-MM-DD` |
 | Choices endpoint | `POST` / `DELETE /api/payroll/rulings` |
 | Submittal endpoint | `POST /api/payroll/submit` |
 | Event shift + punch, one save (from 2026-10-05) | `POST /api/payroll/event-punch`, shape in `time-app/lib/payroll/eventShift.ts` |
 | The page | `https://finance.withers-ventures.com/payroll` (`/payroll` on localhost and previews), managers and owners only |
-| Solo-close dropdowns | the **Schedule** view, managers and owners only (`components/SoloCloseNights.tsx`) |
-| Tests | `time-app/lib/payroll/*.test.ts` — `npm test` |
+| Solo-close dropdowns | the solo-close card on the payroll page (`components/SoloCloseNights.tsx`) |
+| Tests | `time-app/lib/payroll/*.test.ts`; the routes and the page, `time-app/lib/payroll*.test.ts` — `npm test` |
 
 The rulebook is pure and dependency-free, like `lib/coverage.ts`: the route
 loads rows and hands them in, and everything it decides is decided in a module
 `node --test` can run with fixtures. Nothing is computed in the browser.
+
+## How the page reads
+
+Top to bottom, in the order a person works. The checks run when the page opens and
+when the period changes; "Check again" runs them again.
+
+1. **Pay period and three steps**: Fix timesheets, Check the pay, Submit, each with
+   what is left. Each step links to its part of the page.
+2. **What holds the run** ("needs a fix", and a choice that names nobody), with its fix form.
+3. **The solo-close card**, when the period has a 1.9 night.
+4. **Choices** already standing on a default or an answer (older periods only).
+5. **The pay table.** A column nobody has a figure in is named under
+   the table instead of shown, so the wages stay on screen; Regular hours, Paycheck tips and
+   overtime that only the total has stay shown. Open items and flags sit above the figures.
+6. **Submit payroll**, or where a submitted run is.
+7. **Nothing to do here**: everything resolved by rule, each check closed with its count.
+
+Each check has a plain title and one line on what to do (`checkWords`). The spec's rule
+text, punch and shift numbers, and the rows before and after a change are one click away,
+under "The exact rule" and "Details". Every finding lands in exactly one part.
 
 ## The pay window
 
@@ -50,29 +71,29 @@ the period and the pay date by hand on the QBO run screen.
 Every finding is one of:
 
 - **Resolved by rule** — reported so the person can see what the rule did. Does
-  not hold the button.
+  not hold the run.
 - **A choice** — code cannot decide. Alina ruled on 2026-09-22 (bj-finance #519)
   that these are **per-case choices made in the app, each with a preselected
   default** (1.9, 3.5, 3.7). The default stands on its own; a manager changes
   it only when the case needs it, and the change is recorded with who and when
   in `payroll_rulings`. From the pay period starting **2026-10-05** none of
-  the three is a choice any more: 1.9 is not asked, and 3.5 and 3.7 are fixes.
+  the three is a choice: 1.9 is not asked, and 3.5 and 3.7 are fixes.
   From the pay period starting **2026-10-19** the 3.7 fix is about whether
   baking happened, not who gets the Olo tips.
 - **Needs a fix** — the data is wrong and no choice can make it right. Fix it in
-  the app and press Verify again. This includes **1.4** (a runaway punch with no
+  the app and the checks run again. This includes **1.4** (a runaway punch with no
   scheduled shift, or an open punch with no scheduled shift, ruled 2026-09-27)
   and **1.5** (a punch under 25% of its scheduled shift, meaning the person's
   own shift or the one its `shift_id` names, never a 1.10 cover guess): they
   have **no default and no picker** (ruled 2026-09-22, ruling D). The punch is
   corrected on the Timesheets page. From the pay period starting
   **2026-10-05** this also includes a catering event whose crew did not
-  punch: one **"Catering crew didn't punch"** card per event (1.12 and 3.5
-  merged, ruled 2026-10-05), with no default payee, and a period with **no
+  punch: one **"Catering crew didn't clock in"** card per event (1.12 and 3.5
+  merged, ruled 2026-10-05; the rulebook calls it "crew didn't punch"), with no default payee, and a period with **no
   bake shift worked** (3.7, ruled 2026-10-05, kept 2026-11-02), with no default
   payee either.
 
-**The button is green when there is nothing to fix and every case is answered
+**Step 1 reads "done" when there is nothing to fix and every case is answered
 by a recorded choice or its default.**
 
 **Fixing a punch from the page** (2026-10-05). A finding a punch can fix
@@ -83,11 +104,11 @@ punch), with the employee, clock-in, clock-out and an optional shift
 prefilled from the finding. It saves through the Timesheets routes
 (`POST /api/time-entries`, which takes an optional `shift_id`, and
 `PATCH /api/time-entries/:id`), so the manager check, RLS and `row_audit`
-triggers are the same, and then runs Verify again. Times are New York wall
+triggers are the same, and then the checks run again. Times are New York wall
 clock whatever the browser's time zone (`nyInputToIso`). Adding a punch on the
 person's Catering shift makes them the event's crew.
 
-The "Catering crew didn't punch" card (from 2026-10-05) carries **one form
+The "Catering crew didn't clock in" card (from 2026-10-05) carries **one form
 per scheduled person with no punch**, each prefilled on their own shift. For
 an event with **no Catering shift** on the schedule, its one form saves the
 punch **and the event's Catering shift** together (`POST
@@ -97,7 +118,7 @@ shift is made over the punch's hours in the shape the CRM's catering shift
 writer uses (`position = 'Catering'`, `deal_id`, the next `deal_slot`, live).
 If the punch is refused, the shift write is undone. Nobody is texted about it.
 
-The "No bake shift worked" card (3.7, from 2026-10-05) carries **one add-punch
+The "No bake shift on record" card (3.7, from 2026-10-05) carries **one add-punch
 form per Pastry Opener shift scheduled in the period that nobody worked**,
 prefilled on that shift. With no Pastry Opener shift on the schedule there is
 nothing to punch against, so the card says to put the bake shift on the
@@ -107,7 +128,7 @@ schedule first and add the punch on the Timesheets page.
 
 There is **one submittal for the whole pay run**, not one per case, and **any
 manager** can give it (`POST /api/payroll/submit`, the button on the Finance
-tab). It is refused until the button above is green. While any 1.4 or 1.5
+tab). It is refused until nothing is left to fix. While any 1.4 or 1.5
 punch is uncorrected, Submit is disabled and the reason names each punch; the
 submit route refuses it (409), and migration 27's trigger refuses it in the
 database (`payroll_punch_blockers()`, as migration 35 redefines it). It stores a snapshot of
@@ -130,7 +151,7 @@ hand:
 - **Once.** There is no re-submittal and no "stale" state. A second submittal,
   an edit or a delete of a submittal is refused by the database.
 - **It locks every choice in the period.** A locked case is read-only on the
-  Finance tab and on the schedule, and migration 27's trigger refuses any
+  payroll page, and migration 27's trigger refuses any
   insert, change or delete of a choice dated inside a submitted run. The
   trigger dates the case from its key: the night (1.9), the event (3.5), the
   window's last day (3.7).
@@ -146,13 +167,18 @@ QBO lists no paycheck for the run, then saves the paystub PDF to the Drive and
 emails it to the store's printer. Nothing in this app starts it or touches QBO;
 the app only writes the row. Migration 53 lets the chain write what it did back
 onto the row: `status` 'qbo_previewed' (waiting on a person at Preview),
-'qbo_submitted', 'qbo_outcome_unknown' (Submit was pressed and QBO did not
-confirm it: check QBO), 'qbo_stopped' (stopped before Submit, nothing sent) or
-'qbo_paystubs_sent', with `qbo_outcome` in words and `qbo_outcome_at`. Once a
-row reads 'qbo_submitted' it only moves on to 'qbo_paystubs_sent', which never
+'qbo_submitted' (QBO has the payroll; the row stays there if saving the paystubs stops),
+'qbo_outcome_unknown' (Submit was pressed and QBO did not confirm it: check QBO),
+'qbo_stopped' (the chain stopped without pressing Submit; QBO may still show a paycheck for
+the run, so look there before running it) or 'qbo_paystubs_sent', with `qbo_outcome`
+in words and `qbo_outcome_at`. Once a row reads 'qbo_submitted' it only moves on to 'qbo_paystubs_sent', which never
 moves, and no qbo_ status goes back to pending. Until migration 53 is applied the chain writes
-nothing here and its record on the Mac is the only trace. The page does not show
-these statuses yet.
+nothing here and its record on the Mac is the only trace. Once a run is submitted the page
+shows this status in words in place of the button (`submittedView`), as of the last check.
+
+**The confirmation says what Submit does** (`submitWarning`): it pays people, the Mac runs the
+payroll in QuickBooks, do not run it there as well, and the Mac starts no run after 8 PM New
+York the day before the pay date. If bj-finance's switch or cutoff changes, change these words with it.
 
 **Flags** never block; they are shown to the submitter and on the sheet:
 
@@ -166,8 +192,7 @@ these statuses yet.
   finds in Square.
 
 Choices are keyed by case (`1.9:2026-09-18`, `3.5:deal:25188`,
-`3.7:olo:2026-09-20`), not by pay window, so the schedule
-(which shows calendar weeks) and the Finance tab write and read the same row.
+`3.7:olo:2026-09-20`), not by pay window.
 
 ## The pay table (2026-10-05)
 
@@ -194,8 +219,8 @@ built on the Mac, published to `payroll_sheets` (migration 36) by
 **The owner's pay table rulings of 2026-11-02:**
 
 - **No Catering hours column.** "I only need Catering premium not catering
-  hours." The column and its total are gone. The sheet still computes catering
-  hours, because the premium needs them, and the expanded row still shows them.
+  hours." The sheet computes catering hours, because the premium needs them, and
+  the expanded row shows them.
 - **No Catering premium OT column.** "Catering premium OT isn't a thing." QBO has
   no such pay type. A premium for hours worked is part of the overtime rate, so
   overtime weeks still owe extra on it. From the period starting 2026-10-19,
@@ -205,17 +230,15 @@ built on the Mac, published to `payroll_sheets` (migration 36) by
   alternative is to stop paying it. A pay table for an earlier period keeps its
   separate line in `premium_ot`; the expanded row shows it, and a note under the
   table says so when there is one (`separatePremiumOtNote`).
-- **Salaried staff have no marketing cost.** This reverses 2026-10-12's salary /
-  2,080. From the period starting 2026-10-19 the sheet publishes a salaried row's
-  Marketing hours with no dollars, in the row or its total, and raises no finding
-  for being salaried. Hourly staff are unchanged. This page computes nothing: a
-  pay table built before bj-finance's change keeps showing the old figure until
-  it is rebuilt.
+- **Salaried staff have no marketing cost.** From the period starting 2026-10-19
+  the sheet publishes a salaried row's Marketing hours with no dollars, in the row
+  or its total, and raises no finding for being salaried. Hourly staff are
+  unchanged. This page computes nothing: a stored pay table shows the figures it
+  was built with until it is rebuilt.
 
 Rule and evidence: bj-finance `docs/specs/payroll-pipeline.md` §2.9, §2.10, §5.1.
-These land with bj-finance's change, in either order: the sheet keeps `premium_ot`
-and `premium_ot_cents` empty and zero so a page that still reads them keeps
-working, and this page reads a sheet with or without them.
+The sheet keeps `premium_ot` and `premium_ot_cents` empty and zero for a page that
+reads them, and this page reads a sheet with or without them.
 
 **Rebuild pay table** (`POST /api/payroll/sheet`) inserts a `queued` row with
 the service-role key; the bj-finance runner daemon on the Mac builds it within
@@ -223,7 +246,7 @@ a minute (`building`, then `built` or `failed` with the error), and the page
 looks again every 8 seconds until it lands. Every build is kept.
 
 **Submit gate.** Submit stays disabled, the first unmet condition shown, until
-(a) Verify has nothing to fix (as before), (b) a pay table is built for the
+(a) there is nothing left to fix, (b) a pay table is built for the
 period, (c) it has zero open items, and (d) it was built after the latest
 change to a punch or shift (from the day before the period to 05:00 the day
 after) or a payroll choice for the period (`row_audit`, which migration 36
@@ -245,21 +268,21 @@ does migration 36's submittal guard.
 | 1.6 | Under 5 min with nothing scheduled | rule: 0 hours, listed |
 | 1.7 | Same person, overlapping punches | **fix** |
 | 1.8 | Opening hours with no in-store punch running, ≥15 min | rule, warning |
-| 1.9 | Solo-close eligible nights only: last in-store clock-out >2h before close, or a solo tail ≥4h with the closer out before 10 PM (2.4 qualifying) | periods before **2026-10-05** only: **choice on the schedule**: pay scheduled closer / pay unpunched manager / skip (**default: skip**). From 2026-10-05: **not asked** (see below) |
+| 1.9 | Solo-close eligible nights only: last in-store clock-out >2h before close, or a solo tail ≥4h with the closer out before 10 PM (2.4 qualifying) | periods before **2026-10-05** only: **choice in the solo-close card**: pay scheduled closer / pay unpunched manager / skip (**default: skip**). From 2026-10-05: **not asked** (see below) |
 | 1.11 | Catering shift with no `deal_id` | rule (a scheduling-time flag) |
 | 1.12 | Fewer crew punched than `deals.staff_count` | periods before 2026-10-05: rule, warning (never blocks). From 2026-10-05: a line on the 3.5 card |
 | 1.12 | Each person scheduled on an event who did not punch for it, by name | periods before 2026-10-05: rule, warning. From 2026-10-05: on the 3.5 card |
 | 1.15 | A punch or shift in a submitted run changed after its submittal | rule, warning (never blocks) |
 | 3.4 | Invoice tip with no deal, any date | rule, **flag** (never blocks) |
-| 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't punch"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
+| 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't clock in"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
 | 3.5 | Periods before 2026-10-05: booked event in the window that nobody punched for | **choice**: who is paid its tip (**default: the designated tip payee, `DEFAULT_TIP_PAYEE_NAME`**) |
 | 3.7 | Periods before 2026-10-05: no Pastry Opener shift worked in an open period | **choice**: who is paid stranded Olo tips (**default: the designated tip payee**); a schedule anomaly (norm ≥ 4 a period) |
-| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way |
-| 3.7 | The period starting **2026-10-05** only, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
+| 3.7 | Periods starting **2026-10-19** on, **"No bake shift on record"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way |
+| 3.7 | The period starting **2026-10-05** only, **"No bake shift on record"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
 
 **Not reported**: 0.1 pay window,
 1.10 cover punches, 1.13 deleted rows and 1.14 name hygiene. They are not
-findings and do not count in the summary. The window is still computed by
+findings. The window is still computed by
 `window.ts` and shown in the page header, and an unfinished period is still
 not ready and cannot be submitted. Blank-`shift_id` punches are still matched
 to their own shift or a cover (the 1.10 ladder), because pay depends on it.
@@ -273,7 +296,7 @@ test). Moving the cutover is a one-line change to that constant.
 
 - **Everyone punches.** A
   catering event whose crew did not punch is a fix with no default, like 1.5,
-  shown as **one card per event**, "Catering crew didn't punch" (key
+  shown as **one card per event**, "Catering crew didn't clock in" (key
   `3.5:deal:<id>`), replacing the per-event "1 of 2 crew punched" line and the
   per-person 1.12 lines. Crew is a punch on the event's Catering shift; once
   the punch exists the tip splits by punches, so there is no payee to pick.
@@ -298,7 +321,7 @@ test). Moving the cutover is a one-line change to that constant.
   refuses a 3.7 choice for these periods.
 - **Pickup events are exempt.** A catering event whose `deals.event_type` is
   a pickup (`isPickupEvent`: "Pickup", "Pick up" or "Pick-up", any case) has
-  no Catering shift by design and gets no "Catering crew didn't punch" card.
+  no Catering shift by design and gets no "Catering crew didn't clock in" card.
   "Drop Off" and delivery events still need their crew's punches. A pickup's
   tip, if any, goes to that day's in-store pool on the payroll sheet; this app does not see tips.
 
@@ -336,10 +359,10 @@ the same date). Periods before it keep their rules and their words exactly
 
 **The two sides move together.** The 3.7 card says the Olo tips go to the staff
 who make the cakes on the assumption that the sheet pays them by the same
-rule. Merge and deploy this with bj-finance's change, and move the two dates
-together: with only this side live, the sheet still names the old payee for a
-period with no bake shift; with only the bj-finance side live, the card still
-says the Olo tips have nobody to go to, and a marketing deal still gets a card.
+rule. Move the two dates together: with only this side on the rule for a period,
+the sheet names the old payee when there is no bake shift; with only the
+bj-finance side on it, the card says the Olo tips have nobody to go to, and a
+marketing deal gets a card.
 
 The database submittal trigger (migration 27) does not enforce the catering
 rule or 3.7; the Submit button and route do.
@@ -351,7 +374,7 @@ Notes on the ones that surprise people:
 - **1.9's default is skip** (periods before 2026-10-05
   only): no solo-close bonus unless a
   manager picks the scheduled closer or a manager who closed without punching.
-  The dropdown is on the schedule, next to the week it happened in. It appears
+  The dropdown is in the solo-close card on the payroll page. It appears
   **only on solo-close eligible nights**: the last
   in-store clock-out more than 2h before close (1.9), or somebody alone for 4h
   or more who clocked out before 10 PM (2.4 qualifying, which the rule cannot
