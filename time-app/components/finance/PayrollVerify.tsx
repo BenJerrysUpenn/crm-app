@@ -192,6 +192,21 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     : null;
   const submitted = result?.submittalState === "submitted";
 
+  const cards = (part: keyof PageGroups) =>
+    result &&
+    groups?.[part].map((group) => (
+      <GroupCard
+        key={group.check}
+        part={part}
+        group={group}
+        busy={busy}
+        staff={result.staff}
+        onRule={rule}
+        onClear={unrule}
+        onFixed={() => verify(result.window.end)}
+      />
+    ));
+
   return (
     <div className="space-y-5">
       <section className={`${CARD} p-4`}>
@@ -236,36 +251,14 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
         <>
           <Setup result={result} />
           <div id="fix" className="space-y-5">
-            {groups.fix.map((group) => (
-              <GroupCard
-                key={group.check}
-                part="fix"
-                group={group}
-                busy={busy}
-                staff={result.staff}
-                onRule={rule}
-                onClear={unrule}
-                onFixed={() => verify(result.window.end)}
-              />
-            ))}
+            {cards("fix")}
           </div>
           <SoloCloseNights
             from={result.window.start}
             to={result.window.end}
             onSaved={() => verify(result.window.end)}
           />
-          {groups.choices.map((group) => (
-            <GroupCard
-              key={group.check}
-              part="choices"
-              group={group}
-              busy={busy}
-              staff={result.staff}
-              onRule={rule}
-              onClear={unrule}
-              onFixed={() => verify(result.window.end)}
-            />
-          ))}
+          {cards("choices")}
           <PayTable state={sheet} busy={busy} onRebuild={rebuild} />
           <SubmitPanel result={result} blocker={blocker} meId={meId} busy={busy} onSubmit={submit} />
           {groups.notes.length > 0 && (
@@ -275,18 +268,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
                 What the checks noticed or handled by themselves. None of it holds payroll.
               </p>
               <div className="space-y-2">
-                {groups.notes.map((group) => (
-                  <GroupCard
-                    key={group.check}
-                    part="notes"
-                    group={group}
-                    busy={busy}
-                    staff={result.staff}
-                    onRule={rule}
-                    onClear={unrule}
-                    onFixed={() => verify(result.window.end)}
-                  />
-                ))}
+                {cards("notes")}
               </div>
             </section>
           )}
