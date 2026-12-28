@@ -2075,7 +2075,7 @@ test("§1: every option a finding offers is in the API's ruling vocabulary", () 
 //
 // A finding that needs a punch fixed carries what the page needs to fix it in
 // place: the punch to edit, or the punch to add (who, when, which shift). The
-// page writes through the Timesheets routes and runs Verify again; nothing
+// page writes through the Timesheets routes and runs the checks again; nothing
 // here writes. Times are New York wall clock, as datetime-local values.
 
 test("fix: an open punch with no shift (1.4) is fixed by editing that punch", () => {

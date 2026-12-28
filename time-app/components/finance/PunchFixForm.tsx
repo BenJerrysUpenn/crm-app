@@ -7,7 +7,7 @@ import type { Person, PunchFix } from "@/lib/payroll/verify";
 // Fix a punch in place on the payroll page (2026-10-05). The finding says what
 // to fix (lib/payroll/verify.ts, `fix` / `fixes`); this writes it through the
 // same routes the Timesheets page uses, under the same manager check and the
-// same row_audit triggers, then hands back so the page runs Verify again.
+// same row_audit triggers, then hands back so the page runs the checks again.
 // Times are New York wall clock, like every finding on the page.
 //
 // Three kinds: edit a punch, add one (optionally on a shift), and, for a

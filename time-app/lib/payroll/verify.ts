@@ -40,7 +40,7 @@
 //                   §1.12 and §3.5 merged (ruled 2026-10-05), and so is a
 //                   period with no bake shift worked (§3.7). All of these
 //                   clear by fixing the
-//                   data and running Verify again, and until then the run
+//                   data, after which the checks run again; until then the run
 //                   cannot be submitted.
 //
 // NOT REPORTED (Alina, 2026-10-05: "useless, kill these"): §0.1 pay window,
@@ -434,7 +434,7 @@ export type Finding = {
    * How to fix this finding's punch in place on the payroll page (2026-10-05):
    * edit an existing punch, or add a missing one. Only findings a punch can
    * fix carry one. The page writes through the Timesheets routes, then runs
-   * Verify again; nothing here writes.
+   * the checks again; nothing here writes.
    */
   fix?: PunchFix;
   /**

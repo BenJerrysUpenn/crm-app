@@ -246,7 +246,7 @@ a minute (`building`, then `built` or `failed` with the error), and the page
 looks again every 8 seconds until it lands. Every build is kept.
 
 **Submit gate.** Submit stays disabled, the first unmet condition shown, until
-(a) Verify has nothing to fix (as before), (b) a pay table is built for the
+(a) there is nothing left to fix, (b) a pay table is built for the
 period, (c) it has zero open items, and (d) it was built after the latest
 change to a punch or shift (from the day before the period to 05:00 the day
 after) or a payroll choice for the period (`row_audit`, which migration 36
