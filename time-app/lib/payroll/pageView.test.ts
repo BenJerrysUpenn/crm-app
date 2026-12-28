@@ -38,23 +38,22 @@ test("every finding lands in exactly one part, and a fix is never among the note
     group("1.15", [finding({ key: "note" })]),
     group("3.5", [
       finding({ key: "fix", status: "needs_fix" }),
-      finding({ key: "nobody", status: "needs_ruling", defaultChoice: "pay", defaultPayee: null }),
-      finding({ key: "stands", status: "needs_ruling", defaultChoice: "pay", defaultPayee: { id: "p", name: "Test Payee" } }),
+      finding({ key: "nobody", status: "needs_ruling", defaultChoice: "staff", defaultPayee: null }),
+      finding({ key: "stands", status: "needs_ruling", defaultChoice: "staff", defaultPayee: { id: "p", name: "Test Payee" } }),
       finding({ key: "note-2" }),
     ]),
   ];
   const parts = pageGroups(groups);
   const keys = (g: CheckGroup[]) => g.flatMap((x) => x.findings.map((f) => f.key));
-  assert.ok(keys(parts.fix).includes("fix"));
+  assert.deepEqual(keys(parts.fix), ["fix", "nobody"]);
+  assert.deepEqual(keys(parts.choices), ["stands"]);
   assert.deepEqual(keys(parts.notes), ["note", "note-2"]);
-  assert.deepEqual([...keys(parts.fix), ...keys(parts.choices), ...keys(parts.notes)].sort(), ["fix", "nobody", "note", "note-2", "stands"]);
   assert.equal(countFindings(parts.fix) + countFindings(parts.choices) + countFindings(parts.notes), 5);
 });
 
 test("a choice holds the run only while it names nobody to pay", () => {
-  const nobody = finding({ check: "3.7", status: "needs_ruling", defaultChoice: "pay_staff", defaultPayee: null });
-  const open = finding({ check: "3.7", status: "needs_ruling" });
-  assert.equal(countFindings(pageGroups([group("3.7", [open])]).fix), 1);
+  const nobody = finding({ check: "3.7", status: "needs_ruling", defaultChoice: "staff", defaultPayee: null });
+  assert.equal(countFindings(pageGroups([group("3.7", [nobody])]).fix), 1);
   const skip = finding({ check: "1.9", status: "needs_ruling", defaultChoice: "skip" });
   assert.equal(countFindings(pageGroups([group("1.9", [skip])]).choices), 1);
   assert.equal(countFindings(pageGroups([group("3.7", [{ ...nobody, ruling: {} as Finding["ruling"] }])]).choices), 1);
@@ -65,7 +64,6 @@ test("a check is named for the part it is in, and an unknown one keeps the ruleb
   assert.equal(checkWords({ check: "3.5", title: "x" }, "choices").title, "Catering tip with no crew");
   // An unanswered choice sits with the fixes and keeps its own words.
   assert.equal(checkWords({ check: "1.9", title: "x" }, "fix").title, "Nobody clocked out at closing");
-  assert.equal(checkWords({ check: "1.15", title: "x" }, "notes").helpReplacesResolution, true);
   assert.deepEqual(checkWords({ check: "9.9", title: "New check" }, "notes"), { title: "New check", help: "" });
 });
 
@@ -122,12 +120,17 @@ test("the warning before Submit says it pays people, not to run it twice, and th
   assert.match(text, /no run after 8 PM on Tue, Jan 8/);
 });
 
-test("after Submit, each status the submit chain writes has its own words", () => {
-  const tone = (status?: string | null) => submittedView(status).tone;
-  assert.equal(tone("submitted_pending_stage"), "busy");
-  assert.equal(tone(undefined), "busy");
-  assert.equal(tone("qbo_submitted"), "ok");
-  assert.equal(tone("qbo_paystubs_sent"), "ok");
-  for (const s of ["qbo_previewed", "qbo_stopped", "qbo_outcome_unknown"]) assert.equal(tone(s), "warn", s);
-  assert.match(submittedView("qbo_outcome_unknown").text, /Paycheck list/);
+test("after Submit, each status the submit chain writes says who has to act", () => {
+  const says = (status: string | null | undefined, tone: string, words: RegExp) => {
+    const view = submittedView(status);
+    assert.equal(view.tone, tone, String(status));
+    assert.match(`${view.title}. ${view.text}`, words);
+  };
+  says("submitted_pending_stage", "busy", /Don't run it in QuickBooks yourself/);
+  says(undefined, "busy", /Don't run it in QuickBooks yourself/);
+  says("qbo_previewed", "warn", /Press Submit payroll there/);
+  says("qbo_submitted", "ok", /QuickBooks has the payroll.*being saved now/);
+  says("qbo_paystubs_sent", "ok", /Payroll is done/);
+  says("qbo_stopped", "warn", /Nothing was sent to QuickBooks/);
+  says("qbo_outcome_unknown", "warn", /Paycheck list/);
 });

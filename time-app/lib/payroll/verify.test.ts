@@ -1457,12 +1457,16 @@ test("3.5: an unassigned Catering shift is not a crew", () => {
 test("3.5: a lost deal, or one outside the window, is not asked about", () => {
   const lost = { ...CONSULTING, stage: "Closed Lost" };
   const later = { ...CONSULTING, event_date: "2026-10-05" };
-  const unnamed = { ...CONSULTING, id: 25101, company: null, stage: null };
   assert.deepEqual(only(run({ windowDeals: [lost, later] }).findings, "3.5"), []);
-  assert.match(only(run({ windowDeals: [unnamed] }).findings, "3.5")[0].summary, /deal 25101/);
-  // A private event has no company: it is named for its contact.
-  const contact = { ...unnamed, contact_first_name: " Pat ", contact_last_name: "Test" };
-  assert.match(only(run({ windowDeals: [contact] }).findings, "3.5")[0].summary, /Pat Test:/);
+});
+
+test("3.5: an event is named for its company, else its contact, else its deal number", () => {
+  const summary = (over: Partial<DealRow>) => only(run({ windowDeals: [{ ...CONSULTING, id: 25101, stage: null, ...over }] }).findings, "3.5")[0].summary;
+  const contact = { contact_first_name: " Pat ", contact_last_name: "Test" };
+  assert.match(summary({ company: "Test Co", ...contact }), / Test Co:/);
+  assert.match(summary({ company: null, ...contact }), / Pat Test:/);
+  assert.match(summary({ company: " ", contact_first_name: null, contact_last_name: "Test" }), / Test:/);
+  assert.match(summary({ company: null, contact_first_name: "", contact_last_name: null }), / deal 25101:/);
 });
 
 test("3.5: a crewless tip paid to the person who submits the run is flagged, default or not", () => {
