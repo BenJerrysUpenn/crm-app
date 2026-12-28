@@ -217,8 +217,8 @@ built on the Mac, published to `payroll_sheets` (migration 36) by
 **The owner's pay table rulings of 2026-11-02:**
 
 - **No Catering hours column.** "I only need Catering premium not catering
-  hours." The column and its total are gone. The sheet still computes catering
-  hours, because the premium needs them, and the expanded row still shows them.
+  hours." The sheet computes catering hours, because the premium needs them, and
+  the expanded row shows them.
 - **No Catering premium OT column.** "Catering premium OT isn't a thing." QBO has
   no such pay type. A premium for hours worked is part of the overtime rate, so
   overtime weeks still owe extra on it. From the period starting 2026-10-19,
@@ -228,17 +228,15 @@ built on the Mac, published to `payroll_sheets` (migration 36) by
   alternative is to stop paying it. A pay table for an earlier period keeps its
   separate line in `premium_ot`; the expanded row shows it, and a note under the
   table says so when there is one (`separatePremiumOtNote`).
-- **Salaried staff have no marketing cost.** This reverses 2026-10-12's salary /
-  2,080. From the period starting 2026-10-19 the sheet publishes a salaried row's
-  Marketing hours with no dollars, in the row or its total, and raises no finding
-  for being salaried. Hourly staff are unchanged. This page computes nothing: a
-  pay table built before bj-finance's change keeps showing the old figure until
-  it is rebuilt.
+- **Salaried staff have no marketing cost.** From the period starting 2026-10-19
+  the sheet publishes a salaried row's Marketing hours with no dollars, in the row
+  or its total, and raises no finding for being salaried. Hourly staff are
+  unchanged. This page computes nothing: a stored pay table shows the figures it
+  was built with until it is rebuilt.
 
 Rule and evidence: bj-finance `docs/specs/payroll-pipeline.md` §2.9, §2.10, §5.1.
-These land with bj-finance's change, in either order: the sheet keeps `premium_ot`
-and `premium_ot_cents` empty and zero so a page that still reads them keeps
-working, and this page reads a sheet with or without them.
+The sheet keeps `premium_ot` and `premium_ot_cents` empty and zero for a page that
+reads them, and this page reads a sheet with or without them.
 
 **Rebuild pay table** (`POST /api/payroll/sheet`) inserts a `queued` row with
 the service-role key; the bj-finance runner daemon on the Mac builds it within
