@@ -546,8 +546,8 @@ function FindingRow({
 /**
  * A case with a preselected default (§1.9, §3.5, §3.7). The default is shown as
  * already standing; changing it records a choice, and "reset" puts the default
- * back. §1.9 is changed in the solo-close card above the checks, so here it is
- * shown with a link up to it.
+ * back. §1.9 is changed in the solo-close card, so here it is shown with a link
+ * up to it.
  */
 function ChoiceRow({ finding, busy, onRule, onClear }: { finding: Finding } & Pick<RowProps, "busy" | "onRule" | "onClear">) {
   const effective = finding.effective;

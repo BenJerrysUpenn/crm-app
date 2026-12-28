@@ -39,8 +39,8 @@ when the period changes; "Check again" runs them again.
    what is left. Each step links to its part of the page.
 2. **What holds the run** ("needs a fix", and a choice that names nobody), with its fix form.
 3. **Choices** already standing on a default or an answer (older periods only).
-4. **The pay table.** A pay column nobody has a figure in is named under the table
-   instead of shown, so the wages stay on screen. Open items and flags sit above the figures.
+4. **The pay table.** A column nobody has a figure in, other than Regular
+   hours and Paycheck tips, is named under the table instead of shown, so the wages stay on screen. Open items and flags sit above the figures.
 5. **Submit payroll**, or where a submitted run is.
 6. **Nothing to do here**: everything resolved by rule, each check closed with its count.
 
@@ -86,8 +86,8 @@ Every finding is one of:
   have **no default and no picker** (ruled 2026-09-22, ruling D). The punch is
   corrected on the Timesheets page. From the pay period starting
   **2026-10-05** this also includes a catering event whose crew did not
-  punch: one **"Catering crew didn't punch"** card per event (1.12 and 3.5
-  merged, ruled 2026-10-05), with no default payee, and a period with **no
+  punch: one **"Catering crew didn't clock in"** card per event (1.12 and 3.5
+  merged, ruled 2026-10-05; the rulebook calls it "crew didn't punch"), with no default payee, and a period with **no
   bake shift worked** (3.7, ruled 2026-10-05, kept 2026-11-02), with no default
   payee either.
 
@@ -106,7 +106,7 @@ triggers are the same, and then the checks run again. Times are New York wall
 clock whatever the browser's time zone (`nyInputToIso`). Adding a punch on the
 person's Catering shift makes them the event's crew.
 
-The "Catering crew didn't punch" card (from 2026-10-05) carries **one form
+The "Catering crew didn't clock in" card (from 2026-10-05) carries **one form
 per scheduled person with no punch**, each prefilled on their own shift. For
 an event with **no Catering shift** on the schedule, its one form saves the
 punch **and the event's Catering shift** together (`POST
@@ -116,7 +116,7 @@ shift is made over the punch's hours in the shape the CRM's catering shift
 writer uses (`position = 'Catering'`, `deal_id`, the next `deal_slot`, live).
 If the punch is refused, the shift write is undone. Nobody is texted about it.
 
-The "No bake shift worked" card (3.7, from 2026-10-05) carries **one add-punch
+The "No bake shift on record" card (3.7, from 2026-10-05) carries **one add-punch
 form per Pastry Opener shift scheduled in the period that nobody worked**,
 prefilled on that shift. With no Pastry Opener shift on the schedule there is
 nothing to punch against, so the card says to put the bake shift on the
@@ -274,11 +274,11 @@ does migration 36's submittal guard.
 | 1.12 | Each person scheduled on an event who did not punch for it, by name | periods before 2026-10-05: rule, warning. From 2026-10-05: on the 3.5 card |
 | 1.15 | A punch or shift in a submitted run changed after its submittal | rule, warning (never blocks) |
 | 3.4 | Invoice tip with no deal, any date | rule, **flag** (never blocks) |
-| 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't punch"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
+| 3.5 | Periods starting **2026-10-05** on, **"Catering crew didn't clock in"**: one card per event (a booked event dated in the window, or a deal the window's shifts point at) where somebody scheduled did not punch, or a booked event with no Catering shift at all. From **2026-10-19** a marketing event is exempt (`isMarketingEvent`) | **fix**, no default: add each missing punch on the card (or the shift and punch together). Once the punch exists the tip splits by punches. A crew smaller than `staff_count` with nobody unpunched is not a card |
 | 3.5 | Periods before 2026-10-05: booked event in the window that nobody punched for | **choice**: who is paid its tip (**default: the designated tip payee, `DEFAULT_TIP_PAYEE_NAME`**) |
 | 3.7 | Periods before 2026-10-05: no Pastry Opener shift worked in an open period | **choice**: who is paid stranded Olo tips (**default: the designated tip payee**); a schedule anomaly (norm ≥ 4 a period) |
-| 3.7 | Periods starting **2026-10-19** on, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way |
-| 3.7 | The period starting **2026-10-05** only, **"No bake shift worked"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
+| 3.7 | Periods starting **2026-10-19** on, **"No bake shift on record"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: put the bake shift that was worked on the schedule, with the person's punch. About whether baking happened, not the tips: the Olo tips go to the staff who make the cakes either way |
+| 3.7 | The period starting **2026-10-05** only, **"No bake shift on record"**: no Pastry Opener shift worked (scheduled AND punched) in an open period | **fix**, no default and no picker: add the Pastry Opener punch (on the card or the Timesheets page). Once it exists the Olo tips split by bake shifts |
 
 **Not reported**: 0.1 pay window,
 1.10 cover punches, 1.13 deleted rows and 1.14 name hygiene. They are not
@@ -296,7 +296,7 @@ test). Moving the cutover is a one-line change to that constant.
 
 - **Everyone punches.** A
   catering event whose crew did not punch is a fix with no default, like 1.5,
-  shown as **one card per event**, "Catering crew didn't punch" (key
+  shown as **one card per event**, "Catering crew didn't clock in" (key
   `3.5:deal:<id>`), replacing the per-event "1 of 2 crew punched" line and the
   per-person 1.12 lines. Crew is a punch on the event's Catering shift; once
   the punch exists the tip splits by punches, so there is no payee to pick.
@@ -321,7 +321,7 @@ test). Moving the cutover is a one-line change to that constant.
   refuses a 3.7 choice for these periods.
 - **Pickup events are exempt.** A catering event whose `deals.event_type` is
   a pickup (`isPickupEvent`: "Pickup", "Pick up" or "Pick-up", any case) has
-  no Catering shift by design and gets no "Catering crew didn't punch" card.
+  no Catering shift by design and gets no "Catering crew didn't clock in" card.
   "Drop Off" and delivery events still need their crew's punches. A pickup's
   tip, if any, goes to that day's in-store pool on the payroll sheet; this app does not see tips.
 
