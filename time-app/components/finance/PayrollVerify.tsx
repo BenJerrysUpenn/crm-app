@@ -153,7 +153,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
 
   // A choice is recorded server-side and the whole window is then re-verified,
   // rather than the answer being patched into the findings here. Re-running is
-  // the only way the button means what it says: it is the same rulebook, over
+  // what keeps the page true: it is the same rulebook, over
   // the same data, with the answer now in it.
   async function rule(finding: Finding, choice: string, payeeId: string | null, note: string) {
     const end = result?.window.end ?? windowEnd;

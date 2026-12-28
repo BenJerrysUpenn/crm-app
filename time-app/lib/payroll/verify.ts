@@ -1,4 +1,4 @@
-// Verify timesheets — the button bj-finance #519 asks for.
+// The timesheet checks: payroll spec §1 (bj-finance #519).
 //
 // Payroll spec §1: "All AUTO. Output is a list of findings; the button turns
 // green only when every finding is either auto-resolved by rule or has a
@@ -18,11 +18,11 @@
 //
 //   auto_resolved — a rule decided it. The finding is still reported, because
 //                   the person signing off is entitled to see what the rule
-//                   did, but it does not hold the button.
+//                   did, but it does not hold the run.
 //   needs_ruling  — code cannot decide (§1.9, §3.5, §3.7). These are
 //                   PER-CASE CHOICES WITH A PRESELECTED DEFAULT (Alina,
 //                   2026-09-22, #519): skip, tip payee, tip payee. A default
-//                   satisfies the button on its own; a manager changes it only
+//                   answers the case on its own; a manager changes it only
 //                   when the case needs it. From the period starting
 //                   CREW_PUNCH_REQUIRED_FROM none is left: §1.9 is not
 //                   asked, and §3.5 and §3.7 are fixes (ruled 2026-10-05).

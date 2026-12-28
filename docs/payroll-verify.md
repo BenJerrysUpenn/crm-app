@@ -1,4 +1,4 @@
-# Verify timesheets (Finance tab)
+# The payroll page (Finance tab)
 
 What the **Finance → Payroll** tab in the time app does, and the rules it holds
 timesheets to. Implements §0 and §1 of the payroll pipeline spec
@@ -69,7 +69,7 @@ the period and the pay date by hand on the QBO run screen.
 Every finding is one of:
 
 - **Resolved by rule** — reported so the person can see what the rule did. Does
-  not hold the button.
+  not hold the run.
 - **A choice** — code cannot decide. Alina ruled on 2026-09-22 (bj-finance #519)
   that these are **per-case choices made in the app, each with a preselected
   default** (1.9, 3.5, 3.7). The default stands on its own; a manager changes
