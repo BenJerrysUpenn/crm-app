@@ -78,7 +78,7 @@ const CHOICE_WORDS: Record<string, CheckWords> = {
 
 const NOTE_WORDS: Record<string, CheckWords> = {
   "0.6": { title: "Store hours were edited during this period", help: "Coverage gaps are judged against the new hours." },
-  "1.1": { title: "No clock-out", help: "Paid to the end of the scheduled shift." },
+  "1.1": { title: "No clock-out", help: "Nothing was scheduled to end it at, so it is a fix at the top of the page." },
   "1.2": { title: "Punch over 15 hours", help: "Almost always a missed clock-out." },
   "1.3": { title: "Missed clock-out", help: "The punch was closed by the same person's next clock-in." },
   "1.4": { title: "Cut back to the scheduled end", help: "A missed clock-out is paid to the end of the shift." },
@@ -100,10 +100,12 @@ const NOTE_WORDS: Record<string, CheckWords> = {
 
 /**
  * A check's words for the part of the page it is in. A check this file does not
- * know still shows, under the rulebook's own title.
+ * know still shows, under the rulebook's own title. A choice that names nobody
+ * sits with the fixes and keeps the choice's words: it needs a pick, not a punch.
  */
-export function checkWords(group: Pick<CheckGroup, "check" | "title">, part: keyof PageGroups): CheckWords {
-  const table = part === "fix" ? { ...CHOICE_WORDS, ...FIX_WORDS } : part === "choices" ? CHOICE_WORDS : NOTE_WORDS;
+export function checkWords(group: Pick<CheckGroup, "check" | "title" | "findings">, part: keyof PageGroups): CheckWords {
+  const choice = part === "choices" || (part === "fix" && group.findings.some((f) => f.status === "needs_ruling"));
+  const table = choice ? CHOICE_WORDS : part === "fix" ? FIX_WORDS : NOTE_WORDS;
   return table[group.check] ?? { title: group.title, help: "" };
 }
 

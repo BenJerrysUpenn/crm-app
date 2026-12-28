@@ -1776,7 +1776,7 @@ function checkCateringUnderPunched(input: VerifyInput, deals: DealRow[]): Findin
         key: `1.12:deal:${dealId}`,
         status: "auto_resolved",
         severity: "warn",
-        summary: `${deal.company ?? `Deal ${dealId}`}${deal.event_date ? ` ${formatDayLabel(deal.event_date)}` : ""}: ${punched} of ${deal.staff_count} crew punched.`,
+        summary: `${eventName(deal)}${deal.event_date ? ` ${formatDayLabel(deal.event_date)}` : ""}: ${punched} of ${deal.staff_count} crew punched.`,
         resolution:
           "Reported. Hours are paid as punched; if somebody worked it and did not punch, fix the punch and verify again.",
         evidence: { deal_id: dealId, date: deal.event_date ?? undefined },

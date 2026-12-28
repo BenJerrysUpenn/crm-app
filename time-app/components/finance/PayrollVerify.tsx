@@ -18,6 +18,7 @@ import {
   type PageGroups,
   type Step,
 } from "@/lib/payroll/pageView";
+import { addDays, PERIOD_DAYS } from "@/lib/payroll/window";
 import { recordChoice, resetChoice } from "./choiceApi";
 import SoloCloseNights from "@/components/SoloCloseNights";
 import PunchFixForm from "./PunchFixForm";
@@ -80,6 +81,8 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
 
   const verify = useCallback(
     async (end: string) => {
+      // A save about another period has come back: that period is checked when it is next picked.
+      if (showing.current !== end) return;
       setBusy(true);
       setError(null);
       const [res] = await Promise.all([
@@ -111,6 +114,18 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     void verify(end);
   }
 
+  /** Say why a request was turned down, naming its period when another is on screen by now. */
+  function refused(end: string, reason: string) {
+    const period = periodText({ start: addDays(end, 1 - PERIOD_DAYS), end });
+    setError(showing.current === end ? reason : `${period}: ${reason}`);
+  }
+
+  /** The same for a request that held the page: hand the page back, unless another period has it. */
+  function saveRefused(end: string, reason: string) {
+    if (showing.current === end) setBusy(false);
+    refused(end, reason);
+  }
+
   async function rebuild() {
     const end = result?.window.end ?? windowEnd;
     setError(null);
@@ -121,9 +136,10 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setError(body.error ?? `Could not ask for a rebuild (${res.status}).`);
+      refused(end, body.error ?? `Could not ask for a rebuild (${res.status}).`);
       return;
     }
+    if (showing.current !== end) return;
     setSheet(body as PaySheetState);
   }
 
@@ -145,8 +161,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     setError(null);
     const err = await recordChoice(end, finding, choice, payeeId, note);
     if (err) {
-      setBusy(false);
-      setError(err);
+      saveRefused(end, err);
       return;
     }
     await verify(end);
@@ -158,8 +173,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     setError(null);
     const err = await resetChoice(end, finding);
     if (err) {
-      setBusy(false);
-      setError(err);
+      saveRefused(end, err);
       return;
     }
     await verify(end);
@@ -176,8 +190,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      setBusy(false);
-      setError(body.error ?? `Could not submit (${res.status}).`);
+      saveRefused(end, body.error ?? `Could not submit (${res.status}).`);
       return;
     }
     await verify(end);

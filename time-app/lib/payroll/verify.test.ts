@@ -1031,6 +1031,12 @@ test("1.12: a catering event with fewer crew punched than staff_count is reporte
   assert.equal(f.status, "auto_resolved");
 });
 
+test("1.12: an event with no company is named for its contact", () => {
+  const deal = { id: 25101, event_date: "2026-09-09", staff_count: 2, company: null, contact_first_name: "Pat", contact_last_name: "Test" };
+  const shifts = [shift({ id: 1, employee_id: null, position: "Catering", deal_id: 25101, starts_at: "2026-09-09T16:00:00Z", ends_at: "2026-09-09T20:00:00Z" })];
+  assert.match(only(run({ shifts, deals: [deal] }).findings, "1.12")[0].summary, /^Pat Test /);
+});
+
 test("1.12: a fully punched event says nothing", () => {
   const deal: DealRow = { id: 25390, event_date: "2026-09-19", staff_count: 1, company: "Example Nonprofit" };
   const crewShift = shift({

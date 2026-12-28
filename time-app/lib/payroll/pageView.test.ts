@@ -60,11 +60,19 @@ test("a choice holds the run only while it names nobody to pay", () => {
 });
 
 test("a check is named for the part it is in, and an unknown one keeps the rulebook's title", () => {
-  assert.equal(checkWords({ check: "3.5", title: "x" }, "fix").title, "Catering crew didn't clock in");
-  assert.equal(checkWords({ check: "3.5", title: "x" }, "choices").title, "Catering tip with no crew");
+  const fix = [finding({ status: "needs_fix" })];
+  const choice = [finding({ status: "needs_ruling" })];
+  assert.equal(checkWords({ check: "3.5", title: "x", findings: fix }, "fix").title, "Catering crew didn't clock in");
+  assert.equal(checkWords({ check: "3.5", title: "x", findings: choice }, "choices").title, "Catering tip with no crew");
   // An unanswered choice sits with the fixes and keeps its own words.
-  assert.equal(checkWords({ check: "1.9", title: "x" }, "fix").title, "Nobody clocked out at closing");
-  assert.deepEqual(checkWords({ check: "9.9", title: "New check" }, "notes"), { title: "New check", help: "" });
+  assert.equal(checkWords({ check: "1.9", title: "x", findings: choice }, "fix").title, "Nobody clocked out at closing");
+  assert.equal(checkWords({ check: "3.5", title: "x", findings: choice }, "fix").title, "Catering tip with no crew");
+  assert.equal(checkWords({ check: "3.7", title: "x", findings: choice }, "fix").title, "Olo tips with no bake shift");
+  assert.deepEqual(checkWords({ check: "9.9", title: "New check", findings: [] }, "notes"), { title: "New check", help: "" });
+});
+
+test("the 1.1 note does not say an open punch with no shift is paid", () => {
+  assert.doesNotMatch(checkWords({ check: "1.1", title: "x", findings: [] }, "notes").help, /paid/i);
 });
 
 test("dates read as days, and the picker offers the running period and earlier ones", () => {

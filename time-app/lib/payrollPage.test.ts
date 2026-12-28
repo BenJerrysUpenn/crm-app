@@ -290,6 +290,54 @@ for (const [what, path] of [["checks", "/api/payroll/verify"], ["pay table", "/a
   });
 }
 
+/** Every GET answered as usual; every POST waits until release() is called. */
+function heldPost(gets: Answer) {
+  let release!: (r: Response) => void;
+  const late = new Promise<Response>((r) => (release = r));
+  const answer: Answer = (url, init) => (init?.method === "POST" ? late : gets(url, init));
+  return { answer, release: (r: Response) => act(async () => release(r)) };
+}
+
+test("changing the period while Submit is on its way leaves the page usable", async () => {
+  const post = heldPost(answers((end) => verify(end, [])));
+  const page = await open(post.answer);
+  await page.click("Submit payroll");
+  await page.click("Submit and pay");
+  await page.pick(EARLIER);
+  const before = page.text();
+  await post.release(Response.json({}));
+  assert.ok(page.button("Check again"));
+  assert.equal(page.text(), before);
+});
+
+test("a Submit refused after the period was changed says which period it was", async () => {
+  const post = heldPost(answers((end) => verify(end, [])));
+  const page = await open(post.answer);
+  await page.click("Submit payroll");
+  await page.click("Submit and pay");
+  await page.pick(EARLIER);
+  await post.release(Response.json({ error: "Rebuild the pay table." }, { status: 409 }));
+  assert.match(page.text(), /Dec 24.*Jan 6.*: Rebuild the pay table\./);
+  assert.ok(page.button("Check again"));
+});
+
+test("a late answer to Rebuild about the old period is dropped", async () => {
+  const none = { available: true, latest: null, built: null, changedAt: null, builds: 0 };
+  const post = heldPost((url, init) => answers((end) => verify(end, []), url.endsWith(EARLIER) ? none : sheet())(url, init));
+  const page = await open(post.answer);
+  await page.click("Rebuild pay table");
+  await page.pick(EARLIER);
+  await post.release(Response.json(sheet()));
+  assert.doesNotMatch(page.text(), /Person, Test/);
+});
+
+test("an unanswered catering tip asks who is paid, not for a punch", async () => {
+  const tip = finding({ status: "needs_ruling", defaultChoice: "staff", defaultPayee: null, candidates: [{ id: "p", name: "Test Payee" }] });
+  const page = await open(answers((end) => verify(end, [{ ...FIX, findings: [tip] }], { ready: false })));
+  assert.match(page.text(), /Choose who is paid this event's tip/);
+  assert.doesNotMatch(page.text(), /Add the punch/);
+});
+
 test("a failed check says so", async () => {
   const page = await open((url, init) =>
     url.startsWith("/api/payroll/verify") ? new Response("", { status: 500 }) : answers(() => null)(url, init),
