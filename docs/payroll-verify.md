@@ -407,6 +407,7 @@ Notes on the ones that surprise people:
 | `time-app/supabase/migration_58.sql` | a Catering Event trip in the staff member's own car is paid on the deal's stored round-trip miles (`mileage_mode` `'deal'`): a trigger writes `deals.round_trip_miles` to the row on every write before it is Approved and at the Approve, so `travel_reimbursements_payable` (not redefined) pays the deal's miles as approved, at the same cap. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_63.sql` | an Uber or Lyft a staff member paid for (`mileage_mode` `'ride'`, `ride_fare_cents`): redefines `travel_reimbursements_payable` to add the fare to `total_cents` and list it last; a ride's mileage is 0 and needs no Mileage rate. No other row's amounts change. Nothing in the verify reads it; see README, "Travel Reimbursements" |
 | `time-app/supabase/migration_53.sql` | `payroll_run_submittals`: the bj-finance submit chain's statuses (`qbo_previewed`, `qbo_submitted`, `qbo_outcome_unknown`, `qbo_stopped`, `qbo_paystubs_sent`), `qbo_outcome` and `qbo_outcome_at`, and a trigger that keeps a submitted run from moving back. See "The seam to §6" |
+| `time-app/supabase/migration_66.sql` | `utility_payments` and `approve_utility_payment()`: one landlord water and electric payment per bill, approved once by an owner. See "The utility bill approve link" |
 
 All of these are applied by hand in the Supabase SQL editor, in order, and all are
 safe to re-run. Each has a `migration_N_verify.sql` to run afterwards (in a
@@ -423,3 +424,21 @@ PDF to the Drive and the printer are bj-finance `modules/qbo_payroll_stage.py`
 and `modules/qbo_payroll_submit.py` (#213); the run summary email and the HP
 ePrint receipt (§7.2, §7.4) are not built. Item 9.4, the staged sheet, is bj-finance `modules/payroll_sheet.py`
 (bj-finance PR #541), which reads the choices and the submittal recorded here.
+
+## The utility bill approve link
+
+`finance.withers-ventures.com/payroll/utilities/<id>` is where the link in the water and
+electric bill email lands. Opening it signed in as an owner **is** the approval: the page
+(`components/finance/ApproveUtility.tsx`) posts to `/api/payroll/utilities/<id>/approve`
+as it loads. There is no second button. Fetching the link approves nothing, so an email
+scanner cannot, and signed out you are sent back to the link after signing in
+(`lib/nextPath.ts`).
+
+- The row says what is approved: payee, electric, water, total and the arrive-by date. The
+  database freezes them, lets only an owner approve, only from `waiting`, and not after
+  `approve_by`. A repeat shows the payment as it is.
+- The bill job (withers-ventures-home `agent-chrome/`) adds the row and moves it after the
+  approval. `pressing` is written before the press that schedules the payment, and a
+  payment that reached `pressing` is never tried again: it ends `scheduled`, or `unknown`
+  until a person has looked in QuickBooks.
+- `failed` and `cancelled` are over. Trying again is a new row with a new link.
