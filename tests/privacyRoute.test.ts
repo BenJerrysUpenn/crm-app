@@ -11,4 +11,8 @@ describe("GET /privacy", () => {
     expect(html).toContain("To see, correct or delete what we have about you, write to");
     expect(html).toContain("mailto:catering@benjerryphilly.com");
   });
+
+  it("tells search engines not to index the page", () => {
+    expect(GET().headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
 });
