@@ -357,10 +357,10 @@ the same date). Periods before it keep their rules and their words exactly
 
 **The two sides move together.** The 3.7 card says the Olo tips go to the staff
 who make the cakes on the assumption that the sheet pays them by the same
-rule. Merge and deploy this with bj-finance's change, and move the two dates
-together: with only this side live, the sheet still names the old payee for a
-period with no bake shift; with only the bj-finance side live, the card still
-says the Olo tips have nobody to go to, and a marketing deal still gets a card.
+rule. Move the two dates together: with only this side on the rule for a period,
+the sheet names the old payee when there is no bake shift; with only the
+bj-finance side on it, the card says the Olo tips have nobody to go to, and a
+marketing deal gets a card.
 
 The database submittal trigger (migration 27) does not enforce the catering
 rule or 3.7; the Submit button and route do.
