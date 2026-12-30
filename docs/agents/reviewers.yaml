@@ -267,7 +267,10 @@ one_way_paths:
   - supabase/**
   - time-app/supabase/**
   - lib/callDesk/compliance.ts
+  - lib/callDesk/registryFile.ts
   - app/api/call-desk/dnc/**
+  - app/api/call-desk/prospects/*/calls/route.ts
+  - app/api/call-desk/calls/*/route.ts
   - app/api/unsubscribe/**
   - lib/outreach/unsubscribe*.ts
 
