@@ -610,6 +610,7 @@ export function syntheticLoop(now: Date): LoopFacts {
     tests,
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
+    own: {},
     judge,
     approaches,
     drafts,

@@ -99,15 +99,15 @@ export type TestFact = {
 
 export type SlotFact = { id: string; label: string; at: string; why: string; evidence: EvidenceFact[] };
 
+export type LaneCounts = { sent: number; replied: number; deals: number; booked: number };
+/** The same counts from the sales numbers, where null is not measured. */
+type MeasuredCounts = Record<keyof LaneCounts, number | null>;
+
 /** What people sent before the loop: its starting data (round 4). */
-export type HistoryFact = {
+export type HistoryFact = MeasuredCounts & {
   id: string;
   name: string;
   lane: string;
-  sent: number | null;
-  replied: number | null;
-  deals: number | null;
-  booked: number | null;
   status: "baseline" | "in the loop" | "retired";
   becomes: string;
   synthetic?: string;
@@ -226,6 +226,10 @@ export type LoopFacts = {
   tests: TestFact[];
   slots: Record<string, SlotFact>;
   history: HistoryFact[];
+  /** The loop's own emails (every touch), and the people who replied, became a lead
+   *  or booked, as of when the sales numbers were read; by their lane that counts
+   *  them too, so withHistory can take them out. */
+  own: Partial<Record<string, LaneCounts>>;
   judge: { passed: number; rewritten: number; held: number; youOverruled: number };
   approaches: Record<string, ApproachFact>;
   drafts: DraftFact[];
@@ -261,6 +265,9 @@ const TYPE_WORDS: Record<string, string> = {
   healthcare_practice: "Medical practices",
   property_mgmt: "Property managers",
   coworking: "Coworking spaces",
+  office: "Offices",
+  property: "Property managers",
+  party: "Party planners",
   education: "Schools and universities",
   nonprofit_events: "Nonprofits",
   wedding: "Couples",
@@ -647,15 +654,18 @@ const HAND_RUN: { lane: string; id: string; name: string; status: HistoryFact["s
   { lane: "warm: wedding", id: "wedding_expo", name: "Wedding expo follow-up", status: "retired", becomes: "Retired: no more wedding emails. Its replies stay in the history." },
 ];
 
-type SalesLaneLike = { lane: string; sinceStart: { sent: number | null; replied: number | null; deals: number | null; booked: number | null } };
+type SalesLaneLike = { lane: string; sinceStart: MeasuredCounts };
 
 /** Fold what people already sent into the loop: history rows, and the
- * baselines' and the folded approaches' pooled counts (round 4). */
+ * baselines' and the folded approaches' pooled counts (round 4). A lane's
+ * numbers hold the loop's own emails too; only the rest is history. */
 export function withHistory(L: LoopFacts, lanes: SalesLaneLike[] | null, tag?: string): LoopFacts {
   if (!lanes) return { ...L, history: HAND_RUN.map((h) => ({ ...h, sent: null, replied: null, deals: null, booked: null, synthetic: "sales numbers not readable" })) };
   const history: HistoryFact[] = HAND_RUN.map((h) => {
     const s = lanes.find((x) => x.lane === h.lane)?.sinceStart;
-    return { id: h.id, name: h.name, lane: h.lane, status: h.status, becomes: h.becomes, sent: s?.sent ?? null, replied: s?.replied ?? null, deals: s?.deals ?? null, booked: s?.booked ?? null, synthetic: tag };
+    const own = L.own[h.lane];
+    const byHand = (key: keyof LaneCounts) => (typeof s?.[key] === "number" ? Math.max(0, s[key] - (own?.[key] ?? 0)) : null);
+    return { id: h.id, name: h.name, lane: h.lane, status: h.status, becomes: h.becomes, sent: byHand("sent"), replied: byHand("replied"), deals: byHand("deals"), booked: byHand("booked"), synthetic: tag };
   });
   // Each hand-sent history counts once: in the first approach test that has
   // that approach (tests run warm, cold, offer), never in two at once.

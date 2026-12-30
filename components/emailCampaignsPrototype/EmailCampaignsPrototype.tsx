@@ -718,7 +718,7 @@ function StepLines({ doc, cat }: { doc: SequenceDoc; cat: CategoryStat }) {
           key={l.id}
           title={
             l.tracked !== undefined
-              ? `Of ${fmt(l.tracked)} tracked sends. Mail privacy proxies open every image, so opens run high (docs/tracking.md).`
+              ? `Of ${fmt(l.tracked)} tracked sends. Opens and clicks by known machines are left out (docs/tracking.md).`
               : undefined
           }
         >
