@@ -486,6 +486,12 @@ describe("withHistory", () => {
     expect(withHistory(now, [lane]).history[0]).toMatchObject({ sent: 1000, replied: 29, deals: 9, booked: 2 });
   });
 
+  it("still counts in the tests what came after the sales numbers were read", () => {
+    const L = buildLoopLive(rows(), { ...ctx, numbersAsOf: "2026-11-16T13:00:00Z" }, NOW);
+    const arm = L.tests.find((t) => t.id === "warm_first_email")!.arms.find((a) => a.approachId === "holiday_letter")!;
+    expect([arm.sends, arm.reply.k, arm.lead.k, arm.booking.k]).toEqual([2, 1, 1, 1]);
+  });
+
   it("never shows less than nothing sent by hand", () => {
     const H = withHistory(buildLoopLive(rows(), ctx, NOW), [{ lane: "warm", sinceStart: { sent: 1, replied: 0, deals: 0, booked: 0 } }]);
     expect(H.history[0]).toMatchObject({ id: "holiday_letter", sent: 0, replied: 0, deals: 0, booked: 0 });
