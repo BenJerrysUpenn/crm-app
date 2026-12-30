@@ -454,6 +454,23 @@ describe("withHistory", () => {
     expect(of("wedding_expo")).toEqual([40, 1, 0, 0]);
   });
 
+  it("takes each of the loop's emails out of the lane that counts it", () => {
+    const one = rows().sent[0];
+    const by = (sent: typeof one) => {
+      const H = withHistory(buildLoopLive(rows({ sent: [sent] }), ctx, NOW), ["warm", "holiday gift"].map((lane) => ({ lane, sinceStart: { sent: 1000, replied: 9, deals: 9, booked: 9 } }))).history;
+      return [H.find((h) => h.id === "holiday_letter")!.sent, H.find((h) => h.id === "holiday_gift")!.sent];
+    };
+    expect(by({ ...one, customer_type: "warm:past_booker", approach_id: "holiday_gift", offer: "holiday_gift_2026" })).toEqual([1000, 999]);
+    expect(by({ ...one, customer_type: "warm:past_booker", approach_id: "holiday_gift", offer: "holiday_gift_100" })).toEqual([999, 1000]);
+    expect(by({ ...one, customer_type: "offer:corporate", approach_id: "group_letters" })).toEqual([999, 1000]);
+  });
+
+  it("leaves alone what the loop sent after the sales numbers were read", () => {
+    const later = { ...rows().sent[1], done_at: "2026-11-17T15:30:00Z" };
+    const L = buildLoopLive(rows({ sent: [rows().sent[0], later] }), { ...ctx, numbersAsOf: "2026-11-17T13:00:00Z" }, NOW);
+    expect(withHistory(L, [{ lane: "warm", sinceStart: { sent: 1001, replied: 1, deals: 1, booked: 1 } }]).history[0]).toMatchObject({ sent: 1000, replied: 0, deals: 0, booked: 0 });
+  });
+
   it("never shows less than nothing sent by hand", () => {
     const H = withHistory(buildLoopLive(rows(), ctx, NOW), [{ lane: "warm", sinceStart: { sent: 1, replied: 0, deals: 0, booked: 0 } }]);
     expect(H.history[0]).toMatchObject({ id: "holiday_letter", sent: 0, replied: 0, deals: 0, booked: 0 });

@@ -14,7 +14,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOKED_STAGES, type DealRow } from "../model";
 import { paged, type MailboxFull, type OutcomeEvent, type SendEvent } from "./load";
 import {
-  NOTHING_SENT,
   chanceBest,
   loopWeekStart,
   rate,
@@ -99,6 +98,7 @@ export type DraftRow = {
 /** Every loop email that went out, for the test counts and earlier steps. */
 export type SentRow = Pick<DraftRow, "sequence_id" | "prospect_id" | "touch" | "send_on" | "customer_type" | "approach_id" | "subject" | "done_at" | "event_id"> & {
   send_slot?: string | null;
+  offer?: string | null;
 };
 export type SequenceRow = {
   id: number;
@@ -162,7 +162,7 @@ export async function loadLoopLive(supabase: SupabaseClient, now: Date): Promise
     everyRow<SentRow>((from, to) =>
       supabase
         .from("outreach_loop_drafts")
-        .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot")
+        .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot,offer")
         .eq("status", "sent")
         .order("id")
         .range(from, to),
@@ -354,6 +354,11 @@ export function outcomesOf(
   });
 }
 
+/** The sales numbers' lane that counts this email: Catering-Manager
+ * sales/lane_metrics.py lane_of, which reads the offer the sender writes on the
+ * event. Only the Holiday Gift's own second email has one. */
+const laneOf = (s: SentRow) => (s.offer === "holiday_gift_2026" ? "holiday gift" : tierOf(s.customer_type) === "cold" ? "cold" : "warm");
+
 function armFrom(id: string, list: { s: SentRow; o: Outcome }[], base: Omit<ArmFact, "sends" | "reply" | "lead" | "booking" | "best" | "verdict" | "approachId">): ArmFact {
   const n = list.length;
   return {
@@ -378,6 +383,8 @@ export type LiveContext = {
   sends: SendEvent[];
   deals: Pick<DealRow, "contact_email" | "stage" | "created_at">[];
   mailboxes: MailboxFull[];
+  /** When the sales numbers were read: emails sent since are not in them yet. */
+  numbersAsOf?: string;
 };
 
 function runOf(r: RunRow, planned: number): RunFact {
@@ -480,8 +487,8 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
   const outs = outcomesOf(rows.sent, ctx.outcomes, ctx.deals, emailOf);
   const sentOut = rows.sent.map((s, i) => ({ s, o: outs[i] }));
   const firsts = sentOut.filter((x) => x.s.touch === 1);
-  const counts = (tier: Tier): LaneCounts => {
-    const list = sentOut.filter((x) => tierOf(x.s.customer_type) === tier);
+  const counts = (lane: string): LaneCounts => {
+    const list = sentOut.filter((x) => laneOf(x.s) === lane && (!ctx.numbersAsOf || Date.parse(x.s.done_at ?? "") <= Date.parse(ctx.numbersAsOf)));
     // People, not emails: a reply after the second email is one reply.
     const people = (happened: keyof Outcome) => new Set(list.filter((x) => x.o[happened]).map((x) => x.s.prospect_id)).size;
     return { sent: list.length, replied: people("reply"), deals: people("lead"), booked: people("booking") };
@@ -658,7 +665,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
     tests,
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
-    own: { cold: counts("cold"), warm: counts("warm") },
+    own: Object.fromEntries(["cold", "warm", "holiday gift"].map((lane) => [lane, counts(lane)])),
     judge: { passed: rows.drafts.length, rewritten: 0, held: 0, youOverruled: drafts.filter((d) => d.status === "held").length },
     approaches,
     drafts,
@@ -709,7 +716,7 @@ export function emptyLoop(now: Date, why: string): LoopFacts {
     tests: [],
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
-    own: { cold: NOTHING_SENT, warm: NOTHING_SENT },
+    own: {},
     judge: { passed: 0, rewritten: 0, held: 0, youOverruled: 0 },
     approaches: {},
     drafts: [],

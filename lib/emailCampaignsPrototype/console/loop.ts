@@ -100,7 +100,6 @@ export type TestFact = {
 export type SlotFact = { id: string; label: string; at: string; why: string; evidence: EvidenceFact[] };
 
 export type LaneCounts = { sent: number; replied: number; deals: number; booked: number };
-export const NOTHING_SENT: LaneCounts = { sent: 0, replied: 0, deals: 0, booked: 0 };
 /** The same counts from the sales numbers, where null is not measured. */
 type MeasuredCounts = Record<keyof LaneCounts, number | null>;
 
@@ -227,9 +226,9 @@ export type LoopFacts = {
   tests: TestFact[];
   slots: Record<string, SlotFact>;
   history: HistoryFact[];
-  /** What the loop itself sent, every touch: the sales numbers' cold and warm lanes
-   *  count these too, so withHistory takes them out. */
-  own: Record<"cold" | "warm", LaneCounts>;
+  /** What the loop itself sent, every touch, by the sales numbers' lane that counts
+   *  it too, so withHistory can take it out. */
+  own: Partial<Record<string, LaneCounts>>;
   judge: { passed: number; rewritten: number; held: number; youOverruled: number };
   approaches: Record<string, ApproachFact>;
   drafts: DraftFact[];
@@ -663,7 +662,7 @@ export function withHistory(L: LoopFacts, lanes: SalesLaneLike[] | null, tag?: s
   if (!lanes) return { ...L, history: HAND_RUN.map((h) => ({ ...h, sent: null, replied: null, deals: null, booked: null, synthetic: "sales numbers not readable" })) };
   const history: HistoryFact[] = HAND_RUN.map((h) => {
     const s = lanes.find((x) => x.lane === h.lane)?.sinceStart;
-    const own = h.lane === "cold" || h.lane === "warm" ? L.own[h.lane] : null;
+    const own = L.own[h.lane];
     const byHand = (key: keyof LaneCounts) => (typeof s?.[key] === "number" ? Math.max(0, s[key] - (own?.[key] ?? 0)) : null);
     return { id: h.id, name: h.name, lane: h.lane, status: h.status, becomes: h.becomes, sent: byHand("sent"), replied: byHand("replied"), deals: byHand("deals"), booked: byHand("booked"), synthetic: tag };
   });
