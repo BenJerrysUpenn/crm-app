@@ -555,6 +555,14 @@ describe("unsubscribes after loop sends", () => {
 });
 
 describe("type panel", () => {
+  it.each([
+    ["cold:office", "Offices"],
+    ["cold:property", "Property managers"],
+    ["cold:party", "Party planners"],
+  ])("heads %s with its name, %s", (type, name) => {
+    const L = buildLoopLive(rows({ drafts: [draft(6, "cold_pilot_a", "planned", { customer_type: type })] }), ctx, NOW);
+    expect(words(createElement(TypeBody, { ...panel(L), t: L.types.find((t) => t.key === type)! }))).toContain(`${name} · New to us (cold)`);
+  });
   it("says how many of the type's emails wait to send", () => {
     const L = buildLoopLive(rows(), ctx, NOW);
     expect(words(createElement(TypeBody, { ...panel(L), t: L.types.find((t) => t.key === "warm:corporate")! }))).toContain("4 waiting to send");
