@@ -9,7 +9,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MileageRate } from "./money";
-import { alsoOnSameEvent } from "./events";
+import { alsoOnSameEvent, type AlsoOnEvent } from "./events";
 import { DECIDED_SHOWN, LEFT_QUEUE, ON_QUEUE, decisionOf, isOwner, mayDecide, type Person } from "./lifecycle";
 import {
   capDealIds,
@@ -61,7 +61,7 @@ export type QueueItem = WithAmounts & {
   full_name: string | null;
   owner: boolean;
   /** Other live reimbursements on the same Catering Event (ruling 24). */
-  also: { full_name: string | null; miles: number }[];
+  also: AlsoOnEvent[];
   /** Why the viewer may not decide it, or null when they may. */
   refused: string | null;
 };
@@ -116,7 +116,7 @@ export async function loadQueue(
   const allIds = [...rows, ...decidedRows].map((r) => r.id);
   const [sameEvent, adj] = await Promise.all([
     dealIds.length
-      ? db.from("travel_reimbursements").select("id, deal_id, status, profile_id, miles").in("deal_id", dealIds)
+      ? db.from("travel_reimbursements").select("id, deal_id, status, profile_id, miles, ride_fare_cents").in("deal_id", dealIds)
       : Promise.resolve({ data: [], error: null }),
     allIds.length
       ? db.from("travel_reimbursement_adjustments").select("*").in("reimbursement_id", allIds)
@@ -124,7 +124,7 @@ export async function loadQueue(
   ]);
   const bad2 = failed(sameEvent.error) ?? failed(adj.error);
   if (bad2) return bad2;
-  const related = (sameEvent.data ?? []) as Pick<ReimbursementRow, "id" | "deal_id" | "status" | "profile_id" | "miles">[];
+  const related = (sameEvent.data ?? []) as Pick<ReimbursementRow, "id" | "deal_id" | "status" | "profile_id" | "miles" | "ride_fare_cents">[];
   for (const r of related) if (!profileIds.includes(r.profile_id)) profileIds.push(r.profile_id);
   const people = profileIds.length
     ? await db.from("profiles").select("id, role, active, full_name").in("id", profileIds)

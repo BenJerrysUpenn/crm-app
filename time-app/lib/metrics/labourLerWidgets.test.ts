@@ -64,8 +64,8 @@ const sat = (sun: string) => {
 /** A Labor vs target week: 5,500 of sales (4,500 in-store, 500 delivery, 500 catering), 2,000 of labor, 200 of marketing taken off. */
 function ltWeek(start: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
-    start, end: sat(start), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500,
-    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200,
+    start, end: sat(start), available: true, why: [], sales: 5_500, inStoreSales: 4_500, deliverySales: 500, cateringSales: 500, concessionSales: 0,
+    hours: 80, hourlyHours: 75, hourly: 1_500, salaried: 500, cateringHours: 5, cateringCost: 150, marketingHours: 5, marketingOffset: 200, trainingHours: 0, trainingOffset: 0, concessionHours: 0, concessionCost: 0,
     actual: 2_000, actualPct: 2_000 / 5_500, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: 1_375,
     varianceDollars: 625, varianceHours: 31.25, ...over,
   };
@@ -73,14 +73,14 @@ function ltWeek(start: string, over: Partial<LaborTargetWeek> = {}): LaborTarget
 
 const LT_WEEKS: LaborTargetWeek[] = [
   ltWeek("2030-10-13"),
-  ltWeek("2030-10-20"), // the feed adds 500 of concessions on its Sunday
+  ltWeek("2030-10-20"),
   ltWeek("2030-10-27", { inStoreSales: 4_000, deliverySales: 500, sales: 5_000 }),
-  ltWeek("2030-11-03", { available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, actual: null }),
+  ltWeek("2030-11-03", { available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null, actual: null }),
 ];
 
 const DAILY = parseDaily({
   schema: 1, kind: "daily", as_of: "2030-11-04", cash: null,
-  sales_by_day: [{ date: "2030-10-20", in_store: 1, delivery: 1, concessions: 500, basis: "booked" }],
+  sales_by_day: [{ date: "2030-10-27", in_store: 1, delivery: 1, concessions: 500, basis: "booked" }],
   wages_by_week: [], cogs_pct_trailing: 0.25, cogs_basis: "invented", forward_cash: null,
 })!;
 const MONTH = parseClosedMonth({
@@ -93,11 +93,11 @@ const FEED: FeedData = { status: "ok", builtAt: "2030-11-04T12:00:00Z", daily: D
 
 /** A Labour week by its Sunday. */
 const lbWeek = (week: string, over: Partial<LabourWeek> = {}): LabourWeek => ({
-  week, inStoreHours: 30, cateringHours: 4, marketingHours: 2, inStoreHourlyCost: 450, cateringHourlyCost: 60, marketingHourlyCost: 30,
+  week, inStoreHours: 30, cateringHours: 4, marketingHours: 2, trainingHours: 0, concessionsHours: 0, inStoreHourlyCost: 450, cateringHourlyCost: 60, marketingHourlyCost: 30, trainingHourlyCost: 0, concessionsHourlyCost: 0,
   salariedHours: 10, noRateHours: 3, ...over,
 });
 const LABOUR = {
-  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3 }), lbWeek("2030-11-03")],
+  weeks: [lbWeek("2030-10-13"), lbWeek("2030-10-20"), lbWeek("2030-10-27", { inStoreHours: 20, cateringHours: 5, marketingHours: 3, trainingHours: 6, trainingHourlyCost: 90, concessionsHours: 7, concessionsHourlyCost: 105 }), lbWeek("2030-11-03")],
   openPunches: 1,
 };
 
@@ -105,7 +105,7 @@ function metricsData(over: Partial<MetricsData> = {}): MetricsData {
   return {
     today: TODAY, targets: [], catering: null, ar: null, labour: LABOUR, forward: null, leads: null, outreach: null, quotes: null,
     laborTarget: { weeks: LT_WEEKS, defaultRange: { from: "2030-10-13", to: "2030-10-27" } }, laborPlanning: null, feed: FEED,
-    passRuns: { status: "not_enabled" }, problems: [], ...over,
+    passRuns: { status: "not_enabled" }, queueDays: { status: "not_enabled" }, problems: [], ...over,
   } as MetricsData;
 }
 
@@ -116,8 +116,8 @@ function render(metric: string, period: string, over: Partial<MetricsData> = {})
 
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&rsquo;|’/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-/** The card in a DOM with its "Include owner pay" switch pressed; returns the page's text and HTML. */
-async function withOwnerPay(metric: string, period: string): Promise<{ text: string; html: string; checked: boolean }> {
+/** Draws the card in a DOM, hands it to `use`, and takes it down again. */
+async function mounted<T>(metric: string, period: string, use: (container: HTMLElement) => Promise<T>): Promise<T> {
   browser.localStorage.setItem(
     "withers-metrics-views:v1:u1",
     JSON.stringify({ views: [{ id: "v1", name: "Labor", position: 0, widgets: [{ id: "w1", metric, settings: { period } }] }], activeId: "v1" }),
@@ -127,13 +127,7 @@ async function withOwnerPay(metric: string, period: string): Promise<{ text: str
   const root = createRoot(container);
   try {
     await act(() => root.render(React.createElement(MetricsBoard, { data: metricsData(), initial: { mode: "local" }, userId: "u1" })));
-    const box = [...container.querySelectorAll("label")].find((l) => /Include owner pay/.test(l.textContent ?? ""))?.querySelector("input");
-    assert.ok(box, "the card has an Include owner pay switch");
-    assert.equal((box as unknown as HTMLInputElement).checked, false, "off by default: the owners are not paid");
-    await act(async () => {
-      (box as unknown as HTMLInputElement).click();
-    });
-    return { text: text(container.innerHTML), html: container.innerHTML, checked: (box as unknown as HTMLInputElement).checked };
+    return await use(container);
   } finally {
     await act(() => root.unmount());
     container.remove();
@@ -141,12 +135,25 @@ async function withOwnerPay(metric: string, period: string): Promise<{ text: str
   }
 }
 
+/** The card with its "Include owner pay" switch pressed; returns the page's text and HTML. */
+const withOwnerPay = (metric: string, period: string): Promise<{ text: string; html: string; checked: boolean }> =>
+  mounted(metric, period, async (container) => {
+    const box = [...container.querySelectorAll("label")].find((l) => /Include owner pay/.test(l.textContent ?? ""))?.querySelector("input");
+    assert.ok(box, "the card has an Include owner pay switch");
+    assert.equal(box.checked, false, "off by default: the owners are not paid");
+    await act(async () => {
+      box.click();
+    });
+    return { text: text(container.innerHTML), html: container.innerHTML, checked: box.checked };
+  });
+
 // ---- Weekly LER ---------------------------------------------------------------------------
 
 test("weekly LER: one line without owner pay, on Labor vs target's weeks, sales and labor", () => {
   const html = render("weekly_ler", "8w");
   const t = text(html);
   // The last week over is Oct 27 (Nov 3 is in progress): 5,000 x 0.75 / 2,200.
+  // The feed's own 500 of concessions that Sunday is not added on top.
   assert.match(t, /LER, last full week 1\.70 week of Oct 27/);
   assert.match(t, /Sales that week \$5,000/);
   assert.match(t, /Gross profit \(estimate\) \$3,750 COGS 25\.0%/);
@@ -160,7 +167,7 @@ test("weekly LER says owner pay is left out and how the switch adds it, and that
   const t = text(render("weekly_ler", "8w"));
   assert.match(t, /LER = gross profit \/ labor\. Owner pay is left out, since the owners are not paid; the switch adds it at \$1,476 a week/);
   assert.match(t, /Weeks run Sunday to Saturday, the same weeks as Labor vs target/);
-  assert.match(t, /marketing work included/);
+  assert.match(t, /marketing work, training and concession crews included/);
 });
 
 test("weekly LER with the switch on adds owner pay to the labor: tile, labor and chart", async () => {
@@ -207,14 +214,26 @@ test("last closed month with the switch on: LER with owner pay", async () => {
 
 // ---- Labour ---------------------------------------------------------------------------------
 
-test("the labour card: Sunday weeks, catering and marketing hours together, hourly $ across all three kinds of work", () => {
+test("the labour card: Sunday weeks, catering, marketing, training and concessions hours together, hourly $ across every kind of work", () => {
   const html = render("labour", "4w");
   const t = text(html);
   assert.match(t, /In-store hours, last full week 20 h week of Oct 27/);
-  assert.match(t, /Catering and marketing hours 8 h 5 h catering, 3 h marketing/);
-  assert.match(t, /Hourly labour \$, last full week \$540 hourly staff only/);
-  assert.match(html, /aria-label="Clocked hours by week: in-store, catering and marketing/);
-  assert.match(t, /In-store Catering Marketing/);
+  assert.match(t, /Catering, marketing, training and concessions hours 21 h 5 h catering, 3 h marketing, 6 h training, 7 h concessions/);
+  assert.match(t, /Hourly labour \$, last full week \$735 hourly staff only/);
+  assert.match(html, /aria-label="Clocked hours by week: in-store, catering, marketing, training and concessions/);
+  assert.match(t, /In-store Catering Marketing Training Concessions/);
+});
+
+test("the labour card's Show numbers list each week's concessions hours and $ beside the other work", async () => {
+  const t = await mounted("labour", "4w", async (container) => {
+    for (const b of [...container.querySelectorAll("button")].filter((x) => x.textContent === "Show numbers"))
+      await act(async () => {
+        b.click();
+      });
+    return text(container.innerHTML);
+  });
+  assert.match(t, /Oct 27 20 h 5 h 3 h 6 h 7 h /);
+  assert.match(t, /Oct 27 \$450\.00 \$60\.00 \$30\.00 \$90\.00 \$105\.00 /);
 });
 
 test("sales per scooper-hour is Labor vs target's in-store + delivery for the same Sunday week, over in-store hours", () => {
@@ -231,9 +250,9 @@ test("sales per scooper-hour is Labor vs target's in-store + delivery for the sa
 test("the labour card has no Labour % chart, and says how a punch's work is decided", () => {
   const t = text(render("labour", "4w"));
   assert.doesNotMatch(t, /Labour %/);
-  assert.match(t, /Weeks run Sunday to Saturday, as the schedule does/);
-  assert.match(t, /A punch counts by its shift: a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is catering; everything else is in-store\./);
-  assert.match(t, /A punch with no shift is in-store, except the part that overlaps the same person's catering or marketing shift that has no punch of its own\./);
+  assert.match(t, /Weeks run Sunday to Saturday and are named by their Sunday/);
+  assert.match(t, /A punch counts by its shift: a Training shift is training and a Concessions shift is concessions; otherwise a Marketing shift or any shift on a marketing deal is marketing; otherwise a Catering shift is catering; everything else is in-store\./);
+  assert.match(t, /A punch with no shift is in-store, except the part that overlaps the same person's catering, marketing, training or concessions shift that has no punch of its own\./);
   assert.match(t, /1 punch still open and not counted\./);
 });
 
@@ -247,5 +266,5 @@ test("the widget catalog, shown at the top of each card, describes it by the 202
   assert.match(METRICS.labour.blurb, /marketing/);
   assert.doesNotMatch(METRICS.labor_vs_target.blurb, /catering work left out|in-store sales|all-in target/);
   assert.match(METRICS.labor_vs_target.blurb, /payroll target/);
-  assert.match(text(render("labour", "4w")), /Labour: hours and sales per scooper-hour Clocked hours by week, in-store, catering and marketing/);
+  assert.match(text(render("labour", "4w")), /Labour: hours and sales per scooper-hour Clocked hours by week, in-store, catering, marketing, training and concessions/);
 });

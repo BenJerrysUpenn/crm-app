@@ -11,12 +11,17 @@
 //                Archive stamps it and sets active = false; Unarchive clears
 //                it and leaves active false, so the manager ticks On schedule
 //                if the person is back on the floor.
+// Setting active = false, by any path (On schedule, Archive, offboarding),
+// turns the person's upcoming shifts into open shifts (lib/inactiveShifts.ts);
+// the grid still shows a flagged row for anyone inactive who holds a shift.
 // Neither is access: an archived person can still sign in. Access ends only by
 // banning the login (offboarding). Nothing is deleted.
 //
 // Until migration 32 is applied the column is absent: select("*") simply
 // omits the key, so nobody reads as archived, and Archive/Unarchive are
 // refused with ARCHIVE_NEEDS_MIGRATION rather than falling back to active.
+
+import { usableName } from "./profileName.ts";
 
 type Person = { full_name: string | null; archived_at?: string | null };
 
@@ -69,14 +74,15 @@ export function parseArchivedAt(value: unknown, now: Date): Parsed<string | null
 
 /** The name the confirm and the buttons use: the full name, else the email, else "this person". */
 export function archiveName(p: Pick<Person, "full_name">, email: string): string {
-  const name = (p.full_name ?? "").trim();
-  if (name && !name.includes("@")) return name;
-  return email.trim() || "this person";
+  // Same name rule as everywhere else (profileName.usableName: trimmed,
+  // non-email). Here the fallback is the login email, then "this person" —
+  // archiving is a manager action where the email still identifies who.
+  return usableName(p.full_name) ?? (email.trim() || "this person");
 }
 
 /** The question asked before archiving. */
 export function archiveConfirmMessage(name: string): string {
-  return `Archive ${name}? They'll be hidden from the team, schedule and availability. You can unarchive any time.`;
+  return `Archive ${name}? They'll be hidden from the team, schedule and availability, and their upcoming shifts become open shifts. You can unarchive any time.`;
 }
 
 /** Label for the toggle that reveals archived people. */

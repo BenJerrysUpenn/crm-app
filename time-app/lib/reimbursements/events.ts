@@ -129,20 +129,23 @@ export function reasonLabel(r: ReasonFields): string {
   return `Catering Event: ${r.event_label ?? "(event not recorded)"}`;
 }
 
-type Live = { id: number; deal_id: number | null; status: string; full_name: string | null; miles: number | string };
+type Live = { id: number; deal_id: number | null; status: string; full_name: string | null; miles: number | string; ride_fare_cents: number };
+
+/** Another live reimbursement on the same Catering Event: its miles, or the fare of a ride. */
+export type AlsoOnEvent = { full_name: string | null; miles: number; ride_fare_cents: number };
 
 /**
  * For each reimbursement on a Catering Event, the other live ones on the same
- * event (ruling 24): two people may each have driven, so the queue shows it
+ * event (ruling 24): two people may each have travelled, so the queue shows it
  * and never blocks it. A Rejected one is not live.
  */
-export function alsoOnSameEvent(items: Live[]): Map<number, { full_name: string | null; miles: number }[]> {
+export function alsoOnSameEvent(items: Live[]): Map<number, AlsoOnEvent[]> {
   const live = items.filter((i) => i.deal_id != null && i.status !== "rejected");
-  const out = new Map<number, { full_name: string | null; miles: number }[]>();
+  const out = new Map<number, AlsoOnEvent[]>();
   for (const i of live) {
     const others = live
       .filter((o) => o.id !== i.id && o.deal_id === i.deal_id)
-      .map((o) => ({ full_name: o.full_name, miles: Number(o.miles) }));
+      .map((o) => ({ full_name: o.full_name, miles: Number(o.miles), ride_fare_cents: o.ride_fare_cents }));
     if (others.length) out.set(i.id, others);
   }
   return out;

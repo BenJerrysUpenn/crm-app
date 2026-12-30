@@ -36,6 +36,11 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   if (pathname.startsWith("/offers/")) {
     return NextResponse.next();
   }
+  // The privacy page our cold emails link to (app/privacy/route.ts): read by
+  // people who are not CRM users. Exact path only.
+  if (pathname === "/privacy") {
+    return NextResponse.next();
+  }
   // Open and click tracking (docs/tracking.md) is public for the same reason:
   // the pixel is fetched by a mail client or image proxy and the link by
   // whoever got the mail, none of them CRM users; the signed token is the

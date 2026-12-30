@@ -20,17 +20,21 @@ import { arSummary, cateringByDay, suspectDeals, type ArSummary, type DealRow } 
 import { labourByWeek, type LabourWeek, type PersonRow, type PunchRow } from "./labour.ts";
 import { forwardCatering, type ForwardDay, type ShiftRow } from "./forward.ts";
 import { leadsByWeek, outreachByWeek, quoteToBooking, type LeadWeek, type OutreachEventRow, type OutreachWeek, type QuoteCohort } from "./funnel.ts";
-import { MONTHS, MONTHS_AHEAD, WEEKS } from "./series.ts";
+import { MONTHS, MONTHS_AHEAD, WEEKS, periodCount } from "./series.ts";
+import { METRICS } from "./widgets.ts";
 import type { SalesTargetRow } from "./targets.ts";
 import { parseCash, parseClosedMonth, parseDaily, type ClosedMonth, type DailySnapshot } from "./feed.ts";
-import { laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type LaborTargetWeek, type SalesDayRow } from "./laborTarget.ts";
+import { closedDaysIn, laborVsTarget, laborWindow, type LaborDayRow, type LaborTargetInputs, type LaborTargetWeek, type SalesDayRow } from "./laborTarget.ts";
 import { defaultLaborRange, laborWeekStarts, type WeekRange } from "./weekRange.ts";
+import type { ClosedDateRange, StoreHoursException } from "@/lib/coverage";
 import { loadBoard } from "@/lib/controlBoard/load";
 import { isMarketingDeal } from "@/lib/controlBoard/schedule";
-import { laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import { eventsInForce, laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import type { ConcessionEventRow } from "@/lib/controlBoard/planningInputs";
 import { nyMidnight, paged } from "./supabaseReads";
 import { loadLaborPlanningRows, planningInputsFrom, type LaborPlanningRows } from "./laborPlanningLoad";
 import { PASS_RUN_COLUMNS, parsePassRun, type PassRun } from "./passHistory.ts";
+import { queueDaysFrom, type QueueDayRow } from "./queueQuality.ts";
 
 /** What the page's data spans on `today`: the weeks and months behind it, and the days from the first of those months to the end of the last month ahead. */
 function metricsWindow(today: string): { weeks: string[]; months: string[]; from: string; to: string } {
@@ -64,8 +68,23 @@ export type MetricsInputs = {
   feed: FeedInputs;
   /** The bookkeeping pass history (bj-finance #937, migration 56). */
   passRuns: PassRunsData;
+  /** The queue tiles' counts (withers-ventures-home #881, crm/021). */
+  queueDays: QueueDaysData;
   problems: string[];
 };
+
+/**
+ * public.metric_queue_days (crm/021) as read: not set up yet, unreadable, or
+ * its rows from `from` on. The longest period the card offers, 90 days, is
+ * read once; a card set to 30 days slices it.
+ */
+export type QueueDaysData =
+  | { status: "not_enabled" }
+  | { status: "unreadable"; message: string }
+  | { status: "ok"; from: string; rows: QueueDayRow[] };
+
+/** The longest period the queue card offers: what the page reads. */
+export const QUEUE_DAYS_PERIOD = Math.max(...METRICS.queue_quality.periods.map(periodCount));
 
 /** public.bookkeeping_pass_runs as read: not set up yet, unreadable, or the runs of the last few months. */
 export type PassRunsData =
@@ -124,6 +143,7 @@ export type MetricsData = {
   laborPlanning: LaborPlanning | null;
   feed: FeedData;
   passRuns: PassRunsData;
+  queueDays: QueueDaysData;
   problems: string[];
 };
 
@@ -144,7 +164,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
     }
   }
 
-  const [byEvent, byCreated, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns] = await Promise.all([
+  const [byEvent, byCreated, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, queueDays] = await Promise.all([
     attempt("catering deals", () =>
       paged<DealRow>(() =>
         supabase.from("deals").select(DEAL_COLUMNS).gte("event_date", dealsFrom(today)).lte("event_date", `${lastDay}T23:59:59`).order("id"),
@@ -198,6 +218,7 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
     attempt("labor hours planning", () => loadLaborPlanningRows(supabase, today)),
     loadFeed(supabase, addDays(today, -95), addMonths(today, -13)),
     loadPassRuns(supabase, addDays(today, -95)),
+    loadQueueDays(supabase, queueDaysFrom(today, QUEUE_DAYS_PERIOD)),
   ]);
 
   let deals: DealRow[] | null = null;
@@ -209,35 +230,47 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
 
   if (laborPlanning) problems.push(...laborPlanning.problems);
 
-  return { today, deals, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, problems };
+  return { today, deals, stageEvents, punches, shifts, people, outreach, targets, laborTarget, laborPlanning, feed, passRuns, queueDays, problems };
 }
 
 /**
  * Labor vs target (bj-finance #696): public.labor_daily_actuals (migration
  * 46) and public.sales_daily_in_store (migration 41, with its delivery
  * column, migration 61) over the weeks on offer, with each day's catering
- * split (migration 59) and marketing split (migration 60), and the control
- * board's settings, salaries and fixed-payroll people (loadBoard, the same
+ * split (migration 59), marketing split (migration 60), training split
+ * (migration 62) and concessions split (migration 65), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
  * reads the Targets tab makes). Any of them failing fails the card: a target
  * without its actuals, or the reverse, is not shown. Catering sales come
- * from the deals the page already reads (buildMetricsData).
+ * from the deals the page already reads (buildMetricsData). The days the shop
+ * was shut (closed store_hours_exceptions and "Business closed" notes) put
+ * their salaried pay beside each week's bar, not in it (Alina, 2026-12-09).
+ * Concession events (migration 47; none before it) are read beside the store,
+ * their net sales on their days, as each stands today: the actual once
+ * entered, else the estimate (Alina, 2026-12-26).
  */
 async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise<Omit<LaborTargetInputs, "today" | "catering">> {
   const { from, to } = laborWindow(today);
-  const [labor, sales, board] = await Promise.all([
+  const [labor, sales, board, exceptions, notes, events] = await Promise.all([
     paged<Record<string, unknown>>(() =>
       supabase
         .from("labor_daily_actuals")
-        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages")
+        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages, training_hours, training_wages, concession_hours, concession_wages")
         .gte("day", from)
         .lte("day", to)
         .order("day"),
     ),
     paged<Record<string, unknown>>(() => supabase.from("sales_daily_in_store").select("day, in_store, delivery").gte("day", from).lte("day", to).order("day")),
     loadBoard(supabase, today),
+    supabase.from("store_hours_exceptions").select("date, label, is_closed").eq("is_closed", true).gte("date", from).lte("date", to),
+    supabase.from("annotations").select("title, start_date, end_date").eq("business_closed", true).lte("start_date", to).gte("end_date", from),
+    supabase.from("concession_events").select("*"),
   ]);
   if (!board.ready) throw new Error(board.reason);
+  if (exceptions.error) throw new Error(`store-hours exceptions: ${exceptions.error.message}`);
+  if (notes.error) throw new Error(`"Business closed" notes: ${notes.error.message}`);
+  if (events.error && !isMissingTable(events.error)) throw new Error(`concession events: ${events.error.message}`);
   return {
+    concessions: eventsInForce((events.data ?? []) as ConcessionEventRow[], today),
     labor: labor.map(
       (r): LaborDayRow => ({
         day: String(r.day),
@@ -249,12 +282,17 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
         catering_wages: r.catering_wages == null ? null : Number(r.catering_wages),
         marketing_hours: r.marketing_hours == null ? null : Number(r.marketing_hours),
         marketing_wages: r.marketing_wages == null ? null : Number(r.marketing_wages),
+        training_hours: r.training_hours == null ? null : Number(r.training_hours),
+        training_wages: r.training_wages == null ? null : Number(r.training_wages),
+        concession_hours: r.concession_hours == null ? null : Number(r.concession_hours),
+        concession_wages: r.concession_wages == null ? null : Number(r.concession_wages),
       }),
     ),
     sales: sales.map((r): SalesDayRow => ({ day: String(r.day), in_store: Number(r.in_store), delivery: r.delivery == null ? null : Number(r.delivery) })),
     settings: board.settings,
     salaries: board.salaries,
     salaried: board.salaried,
+    closedDays: closedDaysIn(from, to, (exceptions.data ?? []) as StoreHoursException[], (notes.data ?? []) as ClosedDateRange[]),
   };
 }
 
@@ -304,6 +342,46 @@ export async function loadPassRuns(supabase: SupabaseClient, from: string): Prom
     if (isMissingTable(error)) return { status: "not_enabled" };
     return { status: "unreadable", message: error?.message ?? String(e) };
   }
+}
+
+/**
+ * The queue tiles' counts (withers-ventures-home #881): public.metric_queue_days
+ * (crm/021), which a manager may call and which reads the closed deviation log
+ * for them. Until crm/021 is applied PostgREST answers that there is no such
+ * function, and the card says it is not set up yet.
+ */
+export async function loadQueueDays(supabase: SupabaseClient, from: string): Promise<QueueDaysData> {
+  try {
+    const { data, error } = await supabase.rpc("metric_queue_days", { p_from: from });
+    if (error) {
+      if (isMissingFunction(error)) return { status: "not_enabled" };
+      return { status: "unreadable", message: error.message };
+    }
+    return { status: "ok", from, rows: parseQueueDayRows(data) };
+  } catch (e) {
+    return { status: "unreadable", message: (e as Error).message };
+  }
+}
+
+/** PostgREST's "no such function" (PGRST202), or Postgres's own (42883). */
+export function isMissingFunction(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+/** The function's rows, keeping only well-formed ones. */
+export function parseQueueDayRows(data: unknown): QueueDayRow[] {
+  if (!Array.isArray(data)) return [];
+  const out: QueueDayRow[] = [];
+  for (const r of data as Record<string, unknown>[]) {
+    const part = r?.part;
+    if (part !== "misses" && part !== "items" && part !== "over_bar") continue;
+    const n = Number(r.n);
+    if (typeof r.name !== "string" || !Number.isFinite(n)) continue;
+    const day = typeof r.day === "string" ? r.day.slice(0, 10) : null;
+    if (part !== "over_bar" && !day) continue;
+    out.push({ part, name: r.name, day, n });
+  }
+  return out;
 }
 
 export function buildFeed(f: FeedInputs): FeedData {
@@ -399,6 +477,7 @@ export function buildMetricsData(inputs: MetricsInputs): MetricsData {
     laborPlanning: inputs.laborPlanning ? laborHoursPlanning(planningInputsFrom(inputs.laborPlanning)) : null,
     feed: buildFeed(inputs.feed),
     passRuns: inputs.passRuns,
+    queueDays: inputs.queueDays,
     problems: inputs.problems,
   };
 }

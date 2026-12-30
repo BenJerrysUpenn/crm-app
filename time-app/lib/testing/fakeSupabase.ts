@@ -83,7 +83,8 @@ export type FakeSupabase = {
   authUpdateError: string | null;
   // Postgres functions callable through rpc(), by name. A test injects one here
   // to stand in for a migration's function; one absent here and from RPC below
-  // answers PGRST202.
+  // answers PGRST202. One that returns a Response answers with it as it is, for
+  // what PostgREST says when the function raises.
   rpc: Record<string, (args: Row) => unknown>;
   // Emails sent through Resend (api.resend.com), oldest first.
   outbox: { to: string; subject: string; text: string }[];
@@ -402,7 +403,7 @@ function represent(rows: Row[], headers: Headers, status: number): Response {
 const DEFAULTS: Record<string, () => Row> = {
   // Migration 37's column defaults.
   travel_reimbursements: () => ({
-    status: "submitted", stops: null, start_at_store: null, end_at_store: null, route_legs: null, tolls_cents: 0, parking_cents: 0,
+    status: "submitted", stops: null, start_at_store: null, end_at_store: null, route_legs: null, tolls_cents: 0, parking_cents: 0, ride_fare_cents: 0,
     mileage_cents_override: null, receipt_paths: [], no_receipt_confirmed: false, rejection_reason: null,
     decided_by: null, decided_at: null, paid_on: null, paid_by: null, receipts_emailed_at: null,
     deal_id: null, event_label: null, event_date: null, reason_note: null,
@@ -437,7 +438,7 @@ const RPC: Record<string, (args: Row, caller: Caller) => Response> = {
     }
     const row = fake.tables.travel_reimbursements?.find((r) => r.id === args.p_id && r.updated_at === args.p_seen_updated_at);
     if (!row) return json(200, null);
-    const column = { mileage: "mileage_cents_override", tolls: "tolls_cents", parking: "parking_cents" }[String(args.p_field)];
+    const column = { mileage: "mileage_cents_override", tolls: "tolls_cents", parking: "parking_cents", ride_fare: "ride_fare_cents" }[String(args.p_field)];
     if (!column) return json(400, { code: "23514", details: null, hint: null, message: "new row violates check constraint" });
     Object.assign(row, { [column]: args.p_new_cents, updated_at: new Date().toISOString() });
     const adjustments = (fake.tables.travel_reimbursement_adjustments ??= []);
@@ -617,7 +618,10 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     // of the module-level RPC functions; otherwise PGRST202, as hosted
     // PostgREST answers before the migration that creates the function.
     const impl = fake.rpc[fn];
-    if (impl) return json(200, impl(JSON.parse(body ?? "{}") as Row));
+    if (impl) {
+      const answer = impl(JSON.parse(body ?? "{}") as Row);
+      return answer instanceof Response ? answer : json(200, answer);
+    }
     const rpc = RPC[fn];
     if (!rpc) {
       return json(404, {
@@ -746,6 +750,8 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     if (table === "metric_views" && hit.some((r) => duplicateViewName(all, { ...r, ...patch }))) return UNIQUE_VIOLATION();
     if (table === "shifts" && hit.some((r) => dealSlotTaken(all, { ...r, ...patch }))) return DEAL_SLOT_VIOLATION();
     for (const r of hit) Object.assign(r, patch);
+    // Without .select() the client asks for return=minimal: no rows come back.
+    if (!headers.get("prefer")?.includes("return=representation")) return new Response(null, { status: 204 });
     return represent(hit, headers, 200);
   }
 

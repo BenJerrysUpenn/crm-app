@@ -3,7 +3,7 @@
 
 import type { StoreHours, StoreHoursException, StoreHoursSeason } from "@/lib/types";
 
-// Sunday-first, matching Date#getDay and the schedule board's week.
+// Sunday-first, matching Date#getDay.
 export const WEEKDAY_NAMES = [
   "Sunday",
   "Monday",

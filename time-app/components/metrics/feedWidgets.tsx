@@ -104,8 +104,8 @@ export function LerWidget({ data, settings }: { data: MetricsData; settings: Wid
       {lerDetail(true)}
       <p>
         Weeks run Sunday to Saturday, the same weeks as Labor vs target. Sales and labor are that card&rsquo;s: in-store, delivery and
-        catering sales (plus concessions when the feed has them); all labor with employer taxes and workers&rsquo; comp, hourly and
-        salaried, marketing work included. Weekly gross profit is an estimate: sales times one less the COGS % of the last three
+        catering sales, with concession sales added; all labor with employer taxes and workers&rsquo; comp, hourly and
+        salaried, marketing work, training and concession crews included. Weekly gross profit is an estimate: sales times one less the COGS % of the last three
         closed months.
       </p>
     </>
@@ -115,7 +115,7 @@ export function LerWidget({ data, settings }: { data: MetricsData; settings: Wid
   if (!data.laborTarget) return <WaitingOnFeed what="Weekly LER needs the Labor vs target numbers, which could not be read." detail={detail} />;
   if (cogs == null) return <WaitingOnFeed what={`${feedGap(data) ?? "The feed has not published the trailing COGS % yet."} Weekly LER needs it.`} detail={detail} />;
   const over = data.laborTarget.weeks.filter((w) => w.end < data.today);
-  const rows = weeklyLer(lastN(over, periodCount(settings.period)), cogs, daily);
+  const rows = weeklyLer(lastN(over, periodCount(settings.period)), cogs);
   const value = (r: (typeof rows)[number]) => (ownerPay ? r.withOwnerPay : r.ler);
   const last = [...rows].reverse().find((r) => value(r) != null);
   return (

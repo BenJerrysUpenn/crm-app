@@ -18,10 +18,12 @@ async function all<T>(
   orderBy: string,
   eq?: [string, string],
   like?: [string, string],
+  isNull?: string,
 ): Promise<T[]> {
   let head = supabase.from(table).select("*", { count: "exact", head: true });
   if (eq) head = head.eq(eq[0], eq[1]);
   if (like) head = head.like(like[0], like[1]);
+  if (isNull) head = head.is(isNull, null);
   const { count, error } = await head;
   if (error) throw error;
   const n = count ?? 0;
@@ -31,6 +33,7 @@ async function all<T>(
       let q = supabase.from(table).select(columns);
       if (eq) q = q.eq(eq[0], eq[1]);
       if (like) q = q.like(like[0], like[1]);
+      if (isNull) q = q.is(isNull, null);
       return q.order(orderBy, { ascending: true }).range(i * PAGE, i * PAGE + PAGE - 1);
     }),
   );
@@ -40,6 +43,22 @@ async function all<T>(
     rows.push(...((r.data ?? []) as T[]));
   }
   return rows;
+}
+
+/** Every open, or every click, a person made (docs/tracking.md): one row per
+ * pixel fetch or click, without the ones Catering-Manager marked as a
+ * machine's by writing the reason to `detail.machine`. */
+async function personHits(supabase: SupabaseClient, event: HitRow["event"]): Promise<HitRow[]> {
+  const rows = await all<Omit<HitRow, "event"> & { id: number }>(
+    supabase,
+    "outreach_events",
+    "id,prospect_id,tracking_id:detail->>tracking_id",
+    "id",
+    ["event", event],
+    undefined,
+    "detail->>machine",
+  );
+  return rows.map(({ prospect_id, tracking_id }) => ({ prospect_id, tracking_id, event }));
 }
 
 /** No outreach data: what a screen renders when the load fails. */
@@ -69,7 +88,7 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
       "id,contact_email,event_type,stage,event_date,created_at,last_outbound_at,source",
       "id",
     ),
-    // v5: the send history. One row per email sent; `template` says which,
+    // The send history. One row per email sent; `template` says which,
     // and a tracked send's `tracking_id` ties its opens and clicks to it.
     all<SentRow & { id: number }>(
       supabase,
@@ -78,21 +97,8 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
       "id",
       ["event", "sequenced"],
     ),
-    // Opens and clicks (docs/tracking.md): one row per pixel fetch / click.
-    all<Omit<HitRow, "event"> & { id: number }>(
-      supabase,
-      "outreach_events",
-      "id,prospect_id,tracking_id:detail->>tracking_id",
-      "id",
-      ["event", "opened"],
-    ),
-    all<Omit<HitRow, "event"> & { id: number }>(
-      supabase,
-      "outreach_events",
-      "id,prospect_id,tracking_id:detail->>tracking_id",
-      "id",
-      ["event", "clicked"],
-    ),
+    personHits(supabase, "opened"),
+    personHits(supabase, "clicked"),
     all<{ email: string | null }>(supabase, "outreach_suppression", "id,email", "id"),
     supabase.from("outreach_blocked_providers").select("domain"),
     supabase.from("outreach_mailboxes").select("address,daily_allowance,frozen"),
@@ -104,10 +110,7 @@ export async function loadRawData(supabase: SupabaseClient): Promise<RawData> {
     prospects: prospects.map((p) => ({ ...p, cake_lead_status: cakeLead.has(p.id) })),
     deals,
     sent: sent.map(({ prospect_id, template, tracking_id, sent_at }) => ({ prospect_id, template, tracking_id, sent_at })),
-    hits: [
-      ...opened.map(({ prospect_id, tracking_id }) => ({ prospect_id, tracking_id, event: "opened" as const })),
-      ...clicked.map(({ prospect_id, tracking_id }) => ({ prospect_id, tracking_id, event: "clicked" as const })),
-    ],
+    hits: [...opened, ...clicked],
     suppressedEmails: suppression.map((s) => s.email).filter((e): e is string => !!e),
     blockedDomains: (blocked.data ?? []).map((b: { domain: string }) => b.domain),
     mailboxes: (mailboxes.data ?? []) as MailboxRow[],

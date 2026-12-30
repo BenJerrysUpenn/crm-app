@@ -2,12 +2,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notify, emailForUser } from "@/lib/notify";
 import { getSettings } from "@/lib/settings";
 import { fmtTime } from "@/lib/format";
+import { alertName } from "@/lib/profileName";
 import { clockoutReminderDue, shiftEndForEntry } from "@/lib/clockoutReminder";
 import { sendShiftDigests } from "@/lib/shiftNotice";
 import { sendAvailabilityDigest } from "@/lib/availabilityNotice";
 import type { TimeEntry } from "@/lib/types";
 import { NextResponse } from "next/server";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { inactiveIdsAmong } from "@/lib/inactiveShifts";
 
 export const dynamic = "force-dynamic";
 // force-dynamic alone does not stop Next caching the fetches this route makes
@@ -75,6 +77,29 @@ async function alreadySent(
   return !!data;
 }
 
+// notify() never throws on a refused email or text: it reports the channels
+// that failed. The route answers 200 either way, so every failure is collected
+// here and named in `alertError` (a key ending in "Error", which bj-clockin-cron
+// reads as a failed run), so a dead Resend key or Twilio account fails the run.
+type Alert = Parameters<typeof notify>[0];
+async function sendAlert(failures: string[], label: string, ref: string, args: Alert) {
+  try {
+    const res = await notify(args);
+    if (res.failed.length) failures.push(`${label} ${ref}: ${res.failed.join(" and ")} not sent`);
+  } catch (e) {
+    failures.push(`${label} ${ref}: ${e}`);
+  }
+}
+
+async function withoutInactive<T extends { employee_id: unknown }>(
+  supabase: ReturnType<typeof createAdminClient>,
+  rows: T[],
+): Promise<T[]> {
+  const inactive = await inactiveIdsAmong(supabase, rows.map((r) => r.employee_id as string | null));
+  if (!inactive) return rows;
+  return rows.filter((r) => !inactive.has(r.employee_id as string));
+}
+
 export async function GET(request: Request) {
   if (!authorized(request))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -88,7 +113,7 @@ export async function GET(request: Request) {
   // at least the (shorter) employee grace old.
   const lower = sinceISO;
   const upper = new Date(now - settings.employee_clockin_grace_min * 60000).toISOString();
-  const { data: shifts, error } = await supabase
+  const { data: shiftRows, error } = await supabase
     .from("shifts")
     .select("id, employee_id, starts_at, ends_at, position, profiles(full_name, phone)")
     .eq("published", true)
@@ -96,12 +121,18 @@ export async function GET(request: Request) {
     .gte("starts_at", lower)
     .lte("starts_at", upper);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // A shift still assigned to someone who is no longer on the schedule is
+  // effectively open: nobody is told they missed it (lib/inactiveShifts.ts).
+  // If the lookup fails nothing is dropped, so a bad read never silences a
+  // real person's alert.
+  const shifts = await withoutInactive(supabase, shiftRows ?? []);
 
   const flaggedEmp: number[] = [];
   const flaggedMgr: number[] = [];
   // Shifts we couldn't check because a read failed. Nobody is alerted for
   // these; they show up in the cron log so a broken read is visible.
   const unreadable: number[] = [];
+  const alertFailures: string[] = [];
 
   // Managers (loaded once).
   const { data: managers } = await supabase
@@ -109,7 +140,7 @@ export async function GET(request: Request) {
     .select("id, phone")
     .in("role", MANAGER_ROLES);
 
-  for (const s of shifts ?? []) {
+  for (const s of shifts) {
     const startMs = new Date(s.starts_at).getTime();
     const minsLate = (now - startMs) / 60000;
 
@@ -125,7 +156,7 @@ export async function GET(request: Request) {
     }
 
     const prof = (s as any).profiles;
-    const name = prof?.full_name ?? "Employee";
+    const name = alertName(prof?.full_name);
 
     // Employee nudge once the employee grace has passed.
     if (
@@ -133,14 +164,14 @@ export async function GET(request: Request) {
       !(await alreadySent(supabase, "missed_clockin", s.employee_id as string, s.id as number, sinceISO))
     ) {
       const email = await emailForUser(s.employee_id as string);
-      await notify({
+      await sendAlert(alertFailures, "missed clock-in nudge", `shift #${s.id}`, {
         userId: s.employee_id as string,
         type: "missed_clockin",
         title: "You're not clocked in",
         body: `Your ${fmtTime(s.starts_at)} shift started and you haven't clocked in. (shift #${s.id})`,
         phone: prof?.phone ?? null,
         email,
-      }).catch(() => {});
+      });
       flaggedEmp.push(s.id as number);
     }
 
@@ -150,14 +181,14 @@ export async function GET(request: Request) {
       for (const m of managers ?? []) {
         if (await alreadySent(supabase, "missed_clockin", m.id, s.id as number, sinceISO)) continue;
         const mEmail = await emailForUser(m.id);
-        await notify({
+        await sendAlert(alertFailures, "manager escalation", `shift #${s.id}`, {
           userId: m.id,
           type: "missed_clockin",
           title: "Missed clock-in",
           body: `${name} hasn't clocked in for the ${fmtTime(s.starts_at)} shift. (shift #${s.id})`,
           phone: m.phone ?? null,
           email: mEmail,
-        }).catch(() => {});
+        });
         told = true;
       }
       if (told) flaggedMgr.push(s.id as number);
@@ -166,25 +197,26 @@ export async function GET(request: Request) {
 
   // ---- Pre-shift reminders: shifts starting within the reminder lead time ----
   const reminded: number[] = [];
-  const { data: soon } = await supabase
+  const { data: soonRows } = await supabase
     .from("shifts")
     .select("id, employee_id, starts_at, ends_at, position, profiles(full_name, phone)")
     .eq("published", true)
     .not("employee_id", "is", null)
     .gte("starts_at", new Date(now).toISOString())
     .lte("starts_at", new Date(now + settings.shift_reminder_lead_min * 60000).toISOString());
-  for (const s of soon ?? []) {
+  const soon = await withoutInactive(supabase, soonRows ?? []);
+  for (const s of soon) {
     if (await alreadySent(supabase, "shift_reminder", s.employee_id as string, s.id as number, sinceISO)) continue;
     const prof = (s as any).profiles;
     const email = await emailForUser(s.employee_id as string);
-    await notify({
+    await sendAlert(alertFailures, "pre-shift reminder", `shift #${s.id}`, {
       userId: s.employee_id as string,
       type: "shift_reminder",
       title: "Shift starting soon",
       body: `Your ${fmtTime(s.starts_at)} shift${s.position ? " (" + s.position + ")" : ""} starts soon. Don't forget to clock in. (shift #${s.id})`,
       phone: prof?.phone ?? null,
       email,
-    }).catch(() => {});
+    });
     reminded.push(s.id as number);
   }
 
@@ -217,14 +249,14 @@ export async function GET(request: Request) {
 
     const prof = (raw as any).profiles;
     const email = await emailForUser(entry.employee_id);
-    await notify({
+    await sendAlert(alertFailures, "clock-out reminder", `entry #${entry.id}`, {
       userId: entry.employee_id,
       type: "clockout_reminder",
       title: "Still clocked in?",
       body: `Your shift ended at ${fmtTime(shiftEndsAt)} and you're still clocked in. If you've left, open Withers Time and clock out. (entry #${entry.id})`,
       phone: prof?.phone ?? null,
       email,
-    }).catch(() => {});
+    });
     await supabase
       .from("time_entries")
       .update({ clockout_reminder_sent_at: new Date(now).toISOString() })
@@ -257,8 +289,14 @@ export async function GET(request: Request) {
     .lt("created_at", new Date(now - 30 * 24 * 3600000).toISOString());
 
   return NextResponse.json({
-    checked: shifts?.length ?? 0,
+    checked: shifts.length,
     unreadable,
+    // Keys ending in "Error" are what bj-clockin-cron (droplet/clockin_cron.sh)
+    // treats as a failed run, so these two make the journal say so.
+    ...(alertFailures.length ? { alertError: alertFailures.join("; ") } : {}),
+    ...(unreadable.length
+      ? { unreadableError: `could not read time entries for shift ${unreadable.map((n) => "#" + n).join(", ")}` }
+      : {}),
     flaggedEmployee: flaggedEmp,
     flaggedManager: flaggedMgr,
     reminded,

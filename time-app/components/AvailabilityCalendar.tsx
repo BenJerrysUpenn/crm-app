@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import AvailabilityForm from "./AvailabilityForm";
 import Modal from "./Modal";
 import { useUndo } from "./UndoProvider";
 import { send } from "@/lib/undo";
 import type { Availability } from "@/lib/types";
-import { defaultRepeatUntil, parseRepeatUntil, shortDate, weeklyRowApplies } from "@/lib/repeatUntil";
+import { shortDate, weeklyRowApplies } from "@/lib/repeatUntil";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -35,19 +36,6 @@ function addMonth(monthKey: string, n: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-type Draft = {
-  date: string;
-  kind: "unavailable" | "preferred";
-  allDay: boolean;
-  start: string;
-  end: string;
-  repeats: boolean;
-  // The last date a weekly block repeats on (lib/repeatUntil.ts). Required
-  // when it repeats; starts three months from today.
-  until: string;
-  note: string;
-};
-
 export default function AvailabilityCalendar({
   monthKey,
   gridStart,
@@ -67,10 +55,8 @@ export default function AvailabilityCalendar({
 }) {
   const router = useRouter();
   const { record } = useUndo();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [addDate, setAddDate] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Availability | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
 
   const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
 
@@ -89,46 +75,7 @@ export default function AvailabilityCalendar({
   }
 
   function openAdd(date: string) {
-    if (isLocked(date)) return;
-    setErr(null);
-    setDraft({ date, kind: "unavailable", allDay: false, start: "09:00", end: "17:00", repeats: false, until: defaultRepeatUntil(today), note: "" });
-  }
-
-  async function save() {
-    if (!draft) return;
-    // The server's own check (lib/repeatUntil.ts), asked here first.
-    const until = draft.repeats ? parseRepeatUntil(draft.until, today) : null;
-    if (until && !until.ok) {
-      setErr(until.error);
-      return;
-    }
-    setBusy(true);
-    setErr(null);
-    const payload: Record<string, unknown> = {
-      is_available: true,
-      preference: draft.kind === "unavailable" ? "unavailable" : "preferred",
-      start_time: draft.allDay ? null : draft.start + ":00",
-      end_time: draft.allDay ? null : draft.end + ":00",
-      note: draft.note || null,
-      status: "approved",
-    };
-    if (draft.repeats) {
-      payload.weekday = weekdayOf(draft.date);
-      payload.repeat_until = draft.until;
-    } else payload.specific_date = draft.date;
-
-    const res = await fetch("/api/availability", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setErr((await res.json().catch(() => ({}))).error ?? "Save failed.");
-      return;
-    }
-    setDraft(null);
-    router.refresh();
+    if (!isLocked(date)) setAddDate(date);
   }
 
   // Remove, as an undo step: Undo adds the same entry back (a new id), Redo
@@ -143,7 +90,7 @@ export default function AvailabilityCalendar({
         end_time: row.end_time,
         note: row.note,
         status: row.status,
-        ...(row.specific_date ? { specific_date: row.specific_date } : { weekday: row.weekday, repeat_until: row.repeat_until ?? null }),
+        ...(row.specific_date ? { specific_date: row.specific_date } : { weekday: row.weekday, repeat_from: row.repeat_from ?? null, repeat_until: row.repeat_until ?? null }),
       };
       const when = row.specific_date ? shortDate(row.specific_date) : `every ${DOW[row.weekday ?? 0]}`;
       let id = row.id;
@@ -227,62 +174,13 @@ export default function AvailabilityCalendar({
         </div>
       </div>
 
-      {draft && (
-        <Modal onClose={() => setDraft(null)} className="max-w-md space-y-4">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
-            Add preference — {new Date(draft.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-          </h2>
-
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-              <input type="radio" checked={draft.kind === "unavailable"} onChange={() => setDraft({ ...draft, kind: "unavailable" })} /> I&apos;m unavailable to work
-            </label>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-              <input type="radio" checked={draft.kind === "preferred"} onChange={() => setDraft({ ...draft, kind: "preferred" })} /> I prefer to work
-            </label>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input type="checkbox" checked={draft.allDay} onChange={(e) => setDraft({ ...draft, allDay: e.target.checked })} /> All day
-          </label>
-
-          {!draft.allDay && (
-            <div className="flex items-center gap-2">
-              <input type="time" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1.5 text-slate-900 dark:text-slate-100" />
-              <span className="text-slate-500">–</span>
-              <input type="time" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1.5 text-slate-900 dark:text-slate-100" />
-            </div>
-          )}
-
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input type="checkbox" checked={draft.repeats} onChange={(e) => setDraft({ ...draft, repeats: e.target.checked })} /> Repeats every {DOW[weekdayOf(draft.date)]}
-          </label>
-
-          {draft.repeats && (
-            <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-              Until
-              <input
-                type="date"
-                required
-                value={draft.until}
-                min={today}
-                onChange={(e) => setDraft({ ...draft, until: e.target.value })}
-                className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1.5 text-slate-900 dark:text-slate-100"
-              />
-              <span className="text-xs text-slate-500">the last {DOW[weekdayOf(draft.date)]} it applies</span>
-            </label>
-          )}
-
-          <label className="block text-xs text-slate-600 dark:text-slate-400">Note
-            <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} className="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1.5 text-slate-900 dark:text-slate-100" />
-          </label>
-
-          {err && <div className="text-sm text-rose-400">{err}</div>}
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setDraft(null)} className="px-3 py-1.5 text-sm rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
-            <button onClick={save} disabled={busy} className="px-3 py-1.5 text-sm rounded-md bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400 disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
-          </div>
-        </Modal>
+      {addDate && (
+        <AvailabilityForm
+          date={addDate}
+          today={today}
+          onClose={() => setAddDate(null)}
+          onSaved={() => { setAddDate(null); router.refresh(); }}
+        />
       )}
 
       {viewing && (
@@ -292,7 +190,7 @@ export default function AvailabilityCalendar({
           </h2>
           <div className="text-sm text-slate-700 dark:text-slate-300">
             {viewing.weekday !== null
-              ? `Every ${DOW[viewing.weekday]}${viewing.repeat_until ? ` until ${shortDate(viewing.repeat_until)}` : " (no end date)"}`
+              ? `Every ${DOW[viewing.weekday]}${viewing.repeat_from ? ` from ${shortDate(viewing.repeat_from)}` : ""}${viewing.repeat_until ? ` until ${shortDate(viewing.repeat_until)}` : " (no end date)"}`
               : new Date((viewing.specific_date ?? "") + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
             {" · "}
             {viewing.start_time ? `${fmtT(viewing.start_time)}–${fmtT(viewing.end_time)}` : "all day"}

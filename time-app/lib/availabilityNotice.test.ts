@@ -14,7 +14,7 @@
 //     reminder picks them. notif_prefs availability_change or email switched
 //     off means no email.
 //   * Not counted: time-off requests (their own alert), a save that changes
-//     nothing, a manager removing someone else's block. A scheduler is not
+//     nothing, a manager adding or removing someone else's block. A scheduler is not
 //     told of their own changes.
 //
 // Stand-in Supabase: lib/testing/fakeSupabase.ts. Time: node:test's mock Date.
@@ -172,6 +172,46 @@ test("at 8pm each scheduler gets one email: who changed their availability, and 
   assert.deepEqual(db.rows("availability_notices"), []);
 });
 
+test("an email that goes out late leaves out the dates already gone by", async () => {
+  await addDay("2026-10-13");
+  await addDay("2026-10-20");
+  as(JO);
+  await addDay("2026-10-12");
+
+  // No tick reaches 8pm until the 14th: the 12th and 13th are past by then.
+  await tick(edt("2026-10-14", "20:00"));
+
+  assert.deepEqual(mail(OWNER).map((m) => m.text), ["Availability changes\n\nSam Lee: Tue, Oct 20"]);
+  assert.deepEqual(db.rows("availability_notices"), []);
+});
+
+test("a late email still lists the weekdays someone changed, beside dates gone by", async () => {
+  await addDay("2026-10-12");
+  await addWeekly(2);
+
+  await tick(edt("2026-10-14", "20:00"));
+
+  assert.deepEqual(mail(OWNER).map((m) => m.text), ["Availability changes\n\nSam Lee: every Tuesday"]);
+});
+
+test("when every change is to a day gone by, nobody is emailed and the queue is still cleared", async () => {
+  await addDay("2026-10-12");
+  as(JO);
+  await addDay("2026-10-13");
+
+  const out = await tick(edt("2026-10-14", "20:00"));
+
+  assert.deepEqual(db.outbox, []);
+  assert.deepEqual(out.availabilityDigest, []);
+  assert.deepEqual(db.rows("availability_notices"), []);
+});
+
+test("a change to a date that is today still counts", async () => {
+  await addDay("2026-10-08");
+  await tick(edt("2026-10-08", "20:00"));
+  assert.deepEqual(mail(OWNER).map((m) => m.text), ["Availability changes\n\nSam Lee: Thu, Oct 8"]);
+});
+
 test("the schedulers are the owners and the managers on the schedule; archived, banned and staff are left out", async () => {
   await addDay("2026-10-13");
   await tick(edt("2026-10-08", "20:00"));
@@ -223,6 +263,14 @@ test("the cron answer names only the schedulers the email actually reached", asy
 
 test("someone with no name on file is still listed, as such", async () => {
   db.tables.profiles.find((p) => p.id === SAM)!.full_name = null;
+  await addDay("2026-10-13");
+  assert.equal(db.rows("notifications")[0].body, "An employee changed their availability: Tue, Oct 13.");
+  await tick(edt("2026-10-08", "20:00"));
+  assert.equal(mail(OWNER)[0].text, "Availability changes\n\nSomeone with no name on file: Tue, Oct 13");
+});
+
+test("a login email sitting in the name never reaches the bell or the digest (bj-finance #468)", async () => {
+  db.tables.profiles.find((p) => p.id === SAM)!.full_name = "sam2@example.com";
   await addDay("2026-10-13");
   assert.equal(db.rows("notifications")[0].body, "An employee changed their availability: Tue, Oct 13.");
   await tick(edt("2026-10-08", "20:00"));
@@ -338,6 +386,20 @@ test("weekly blocks saved with only the repeat-until date moved: every weekday t
   assert.equal(mail(OWNER)[0].text, "Availability changes\n\nSam Lee: every Monday · every Wednesday");
 });
 
+test("weekly blocks saved over one that had not started yet: that weekday changed", async () => {
+  // The same hours and end, but the saved row now starts today, not on Nov 2.
+  db.tables.availability.push(
+    { id: 1, employee_id: SAM, specific_date: null, weekday: 1, start_time: "12:00:00", end_time: "17:00:00", is_available: true, status: "approved", preference: "available", repeat_from: "2026-11-02", repeat_until: "2027-01-08" },
+  );
+  const res = await recurring.PUT(
+    req("PUT", { repeat_until: "2027-01-08", blocks: [{ weekday: 1, start_time: "12:00:00", end_time: "17:00:00" }] }),
+    noParams,
+  );
+  assert.equal(res.status, 200);
+  await tick(edt("2026-10-08", "20:00"));
+  assert.equal(mail(OWNER)[0].text, "Availability changes\n\nSam Lee: every Monday");
+});
+
 test("removing one of your own blocks is a change; removing time off is not one", async () => {
   const day = await addDay("2026-10-13");
   const weekly = await addWeekly(4);
@@ -407,4 +469,38 @@ test("when the changes cannot even be put back, the cron answer says they are lo
   db.beforeWrite = null;
   db.missingTables = [];
   assert.match(out.availabilityDigestError, /profiles.*could not put 1 changes back, so they are lost/);
+});
+
+test("a manager or an owner can add someone else's availability, and it does not count", async () => {
+  for (const who of [MANAGER, OWNER]) {
+    as(who);
+    await addDay("2026-10-13", { employee_id: SAM });
+  }
+  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM, SAM]);
+  assert.deepEqual(db.rows("availability_notices"), []);
+  assert.deepEqual(db.rows("notifications"), []);
+});
+
+test("staff cannot add someone else's availability", async () => {
+  const res = await availability.POST(req("POST", { employee_id: JO, specific_date: "2026-10-13", is_available: true, preference: "preferred" }), noParams);
+  assert.equal(res.status, 403);
+  assert.deepEqual(db.rows("availability"), []);
+});
+
+test("staff who name themselves save their own availability, and it counts", async () => {
+  await addDay("2026-10-13", { employee_id: SAM });
+  assert.deepEqual(db.rows("availability").map((r) => r.employee_id), [SAM]);
+  assert.deepEqual(bells().map(([who]) => who).sort(), [OWNER, MANAGER].sort());
+});
+
+test("a manager cannot ask for time off as someone else, by range or by day", async () => {
+  as(MANAGER);
+  for (const body of [
+    { employee_id: JO, start_date: "2026-10-20", end_date: "2026-10-21" },
+    { employee_id: JO, specific_date: "2026-10-20", is_available: false },
+  ]) {
+    const res = await availability.POST(req("POST", body), noParams);
+    assert.equal(res.status, 400);
+  }
+  assert.deepEqual(db.rows("availability"), []);
 });

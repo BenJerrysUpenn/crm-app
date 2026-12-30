@@ -1,12 +1,12 @@
 # What the factory review pass grades a pull request in this repository against
 # (bj-finance #585).
 #
-# THIS FILE IS HOW THIS REPOSITORY OPTS IN. The review pass is a set of cloud
-# routines shared across the portfolio. On every pull request,
-# .github/workflows/agent-reviews.yml fires those routines over their Anthropic
-# API fire endpoints; each routine then reads this file from this repo's
-# origin/main and grades the PR against it. No file, no review. Schema and
-# deployment: withers-ventures-home docs/routines/reviewers.md.
+# THIS FILE IS HOW THIS REPOSITORY OPTS IN. The review pass is one cloud routine
+# shared across the portfolio. On every pull request,
+# .github/workflows/agent-reviews.yml fires it over its Anthropic API fire
+# endpoint; the routine then reads this file from this repo's origin/main and
+# grades the PR against it. No file, no review. Schema and deployment:
+# withers-ventures-home docs/routines/reviewers.md.
 #
 # Maintainer information, not reviewer output. A reviewer never reports what it read,
 # never says a document is thin, and never mentions a gap. It cites rules and
@@ -29,46 +29,186 @@ architecture_ground_truth:
       constraint.
   - path: docs/call-desk.md
     note: >-
-      557 lines. Not a rules file — a feature specification — but this is where the
-      repo's real code-shaped constraints live, and they are the ones a diff here can
-      actually violate. :45 prospect notes are append-only via RPC
-      call_desk_append_note. :53 do NOT use the service-role key for the outreach
-      tables; manager-only policies govern them — restated at :477-479, where the admin
-      client in lib/supabase/admin.ts "is reached only after the sign-in check and all
-      three" gates and "this is the only call-desk write that is not" manager-policy
-      governed. :103 an unresolved consent state means the UI must nag until it is
-      resolved. :245-247 the clear-flag RPC applies ONLY when mark_clear is passed, it
-      refuses to clear a suppression it did not set, and it "must never un-flag anyone.
-      The asymmetry is the point." :299 the block reason is re-computed server-side from
-      call_desk_queue, never from the client, and the route answers 409 when it is
-      non-null. :320 lost must never be conflated with a suppression. :447 the recording
-      upload consent gate is a hard requirement. :455-492 the undo and double-call
-      guard. :529 write semantics for the guided deal form must match
+      Not a rules file — a feature specification — but this is where the repo's real
+      code-shaped constraints live, and they are the ones a diff here can actually
+      violate. "Data": prospect notes are append-only via RPC call_desk_append_note, and
+      do NOT use the service-role key for the outreach tables; manager-only policies
+      govern them — restated in "Undo and double-call guard", where the admin client in
+      lib/supabase/admin.ts "is reached only after the sign-in check and all three" gates
+      and "this is the only call-desk write that is not" manager-policy governed; that
+      section also holds the undo and double-call guard. "`outreach_events` 'called'
+      row": an unresolved consent state means the UI must nag until it is resolved. "The
+      Pennsylvania state list": the clear-flag RPC applies ONLY when mark_clear is
+      passed, it refuses to clear a suppression it did not set, and "a partial file
+      must never un-flag anyone." "API routes": the block reason is
+      re-computed server-side from call_desk_queue, never from the client, and the route
+      answers 409 when it is non-null. "Dispositions": lost must never be conflated with
+      a suppression. "Recording upload": the consent gate is a hard requirement. "Small
+      parties → cakes": write semantics for the guided deal form must match
       modules/db.py::create_deal in Catering-Manager, including is_outdoor never NULL.
   - path: docs/call-desk-do-not-call-policy.md
     note: >-
-      175 lines of legal policy. MOST OF IT IS POLICY FOR A PERSON MAKING A CALL, NOT A
-      CONSTRAINT ON A TYPESCRIPT DIFF, and cannot be violated by code — :82-90 (any
-      wording on any channel means stop; do not rebut, do not offer a discount, do not
-      ask why), :105 (the suppression list must never be used as a marketing list) and
-      :128 (a registry-listed residential number must not be dialled) govern conduct.
-      The subset a diff CAN violate is real but narrow: :32 who may be called and the
-      31-day scrub window; :37-38 the warm window is measured on what the prospect DID,
-      never on what we sent; :41 Pennsylvania allows only 12 months (73 P.S. 2245) and
-      PA is the tighter rule; :51 never on a US federal legal holiday, and the 9am-7pm
-      Mon-Sat window, both of which are lib/ date arithmetic; :99 suppression entries
-      never expire; :109-117 out-of-window numbers may only be dialled after a scrub
-      against BOTH registries and only for 31 days after it, and a partial file never
-      clears anyone; :140 recordings only with spoken consent (Pennsylvania is
-      all-party) and a five-year retention. Cite the narrow subset or drop the finding.
+      Legal policy. MOST OF IT IS POLICY FOR A PERSON MAKING A CALL, NOT A CONSTRAINT ON
+      A TYPESCRIPT DIFF, and cannot be violated by code — section 5 (any wording on any
+      channel means stop; do not rebut, do not offer a discount, do not ask why; the
+      suppression list must never be used as a marketing list) governs conduct.
+      The subset a diff CAN violate is real but narrow. Section 2: who may be called and
+      the 31-day scrub window; a number on the national registry is called only on a
+      booking inside its 12 months; the warm window is measured on what the prospect
+      DID, never on what we sent; Pennsylvania allows only 12 months (73 P.S. 2245) and
+      PA is the tighter rule. Section 3: never on a US federal legal holiday, and the
+      9am-7pm Mon-Sat window, both of which are lib/ date arithmetic. Section 5:
+      suppression entries never expire. Section 6: out-of-window numbers may only be
+      dialled after a scrub against BOTH registries and only for 31 days after it, and a
+      partial file never clears anyone. Section 7: recordings only with spoken consent
+      (Pennsylvania is all-party) and a five-year retention. Cite the narrow subset or
+      drop the finding.
 
 documentation_reference: README.md
 
 # Which documents describe which code, for the documentation lens of the factory
 # review pass (bj-finance #585; schema: withers-ventures-home docs/routines/reviewers.md).
 # Globs match like git's `:(glob)` pathspec: `*` stays inside one directory, `**`
-# crosses them. A changed path takes the docs of EVERY entry it matches.
+# crosses them. A changed path takes the docs of EVERY entry it matches, so a
+# broad glob and a finer entry add to each other; neither replaces the other.
 documentation_map:
+  - paths:
+      - lib/roles.ts
+      - lib/pf/access.ts
+      - middleware.ts
+      - lib/supabase/middleware.ts
+      - app/money/page.tsx
+      - app/dial/page.tsx
+      - app/safe/page.tsx
+      - app/no-access/page.tsx
+    docs:
+      - README.md
+  - paths:
+      - app/api/call-desk/**
+    docs:
+      - docs/call-desk.md
+  - paths: ["lib/callDesk/registryFile.ts", "components/callDesk/RegistryImportForm.tsx", "supabase/crm/022_dnc_registry*.sql", "scripts/db-checks/verify_022.sh", "lib/callDesk/compliance.ts", "components/callDesk/DncImportForm.tsx", "app/call-desk/dnc-import/page.tsx"]
+    docs: [docs/call-desk.md, docs/call-desk-do-not-call-policy.md]
+  - paths: ["lib/callDesk/filters.ts"]
+    docs: [docs/call-desk.md]
+  - paths:
+      - time-app/supabase/migration_*.sql
+      - time-app/lib/payroll/*.ts
+      - time-app/lib/utilityPayment.ts
+      - time-app/lib/nextPath.ts
+      - time-app/components/finance/ApproveUtility.tsx
+      - time-app/app/payroll/utilities/**
+      - time-app/app/api/payroll/utilities/**
+    docs:
+      - docs/payroll-verify.md
+  - paths:
+      - time-app/lib/financeAccess.ts
+    docs:
+      - time-app/SETUP-GUIDE.md
+  - paths:
+      - time-app/lib/reimbursements/*.ts
+    docs:
+      - README.md
+      - GLOSSARY.md
+  - paths: ["lib/shortLinks.ts", "middleware.ts", "supabase/crm/010_short_link_clicks.sql"]
+    docs: [README.md]
+  - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts"]
+    docs: [README.md]
+  - paths: ["time-app/lib/hosts.ts", "time-app/middleware.ts"]
+    docs: [time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/nextPath.ts", "time-app/lib/supabase/middleware.ts", "time-app/app/login/page.tsx"]
+    docs: [time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/app/metrics/**", "time-app/app/api/metrics/**", "time-app/components/metrics/**", "time-app/lib/metrics/**"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_39*.sql", "time-app/supabase/migration_40*.sql", "time-app/supabase/migration_57*.sql"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_41*.sql"]
+    docs: [README.md]
+  - paths: ["time-app/lib/profileName.ts", "time-app/lib/authLinks.ts", "time-app/components/TeamAdmin.tsx", "time-app/components/AccountForm.tsx", "time-app/app/api/profiles/**", "time-app/app/api/account/**", "time-app/supabase/migration_21.sql", "time-app/lib/teamArchive.ts", "time-app/components/ScheduleBoard.tsx", "time-app/components/Timesheets.tsx", "time-app/components/TopBar.tsx", "time-app/app/api/availability/**", "time-app/app/api/shifts/**", "time-app/app/api/cron/missed-clockins/route.ts", "time-app/lib/teamAvailability.ts", "time-app/components/SetPasswordForm.tsx", "time-app/components/ManagerAvailability.tsx", "time-app/components/ClockinRemindersAdmin.tsx", "time-app/app/account/page.tsx", "time-app/app/attendance/page.tsx", "time-app/app/availability/page.tsx", "time-app/app/page.tsx", "time-app/app/reimbursements/page.tsx", "time-app/app/schedule/page.tsx", "time-app/app/team/page.tsx", "time-app/app/timesheets/page.tsx"]
+    docs: [time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/staffing/**", "time-app/lib/team.ts", "time-app/app/api/staffing/**", "time-app/app/api/profiles/route.ts", "time-app/components/TeamAdmin.tsx", "time-app/components/StaffingRecords.tsx", "time-app/supabase/migration_44.sql"]
+    docs: [time-app/docs/staffing.md]
+  - paths: ["time-app/supabase/migration_44.sql"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_43*.sql", "time-app/lib/controlBoard/**", "time-app/app/payroll/targets/**", "time-app/app/api/payroll/targets/**", "time-app/components/finance/targets/**", "time-app/components/SalaryPanel.tsx"]
+    docs: [README.md]
+  - paths: ["time-app/components/ScheduleLaborLine.tsx", "time-app/components/ScheduleBoard.tsx"]
+    docs: [README.md]
+  - paths: ["time-app/lib/controlBoard/schedule.ts", "time-app/lib/controlBoard/scheduleLoad.ts"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["time-app/components/finance/PayTable.tsx", "time-app/components/finance/PayrollVerify.tsx", "time-app/components/finance/PunchFixForm.tsx"]
+    docs: [docs/payroll-verify.md]
+  - paths: ["time-app/lib/payroll*.test.ts", "time-app/components/SoloCloseNights.tsx"]
+    docs: [docs/payroll-verify.md]
+  - paths: ["time-app/supabase/migration_46*.sql"]
+    docs: [README.md, docs/payroll-verify.md]
+  - paths: ["time-app/supabase/migration_49*.sql", "time-app/supabase/migration_50*.sql", "time-app/supabase/migration_52*.sql", "time-app/supabase/migration_58*.sql", "time-app/supabase/migration_63*.sql"]
+    docs: [README.md, GLOSSARY.md, docs/payroll-verify.md]
+  - paths: ["time-app/app/api/reimbursements/**", "time-app/app/api/payroll/reimbursements/**", "time-app/components/reimbursements/**", "time-app/components/finance/ReimbursementQueue.tsx"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["time-app/supabase/migration_59*.sql", "time-app/supabase/migration_60*.sql", "time-app/lib/metrics/laborTarget.ts"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["time-app/supabase/migration_47*.sql", "time-app/lib/coverage.ts", "time-app/lib/weekCoverage.ts", "time-app/lib/storeHours*.ts", "time-app/lib/localPreview.ts", "time-app/components/StoreHoursAdmin.tsx", "time-app/app/api/store-hours/**", "time-app/app/api/dev/**", "time-app/app/dev/**"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["time-app/app/api/schedule/check-week/**", "time-app/components/CheckWeekButton.tsx"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_48*.sql", "time-app/supabase/migration_64*.sql", "time-app/lib/shiftNotice.ts", "time-app/lib/availabilityNotice.ts", "time-app/lib/repeatUntil.ts", "time-app/app/api/availability/**", "time-app/components/AvailabilityCalendar.tsx", "time-app/components/AvailabilityForm.tsx"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/types.ts"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_55*.sql"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/app/api/shifts/**", "time-app/lib/notify.ts", "time-app/lib/notifPrefs.ts", "time-app/lib/availabilityCheck.ts", "time-app/lib/availabilityRows.ts"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/app/api/cron/missed-clockins/route.ts"]
+    docs: [time-app/ALEX-CRON-SETUP.md, time-app/SETUP-GUIDE.md]
+  - paths: ["lib/coverageReminder.ts", "lib/coverageReminderCli.ts", "lib/coverageReminderPg.ts", "lib/gmailSend.ts", "scripts/coverage-reminder.ts"]
+    docs: [README.md]
+  - paths: ["lib/picklistJob.ts"]
+    docs: [README.md]
+  - paths: ["components/DealDetailDrawer.tsx", "lib/winterMenu.ts", "lib/menuOptions.ts", "lib/types.ts", "lib/namedDiscounts.ts", "supabase/crm/012_winter_menu_extras*.sql"]
+    docs: [README.md]
+  - paths: ["lib/callDesk/options.ts", "components/callDesk/GenerateDealForm.tsx"]
+    docs: [docs/call-desk.md, docs/manual-deal-intake.md]
+  - paths: ["time-app/lib/cashCount/**", "time-app/lib/testing/cashCountStore.ts", "time-app/supabase/migration_51*.sql", "lib/cashCountPg.ts", "scripts/cash-count-reminders.ts"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/cakeOrders/**", "time-app/lib/testing/cakeOrderStore.ts", "time-app/supabase/migration_54*.sql", "lib/cakeOrdersPg.ts", "scripts/cake-order-reminders.ts"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["lib/dateFormat.ts", "lib/boomerang.ts", "components/MessageTimeline.tsx", "lib/callLog.ts", "app/api/deals/*/calls/**"]
+    docs: [README.md]
+  - paths: ["lib/eventChange.ts", "app/api/deals/*/event-change/**", "components/EventChangeDialog.tsx"]
+    docs: [README.md]
+  - paths: ["lib/coi.ts", "lib/coiRequests.ts", "components/CoiButton.tsx", "supabase/crm/015_coi_requests*.sql"]
+    docs: [README.md]
+  - paths: ["supabase/crm/018_deal_trace*.sql", "scripts/db-checks/verify_018.sh"]
+    docs: [README.md]
+  - paths: ["supabase/crm/021_queue_metrics*.sql", "scripts/db-checks/verify_021.sh"]
+    docs: [README.md]
+  - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx", "lib/eventCompleteAsk.ts", "components/EventCompleteAsk.tsx"]
+    docs: [README.md, docs/call-desk.md]
+  - paths: ["lib/boardDeals.ts", "app/page.tsx"]
+    docs: [README.md]
+  - paths: ["lib/cateringShifts.ts", "lib/handPlacedCrew.ts", "time-app/lib/handPlacedCrew.ts", "time-app/lib/scheduleEvents.ts", "time-app/lib/shiftEventLink.ts", "time-app/lib/managerAssigns.ts", "time-app/app/schedule/page.tsx", "time-app/app/api/schedule/events/**"]
+    docs: [README.md]
+  - paths: ["components/ReferralPanel.tsx", "lib/referralCredit.ts"]
+    docs: [README.md]
+  - paths: ["app/email-campaigns/**", "app/api/email-campaigns/**", "lib/emailCampaignsPrototype/**", "components/emailCampaignsPrototype/**", "supabase/crm/013*.sql", "supabase/crm/014*.sql"]
+    docs: [README.md]
+  - paths: ["time-app/lib/inactiveShifts.ts", "time-app/lib/teamArchive.ts", "time-app/app/api/profiles/*/route.ts"]
+    docs: [README.md, time-app/docs/staffing.md]
+  - paths: ["lib/snooze.ts", "lib/snoozeWrite.ts", "components/SnoozeControl.tsx", "components/DealCard.tsx", "components/KanbanColumn.tsx"]
+    docs: [README.md, GLOSSARY.md]
+  - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
+    docs: [README.md, docs/call-desk.md]
+  - paths: ["app/enquiries/**", "app/api/enquiries/**", "components/EnquiryQueue.tsx", "lib/nonFormCandidates.ts"]
+    docs: [README.md]
+  - paths: ["lib/supabase/admin.ts", "app/api/deals/*/booked-shifts/**"]
+    docs: [README.md]
+  - paths: ["time-app/supabase/migration_62*.sql", "time-app/supabase/migration_65*.sql"]
+    docs: [README.md, GLOSSARY.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/app/api/shift-types/**"]
+    docs: [time-app/SETUP-GUIDE.md]
+  # Whole-area entries: the floor under the finer entries above.
   - paths: [app/**, components/**, lib/**, scripts/**, middleware.ts, next.config.js, package.json, .env.example]
     docs: [README.md]
   - paths:
@@ -103,100 +243,23 @@ documentation_map:
     docs: [time-app/SETUP-GUIDE.md]
   - paths: [time-app/app/api/cron/missed-clockins/**]
     docs: [time-app/ALEX-CRON-SETUP.md]
-  - paths: [time-app/lib/payroll/**, time-app/app/api/payroll/**, time-app/supabase/migration_25*.sql, time-app/supabase/migration_26*.sql, time-app/supabase/migration_27*.sql, time-app/supabase/migration_28*.sql]
+  - paths: [time-app/lib/payroll/**, time-app/app/api/payroll/**]
     docs: [docs/payroll-verify.md]
   - paths: [indeed-cv-downloader/**]
     docs: [indeed-cv-downloader/README.md]
   - paths: [.github/workflows/agent-reviews.yml, docs/agents/reviewers.yaml]
     docs: [docs/agents/reviewers.yaml]   # its header above; a gate file, so findings are questions
-  # Finer-grained entries for individual time-app and crm areas. A changed path
-  # takes the docs of EVERY entry it matches, so an entry below that sits inside a
-  # broad glob above (lib/**, time-app/**) adds a more specific doc to that path;
-  # it does not replace the broad one. (Payroll code and the payroll migrations map to
-  # docs/payroll-verify.md once, above; a time-app migration outside the payroll
-  # series is documented by its own entry below, not by payroll-verify.)
-  - paths: [time-app/lib/financeAccess.ts]
-    docs: [time-app/SETUP-GUIDE.md]
-  - paths: [time-app/lib/reimbursements/*.ts]
-    docs: [README.md, GLOSSARY.md]
-  - paths: [lib/shortLinks.ts, middleware.ts, supabase/crm/010_short_link_clicks.sql]
-    docs: [README.md]
-  - paths: [time-app/lib/hosts.ts, time-app/middleware.ts]
-    docs: [time-app/SETUP-GUIDE.md]
-  - paths: [time-app/supabase/migration_57*.sql]
-    docs: [README.md]
-  - paths: [time-app/app/metrics/**, time-app/app/api/metrics/**, time-app/components/metrics/**, time-app/lib/metrics/**]
-    docs: [README.md]
-  - paths: [time-app/supabase/migration_39*.sql, time-app/supabase/migration_40*.sql, time-app/supabase/migration_41*.sql]
-    docs: [README.md]
-  - paths: [time-app/lib/staffing/**, time-app/lib/team.ts, time-app/app/api/staffing/**, time-app/app/api/profiles/route.ts, time-app/components/TeamAdmin.tsx, time-app/components/StaffingRecords.tsx, time-app/supabase/migration_44.sql]
-    docs: [time-app/docs/staffing.md]
-  - paths: [time-app/supabase/migration_44.sql]
-    docs: [README.md]
-  - paths: [time-app/supabase/migration_43*.sql, time-app/lib/controlBoard/**, time-app/app/payroll/targets/**, time-app/app/api/payroll/targets/**, time-app/components/finance/targets/**, time-app/components/SalaryPanel.tsx]
-    docs: [README.md]
-  - paths: [time-app/components/ScheduleLaborLine.tsx, time-app/components/ScheduleBoard.tsx]
-    docs: [README.md]
-  - paths: [time-app/lib/controlBoard/schedule.ts, time-app/lib/controlBoard/scheduleLoad.ts]
-    docs: [README.md, GLOSSARY.md]
-  - paths: [time-app/components/finance/PayTable.tsx, time-app/components/finance/PayrollVerify.tsx]
-    docs: [docs/payroll-verify.md]
-  - paths: [time-app/supabase/migration_46*.sql]
-    docs: [README.md, docs/payroll-verify.md]
-  - paths: ["time-app/supabase/migration_49*.sql", "time-app/supabase/migration_50*.sql", "time-app/supabase/migration_52*.sql", "time-app/supabase/migration_58*.sql"]
-    docs: [README.md, GLOSSARY.md, docs/payroll-verify.md]
-  - paths: ["time-app/supabase/migration_59*.sql", "time-app/supabase/migration_60*.sql", "time-app/lib/metrics/laborTarget.ts"]
-    docs: [README.md, GLOSSARY.md]
-  - paths: ["time-app/supabase/migration_47*.sql", "time-app/lib/coverage.ts", "time-app/lib/weekCoverage.ts", "time-app/lib/storeHours*.ts", "time-app/lib/localPreview.ts", "time-app/components/StoreHoursAdmin.tsx", "time-app/app/api/store-hours/**", "time-app/app/api/dev/**", "time-app/app/dev/**"]
-    docs: [README.md, GLOSSARY.md]
-  - paths: ["time-app/app/api/schedule/check-week/**", "time-app/components/CheckWeekButton.tsx"]
-    docs: [README.md]
-  - paths: ["time-app/supabase/migration_48*.sql", "time-app/lib/shiftNotice.ts", "time-app/lib/availabilityNotice.ts", "time-app/lib/repeatUntil.ts", "time-app/app/api/availability/**", "time-app/components/AvailabilityCalendar.tsx"]
-    docs: [README.md, time-app/SETUP-GUIDE.md]
-  - paths: ["time-app/app/api/shifts/**", "time-app/lib/notify.ts", "time-app/lib/notifPrefs.ts", "time-app/lib/availabilityCheck.ts", "time-app/lib/availabilityRows.ts"]
-    docs: [README.md, time-app/SETUP-GUIDE.md]
-  - paths: ["time-app/app/api/cron/missed-clockins/route.ts"]
-    docs: [time-app/ALEX-CRON-SETUP.md, time-app/SETUP-GUIDE.md]
-  - paths: ["lib/coverageReminder.ts", "lib/coverageReminderCli.ts", "lib/coverageReminderPg.ts", "lib/gmailSend.ts", "scripts/coverage-reminder.ts"]
-    docs: [README.md]
-  - paths: ["lib/picklistJob.ts"]
-    docs: [README.md]
-  - paths: ["components/DealDetailDrawer.tsx", "lib/winterMenu.ts", "lib/menuOptions.ts", "lib/types.ts", "lib/namedDiscounts.ts", "supabase/crm/012_winter_menu_extras*.sql"]
-    docs: [README.md]
-  - paths: ["lib/callDesk/options.ts", "components/callDesk/GenerateDealForm.tsx"]
-    docs: [docs/call-desk.md, docs/manual-deal-intake.md]
-  - paths: ["time-app/lib/cashCount/**", "time-app/lib/testing/cashCountStore.ts", "time-app/supabase/migration_51*.sql", "lib/cashCountPg.ts", "scripts/cash-count-reminders.ts"]
-    docs: [README.md, time-app/SETUP-GUIDE.md]
-  - paths: ["time-app/lib/cakeOrders/**", "time-app/lib/testing/cakeOrderStore.ts", "time-app/supabase/migration_54*.sql", "lib/cakeOrdersPg.ts", "scripts/cake-order-reminders.ts"]
-    docs: [README.md, time-app/SETUP-GUIDE.md]
-  - paths: ["lib/dateFormat.ts", "lib/boomerang.ts", "components/MessageTimeline.tsx", "lib/callLog.ts", "app/api/deals/*/calls/**"]
-    docs: [README.md]
-  - paths: ["lib/eventChange.ts", "app/api/deals/*/event-change/**", "components/EventChangeDialog.tsx"]
-    docs: [README.md]
-  - paths: ["lib/dealUpdate.ts", "components/KanbanBoard.tsx", "components/CalendarView.tsx"]
-    docs: [README.md, docs/call-desk.md]
-  - paths: ["lib/boardDeals.ts", "app/page.tsx"]
-    docs: [README.md]
-  - paths: ["lib/cateringShifts.ts", "lib/handPlacedCrew.ts", "time-app/lib/handPlacedCrew.ts", "time-app/lib/scheduleEvents.ts", "time-app/lib/shiftEventLink.ts", "time-app/lib/managerAssigns.ts", "time-app/app/schedule/page.tsx", "time-app/app/api/schedule/events/**"]
-    docs: [README.md]
-  - paths: ["components/ReferralPanel.tsx", "lib/referralCredit.ts"]
-    docs: [README.md]
-  - paths: ["app/email-campaigns/**", "app/api/email-campaigns/**", "lib/emailCampaignsPrototype/**", "components/emailCampaignsPrototype/**", "supabase/crm/013*.sql", "supabase/crm/014*.sql"]
-    docs: [README.md]
-  - paths: ["lib/snooze.ts", "lib/snoozeWrite.ts", "components/SnoozeControl.tsx", "components/DealCard.tsx", "components/KanbanColumn.tsx"]
-    docs: [README.md, GLOSSARY.md]
-  - paths: ["lib/callDesk/snoozed.ts", "lib/callDesk/types.ts", "components/callDesk/CallDesk.tsx", "components/callDesk/QueueRow.tsx"]
-    docs: [README.md, docs/call-desk.md]
 
-# Extra one-way globs for hard_floor.py, beyond its built-in
-# list. This repo's migrations do NOT live under a `migrations/` directory: they
-# are supabase/crm/*.sql and time-app/supabase/migration_*.sql, which the
-# built-in list catches only through `**/*.sql`. The two directories are listed
-# whole so a non-.sql file there (supabase/crm/backfills/*.py writes the live
-# hosted database) is one-way too. Money-movement paths are built-in already. The
-# call-desk do-not-call gate and the one-click unsubscribe decide who may
-# legally be called or mailed: a call or a mail made while they are wrong
-# cannot be recalled by a revert.
+# Paths that withers-ventures-home hard_floor.py names to the risk judge as
+# one-way recommendations, on top of its own content rules; the judge decides the
+# door (docs/merge-danger.md there). This repo's migrations are
+# supabase/crm/*.sql and time-app/supabase/migration_*.sql, and the floor's own
+# rules hit one only when it destroys data or has no down file. The two
+# directories are listed whole, so a non-.sql file there
+# (supabase/crm/backfills/*.py writes the live hosted database) is named too. The
+# call-desk do-not-call gate and the one-click unsubscribe decide who may legally
+# be called or mailed: a call or a mail made while they are wrong cannot be
+# recalled by a revert.
 one_way_paths:
   - supabase/**
   - time-app/supabase/**

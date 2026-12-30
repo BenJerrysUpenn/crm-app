@@ -17,9 +17,11 @@
 //                              those orders (Alina, 2026-11-18). Last year's
 //                              delivery is that day's own figure when on file
 //                              (migration 61), else last year's in-store x
-//                              the delivery share of the last four weeks
-//                              (deliveryShare): the previous owner's books
-//                              have no daily delivery. Catering bookings
+//                              the delivery share of the last four weeks,
+//                              or of the latest four weeks on file when
+//                              recent delivery is late (recentDelivery): the
+//                              previous owner's books have no daily
+//                              delivery. Catering bookings
 //                              never feed projected sales.
 //   Target $                 = projected sales x the hourly goal in force that day.
 //   Target hours             = target $ / average rate of ACTIVE hourly staff
@@ -41,7 +43,13 @@
 // catering premium and all: a Catering shift, a Marketing shift, and any
 // shift on a marketing deal (event type starting "Marketing", or stage
 // Closed Marketing Event; never also catering). They do not close for the
-// solo-close bonus either. The target is in-store only: nothing is added for
+// solo-close bonus either. Training is out the same way (the owner,
+// 2026-12-10: its own shift type with a budget, "not count against labor
+// ratios"): the trainee's Training shift and the trainer's, whatever deal it
+// is on. Neither runs the store. What a month's Training shifts cost is shown
+// against the training budget instead (trainingMonth below), salaried staff
+// left out. A concession event's Concessions shifts are out too: the event is
+// read on its own (Labor vs target). The target is in-store only: nothing is added for
 // a booked deal, so a deal's quote (labor_hours, staff_count) is never read
 // and a deal with no shifts, a pickup or a deal missing its quote fields
 // cannot move the line or make it missing. The page shows scheduled hours
@@ -64,8 +72,9 @@
 
 import { boardOn } from "./board.ts";
 import type { Derived, Trend } from "./math.ts";
-import { ruleOn, type SalaryRow, type SettingRow } from "./settings.ts";
+import { ruleOn, settingsInForce, TRAINING_BUDGET_KEY, type SalaryRow, type SettingRow } from "./settings.ts";
 import type { SalariedProfile } from "./load.ts";
+import { monthEnd } from "../metrics/dates.ts";
 
 const TZ = "America/New_York";
 
@@ -75,13 +84,20 @@ export const CATERING_POSITION = "Catering";
 /** The shift position of marketing work (lib/scheduleEvents.ts MARKETING_POSITION, which Node's test runner cannot import from here). */
 const MARKETING_POSITION = "Marketing";
 
+/** The shift position of training: the trainee's shift and the trainer's (migration 62). */
+export const TRAINING_POSITION = "Training";
+
+/** The shift position of a concession event's crew (migration 65). */
+export const CONCESSIONS_POSITION = "Concessions";
+
 /** The stage a marketing event closes at. */
 const MARKETING_STAGE = "Closed Marketing Event";
 
 /**
  * A marketing deal, as bj-finance modules/labor_days.py reads one for the
  * Labor vs target card: its event type starts "Marketing" (any case) or its
- * stage is Closed Marketing Event. Any shift on it is marketing work.
+ * stage is Closed Marketing Event. Any shift on it but a Training or
+ * Concessions shift is marketing work.
  */
 export function isMarketingDeal(d: { event_type: string | null; stage: string | null }): boolean {
   return /^\s*marketing/i.test(d.event_type ?? "") || d.stage === MARKETING_STAGE;
@@ -91,11 +107,14 @@ const positionIs = (s: LaborShift, position: string) => (s.position ?? "").trim(
 
 /**
  * Which work a shift is, as the Labor vs target card splits its punches:
- * marketing (a Marketing position, or any shift on a marketing deal),
+ * training or concessions (a Training or Concessions position, whatever deal
+ * it is on), marketing (a Marketing position, or any shift on a marketing deal),
  * catering (a Catering position on any other deal or none), else null:
  * in-store.
  */
-export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | null {
+export function workKind(s: LaborShift, marketingDeals: ReadonlySet<number>): "catering" | "marketing" | "training" | "concessions" | null {
+  if (positionIs(s, TRAINING_POSITION)) return "training";
+  if (positionIs(s, CONCESSIONS_POSITION)) return "concessions";
   if (positionIs(s, MARKETING_POSITION) || (s.deal_id != null && marketingDeals.has(s.deal_id))) return "marketing";
   if (positionIs(s, CATERING_POSITION)) return "catering";
   return null;
@@ -131,7 +150,7 @@ export type LaborPerson = {
 };
 
 export type ScheduleLaborInput = {
-  /** The week's seven days, Sunday first. */
+  /** The week's seven days, Monday first (lib/scheduleWeek.ts). */
   dates: string[];
   /** The week's shifts; any outside `dates` (the page pads a day each side) are ignored. */
   shifts: LaborShift[];
@@ -149,7 +168,7 @@ export type ScheduleLaborInput = {
   inStoreByDay: Map<string, number>;
   /** Delivery sales by day, for the days that have it on file. */
   deliveryByDay: Map<string, number>;
-  /** Delivery as a share of in-store sales lately (deliveryShare): stands in for a last-year day with no delivery on file. */
+  /** Delivery as a share of in-store sales lately (recentDelivery): stands in for a last-year day with no delivery on file. */
   deliveryShare: Derived;
   /** The ids of the marketing deals (isMarketingDeal) among the week's shifts' deals. */
   marketingDeals: ReadonlySet<number>;
@@ -167,6 +186,8 @@ export type DayLabor = {
   lastYearInStore: Derived;
   /** That day's delivery on file, else its in-store x the recent delivery share. */
   lastYearDelivery: Derived;
+  /** The day's target rests on the share: open, with no delivery of its own on file. */
+  deliveryEstimated: boolean;
   trendedInStore: Derived;
   /** In-store and delivery: catering bookings never feed it. Zero on a closed day. */
   projectedSales: Derived;
@@ -260,17 +281,38 @@ const lastYearNeed = (day: string) => `no in-store sales on file for ${longDay(d
 /** Days of recent sales the delivery share is taken over, and how many of them must have delivery on file. */
 export const DELIVERY_SHARE_DAYS = 28;
 export const DELIVERY_SHARE_MIN_DAYS = 14;
-export const NO_DELIVERY_SHARE = `delivery sales on file for at least ${DELIVERY_SHARE_MIN_DAYS} of the last ${DELIVERY_SHARE_DAYS} days`;
+/** How far back recentDelivery looks when the last four weeks have too few. */
+export const DELIVERY_LOOKBACK_DAYS = 84;
+export const NO_DELIVERY_SHARE = `delivery sales on file for at least ${DELIVERY_SHARE_MIN_DAYS} of the last ${DELIVERY_LOOKBACK_DAYS} days`;
 
 /**
- * Delivery as a share of in-store sales over `rows` (the last four weeks of
+ * Delivery as a share of in-store sales over `rows` (days of
  * public.sales_daily_in_store), counting only the days with delivery on file.
  */
-export function deliveryShare(rows: { in_store: number; delivery: number | null }[]): Derived {
+function deliveryShare(rows: { in_store: number; delivery: number | null }[]): Derived {
   const days = rows.filter((r) => r.delivery != null);
   const inStore = days.reduce((a, r) => a + r.in_store, 0);
   if (days.length < DELIVERY_SHARE_MIN_DAYS || !(inStore > 0)) return missing(NO_DELIVERY_SHARE);
   return known(days.reduce((a, r) => a + r.delivery!, 0) / inStore);
+}
+
+/**
+ * The delivery share for a week whose recent days end on `to`: over the
+ * DELIVERY_SHARE_DAYS days ending there, or, when too few of those have
+ * delivery on file, over the latest DELIVERY_SHARE_DAYS days that do.
+ * A month's delivery is on file only once every platform's payouts are, so one
+ * platform's late report would otherwise take the week's target away.
+ * `rows` are the DELIVERY_LOOKBACK_DAYS days ending on `to`. `olderDays` is the
+ * first and last day used when they are not the last four weeks, for the page
+ * to say so.
+ */
+export function recentDelivery(rows: { day: string; in_store: number; delivery: number | null }[], to: string): { share: Derived; olderDays: { from: string; to: string } | null } {
+  const from = addDays(to, 1 - DELIVERY_SHARE_DAYS);
+  const share = deliveryShare(rows.filter((r) => r.day >= from));
+  if (share.value != null) return { share, olderDays: null };
+  const latest = rows.filter((r) => r.delivery != null).sort((a, b) => b.day.localeCompare(a.day)).slice(0, DELIVERY_SHARE_DAYS);
+  const older = deliveryShare(latest);
+  return { share: older, olderDays: older.value == null ? null : { from: latest[latest.length - 1].day, to: latest[0].day } };
 }
 
 /** One or two words for a day header, from the first thing its target needs. */
@@ -310,12 +352,96 @@ export function averageHourlyRate(people: Iterable<LaborPerson>): { avgRate: Der
   return { avgRate, over: rated.length, unrated };
 }
 
+/**
+ * What one shift costs in hourly labor: its hours at the person's rate, an open
+ * shift's (`who` null) at the average hourly rate. Null for salaried and
+ * overhead staff, who are never in it. Pay type is read strictly: with none
+ * set, `payTypeSet` is false and the shift is to be named, not counted.
+ * `dollars` is null when there is no rate to price it at.
+ */
+function hourlyCost(s: LaborShift, people: Map<string, LaborPerson>, avgRate: Derived): { who: string | null; hours: number; payTypeSet: boolean; dollars: number | null } | null {
+  const hours = hoursOf(s);
+  if (!s.employee_id) return { who: null, hours, payTypeSet: true, dollars: avgRate.value == null ? null : hours * avgRate.value };
+  const person = people.get(s.employee_id);
+  if (person?.pay_type === "salaried" || person?.overhead) return null;
+  const who = person?.name ?? "Someone not on the Team page";
+  if (person?.pay_type !== "hourly") return { who, hours, payTypeSet: false, dollars: null };
+  const rate = Number(person.hourly_rate ?? 0);
+  return { who, hours, payTypeSet: true, dollars: rate > 0 ? hours * rate : null };
+}
+
+const addHours = (to: Map<string, number>, who: string, h: number) => to.set(who, (to.get(who) ?? 0) + h);
+
+/** A month's Training shifts against the training budget. */
+export type TrainingMonth = {
+  /** YYYY-MM. */
+  month: string;
+  /** Hours of Training shifts: hourly trainees and trainers, open shifts included. */
+  hours: number;
+  /** Those hours at each person's rate; open shifts at the average hourly rate. */
+  dollars: number;
+  /** The month's budget in dollars of wages; null when none is set. */
+  budget: number | null;
+  /** What is not in the $, in words. */
+  notCounted: string[];
+  /** Salaried and overhead staff on Training shifts, who never draw on the budget, in words. */
+  offBudget: string[];
+};
+
+/**
+ * What `month`'s Training shifts cost in wages, against the training budget
+ * (the owner, 2026-12-10: "the trainee and trainor both count towards
+ * training budget"; "GM as a salaried person does not pull from training
+ * bucket"). The budget is the one in force on the month's last day, so one
+ * set during a month counts for that month. `shifts` may hold other work and
+ * other months: only that month's Training shifts are read. Pay type is read
+ * strictly, as in scheduleLabor: a person with none set is named in
+ * `notCounted` and out of the hours and the $, so a salaried manager whose
+ * pay type was never set does not draw on the budget. Salaried and overhead
+ * staff are named in `offBudget`, so a Training shift on the grid that adds
+ * nothing here is explained.
+ */
+export function trainingMonth(month: string, shifts: LaborShift[], people: Map<string, LaborPerson>, settings: SettingRow[]): TrainingMonth {
+  const { avgRate } = averageHourlyRate(people.values());
+  let hours = 0;
+  let dollars = 0;
+  const unpriced = new Map<string, number>();
+  const noPayType = new Map<string, number>();
+  const off = new Map<string, number>();
+  for (const s of shifts) {
+    if (!positionIs(s, TRAINING_POSITION) || nyDate(s.starts_at).slice(0, 7) !== month) continue;
+    const cost = hourlyCost(s, people, avgRate);
+    if (!cost) {
+      addHours(off, s.employee_id!, hoursOf(s)); // salaried or overhead, so somebody's
+      continue;
+    }
+    const who = cost.who ?? "open shifts";
+    if (!cost.payTypeSet) {
+      addHours(noPayType, who, cost.hours);
+      continue;
+    }
+    hours += cost.hours;
+    if (cost.dollars == null) addHours(unpriced, who, cost.hours);
+    else dollars += cost.dollars;
+  }
+  const row = settingsInForce(settings, monthEnd(month)).get(TRAINING_BUDGET_KEY);
+  const notCounted = [
+    ...[...unpriced].map(([who, h]) => `${who}: no hourly rate (${hrs(h)})`),
+    ...[...noPayType].map(([who, h]) => `${who}: pay type not set on the Team page (${hrs(h)})`),
+  ];
+  const offBudget = [...off].map(([id, h]) => {
+    const p = people.get(id)!;
+    return `${p.name} (${p.pay_type === "salaried" ? "salaried" : "overhead"}, ${hrs(h)})`;
+  });
+  return { month, hours, dollars, budget: row ? Number(row.value) : null, notCounted, offBudget };
+}
+
 export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   const { dates, people, settings } = input;
   const dateSet = new Set(dates);
   const shifts = input.shifts.filter((s) => dateSet.has(nyDate(s.starts_at)));
   const kind = (s: LaborShift) => workKind(s, input.marketingDeals);
-  // Catering and marketing work never put someone behind the counter.
+  // Catering, marketing, training and concessions never put someone behind the counter.
   const isInStore = (s: LaborShift) => {
     if (kind(s)) return false;
     const key = s.position?.trim();
@@ -336,33 +462,23 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
   let openUnpriced = 0;
 
   for (const s of shifts) {
-    // Catering and marketing work are out of the line, whoever works it.
+    // Catering, marketing, training and concessions are out of the line, whoever works it.
     if (kind(s)) continue;
-    const h = hoursOf(s);
-    if (!s.employee_id) {
-      hourlyHours += h;
-      if (avgRate.value == null) {
-        openUnpriced += h;
-        continue;
-      }
-      open += h * avgRate.value;
-      priced++;
+    const cost = hourlyCost(s, people, avgRate);
+    if (!cost) continue;
+    const { who, hours, dollars } = cost;
+    if (who != null && !cost.payTypeSet) {
+      addHours(noPayType, who, hours);
       continue;
     }
-    const person = people.get(s.employee_id);
-    if (person?.pay_type === "salaried" || person?.overhead) continue;
-    const who = person?.name ?? "Someone not on the Team page";
-    if (person?.pay_type !== "hourly") {
-      noPayType.set(who, (noPayType.get(who) ?? 0) + h);
+    hourlyHours += hours;
+    if (dollars == null) {
+      if (who == null) openUnpriced += hours;
+      else addHours(noRate, who, hours);
       continue;
     }
-    hourlyHours += h;
-    const rate = person.hourly_rate != null && Number(person.hourly_rate) > 0 ? Number(person.hourly_rate) : null;
-    if (rate == null) {
-      noRate.set(who, (noRate.get(who) ?? 0) + h);
-      continue;
-    }
-    wages += h * rate;
+    if (who == null) open += dollars;
+    else wages += dollars;
     priced++;
   }
 
@@ -415,6 +531,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
     const lastYearInStore = ly == null ? missing(lastYearNeed(lastYearDay)) : known(ly);
     const lyDelivery = input.deliveryByDay.get(lastYearDay);
     const lastYearDelivery = lyDelivery != null ? known(lyDelivery) : both(lastYearInStore, input.deliveryShare, (a, d) => a * d);
+    const deliveryEstimated = !closed && lyDelivery == null && lastYearDelivery.value != null;
     const trendedInStore = both(lastYearInStore, input.trend.factor, (a, t) => a * t);
     const trendedDelivery = both(lastYearDelivery, input.trend.factor, (a, t) => a * t);
     const projectedSales = closed ? known(0) : both(trendedInStore, trendedDelivery, (a, d) => a + d);
@@ -425,7 +542,7 @@ export function scheduleLabor(input: ScheduleLaborInput): ScheduleLabor {
     const targetDollars = both(projectedSales, hourlyGoal, (s, g) => s * g);
     const targetHours = both(targetDollars, avgRate, (d, r) => (r > 0 ? d / r : null));
     const day = {
-      date, lastYearDay, closed, scheduledHours, lastYearInStore, lastYearDelivery, trendedInStore, projectedSales, hourlyGoal, targetDollars, targetHours,
+      date, lastYearDay, closed, scheduledHours, lastYearInStore, lastYearDelivery, deliveryEstimated, trendedInStore, projectedSales, hourlyGoal, targetDollars, targetHours,
       short: null as string | null,
     };
     day.short = shortReason(day);

@@ -64,7 +64,7 @@
 // unwritten step: whoever had the steps before it is not finished, but it is
 // sent to nobody, so it never makes anyone Up next (the sender's
 // ready_touches() rule). Opens and clicks per template come from the
-// 'opened'/'clicked' rows, joined to the send on its tracking id, as
+// 'opened'/'clicked' rows a person made, joined to the send on its tracking id, as
 // Catering-Manager's outreach_send_engagement view does (the view is not
 // granted to the app). Two of the sender's facts hold for its own list (own
 // category 'wedding'): it mails Yahoo/Microsoft addresses, so they are not
@@ -301,6 +301,16 @@ const COLD_LABELS: Record<string, string> = {
   healthcare_practice: "Healthcare practices",
   nonprofit_events: "Nonprofit events",
   coworking: "Coworking",
+};
+// The markets Catering-Manager gives people from the public lists, as
+// `category`. Named here, and shown once somebody is in them.
+const LIST_MARKET_LABELS: Record<string, string> = {
+  office: "Offices",
+  school: "Schools",
+  property: "Apartments & property",
+  community: "Community groups",
+  wedding: "Wedding venues",
+  party: "Party planners",
 };
 
 export const BOOKED_STAGES = new Set(["Event Complete", "Booked Paid", "Booked Unpaid"]);
@@ -726,7 +736,7 @@ export function compute(data: RawData, now: Date): Payload {
       tier === "warm" ? latestDeal.get(email) : tier === "offer" ? (latestBooked.get(email) ?? latestDeal.get(email)) : undefined;
     if (tier === "cold") {
       catKey = p.category ?? "uncategorised";
-      catLabel = COLD_LABELS[catKey] ?? "Uncategorised";
+      catLabel = COLD_LABELS[catKey] ?? LIST_MARKET_LABELS[catKey] ?? "Uncategorised";
     } else if (lc(p.category) === WEDDING.key) {
       // Their own category: Weddings & showers even with no deal (2026-10-27).
       catKey = WEDDING.key;

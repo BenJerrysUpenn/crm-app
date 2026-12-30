@@ -96,7 +96,7 @@ function labor(over: Partial<ScheduleLaborInput> = {}): ScheduleLaborLoad {
     marketingDeals: new Set(),
     ...over,
   });
-  return { ready: true, labor: l, problems: [] };
+  return { ready: true, labor: l, training: null, problems: [] };
 }
 
 function renderBoard(load: ScheduleLaborLoad) {
@@ -163,7 +163,7 @@ test("last year's delivery raises the target: on file for a day, else in-store x
 });
 
 test("with no recent delivery share, a day with no delivery on file leaves the target missing", () => {
-  const { weekLines } = laborLine(renderBoard(labor({ deliveryShare: { value: null, needs: ["delivery sales on file for at least 14 of the last 28 days"] } })));
+  const { weekLines } = laborLine(renderBoard(labor({ deliveryShare: { value: null, needs: ["delivery sales on file for at least 14 of the last 84 days"] } })));
   assert.deepEqual(weekLines[0], "Target Hourly Labor | missing | missing");
 });
 
@@ -174,12 +174,19 @@ test("a higher-paid person moves the scheduled $, not the target", () => {
   assert.deepEqual(weekLines, ["Target Hourly Labor | 102.7h | $1,540", "Scheduled Hourly Labor | 8.0h | $160"]);
 });
 
-test("a missing target shows as missing, with the red Target missing line and its Targets-page link", () => {
+test("a target missing for want of last year's sales says so, and does not point to the Targets page, which cannot supply them", () => {
   // No last-year sales on file: every day's target, and so the week's, is missing.
-  const { weekLines, html } = laborLine(renderBoard(labor({ inStoreByDay: new Map() })));
-  assert.deepEqual(weekLines, ["Target Hourly Labor | missing | missing", "Scheduled Hourly Labor | 8.0h | $80"]);
-  assert.match(text(html), /Target missing: .+\. Board values are set on the Targets page\./);
-  assert.match(html, /<a href="\/payroll\/targets"[^>]*>Targets page<\/a>/);
+  const sales = laborLine(renderBoard(labor({ inStoreByDay: new Map() })));
+  assert.deepEqual(sales.weekLines, ["Target Hourly Labor | missing | missing", "Scheduled Hourly Labor | 8.0h | $80"]);
+  assert.match(text(sales.html), /Target missing: no in-store sales on file for /);
+  assert.doesNotMatch(sales.html, /Targets page/);
+});
+
+test("a target missing for want of a board value points to the Targets page", () => {
+  const board = laborLine(renderBoard(labor({ settings: BOARD.filter((r) => r.key !== "target.payroll_pct") })));
+  assert.deepEqual(board.weekLines[0], "Target Hourly Labor | missing | missing");
+  assert.match(text(board.html), /Target missing: .+\. Board values are set on the Targets page\./);
+  assert.match(board.html, /<a href="\/payroll\/targets"[^>]*>Targets page<\/a>/);
 });
 
 test("an empty board shows the target as missing and points to the Targets page", () => {
@@ -272,4 +279,40 @@ test("the week block is a table whose numbers are right-aligned tabular figures 
     assert.match(c, /\bwhitespace-nowrap\b/);
   }
   assert.doesNotMatch(tableHtml, /\bw-full\b|min-w-/, "sized to its content, so it stays inside a 375px screen");
+});
+
+// ---------------------------------------------------------------------------
+// The training line (the owner, 2026-12-10)
+// ---------------------------------------------------------------------------
+
+const trainingLine = (over: object) => {
+  const load = labor();
+  assert.ok(load.ready);
+  const html = renderBoard({ ...load, training: { month: "2030-10", hours: 12, dollars: 192, budget: 400, notCounted: [], offBudget: [], ...over } });
+  const m = html.match(/<div data-testid="training-line">([\s\S]*?)<\/div>/);
+  return m ? text(m[1]) : null;
+};
+
+test("the training line shows the month's training against its budget", () => {
+  assert.equal(trainingLine({}), "Training in October: 12.0h scheduled, $192 of the $400 budget, $208 left. Not in the hourly labor above.");
+  assert.match(trainingLine({ dollars: 450 })!, /\$450 of the \$400 budget, \$50 over\./);
+  assert.match(trainingLine({ notCounted: ["New Hire: no hourly rate (4.0h)"] })!, /Not in the \$: New Hire: no hourly rate \(4\.0h\)\./);
+});
+
+test("a salaried manager's Training shift is named as off the budget, so a line of zeros is explained", () => {
+  assert.equal(
+    trainingLine({ hours: 0, dollars: 0, offBudget: ["A Manager (salaried, 9.0h)"] }),
+    "Training in October: 0.0h scheduled, $0 of the $400 budget, $400 left. Not in the hourly labor above. Not on the training budget: A Manager (salaried, 9.0h).",
+  );
+  assert.match(trainingLine({ budget: null, hours: 0, dollars: 0, offBudget: ["A Manager (salaried, 9.0h)"] }) ?? "no line", /Not on the training budget: A Manager/);
+});
+
+test("with no budget set the line says who sets it; with no training either there is no line", () => {
+  assert.equal(trainingLine({ budget: null }), "Training in October: 12.0h scheduled, $192. No training budget is set; owners set it on the Targets page.");
+  assert.equal(trainingLine({ budget: null, hours: 0, dollars: 0 }), null);
+  assert.match(trainingLine({ hours: 0, dollars: 0 })!, /0\.0h scheduled, \$0 of the \$400 budget/);
+});
+
+test("with no budget set, training left out for an unset pay type is still named", () => {
+  assert.match(trainingLine({ budget: null, hours: 0, dollars: 0, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"] }) ?? "no line", /A Manager: pay type not set on the Team page \(5\.0h\)/);
 });

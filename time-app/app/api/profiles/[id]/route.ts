@@ -1,11 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
+import { validateFullName, normalizePhone } from "@/lib/profileName";
 import { isMissingColumn } from "@/lib/storeHours";
 import { parseQboEmployeeId } from "@/lib/payroll/qboEmployee";
 import { parsePayType } from "@/lib/payroll/payType";
 import { ARCHIVE_NEEDS_MIGRATION, parseArchivedAt } from "@/lib/teamArchive";
 import { NextResponse } from "next/server";
 import { isManager, profilePatchRefusal } from "@/lib/roles";
+import { releaseFailedNotice, releaseFutureShifts, releasedNotice } from "@/lib/inactiveShifts";
 
 // The fields a manager may set on somebody's profile from the Team page.
 const EDITABLE = [
@@ -31,6 +33,20 @@ export async function PATCH(
   for (const k of EDITABLE) {
     if (k in body) patch[k] = body[k];
   }
+
+  // Same rule as POST /api/profiles: a name can be changed but never cleared
+  // or replaced with an email address. Validated after the raw copy so the
+  // checked value overwrites what the EDITABLE loop put in patch.full_name.
+  if ("full_name" in body) {
+    const name = validateFullName(body.full_name);
+    if (!name.ok) return NextResponse.json({ error: name.error }, { status: 400 });
+    patch.full_name = name.name;
+  }
+
+  // Same phone rule as the self-edit and POST paths: trim, blank/non-string
+  // becomes null, so the column the SMS alerts read holds one shape whoever
+  // typed it.
+  if ("phone" in patch) patch.phone = normalizePhone(patch.phone);
 
   // Owners: a manager cannot edit an owner's row, or give or take away the
   // owner role (lib/roles.ts). Read under the manager's own session, which
@@ -102,5 +118,16 @@ export async function PATCH(
       { status: 409 },
     );
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  // Off the schedule (On schedule unticked, or Archive): their upcoming shifts
+  // become open shifts instead of hiding on the grid (lib/inactiveShifts.ts).
+  // After the profile save, so a refused save moves no shift. The person is
+  // already inactive here, so a failure to open the shifts is reported as a
+  // notice rather than an error that would put the checkbox back.
+  if (patch.active === false) {
+    const out = await releaseFutureShifts(supabase, params.id);
+    if (!out.ok) return NextResponse.json({ profile: data, notice: releaseFailedNotice(out.error) });
+    return NextResponse.json({ profile: data, releasedShifts: out.released.length, notice: releasedNotice(out.released) });
+  }
   return NextResponse.json({ profile: data });
 }

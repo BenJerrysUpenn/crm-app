@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { dayKey } from "@/lib/format";
 import { changedKeys, queueAvailabilityChange } from "@/lib/availabilityNotice";
-import { missingRepeatUntilColumn, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { missingRepeatColumn, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
 import { NextResponse } from "next/server";
 
 // Replace the signed-in employee's recurring weekly availability in one shot.
@@ -65,7 +65,7 @@ export async function PUT(request: Request) {
   if (rows.length) {
     const { error: insErr } = await supabase.from("availability").insert(rows);
     if (insErr) {
-      if (missingRepeatUntilColumn(insErr)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
+      if (missingRepeatColumn(insErr)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
       return NextResponse.json({ error: insErr.message }, { status: 400 });
     }
   }

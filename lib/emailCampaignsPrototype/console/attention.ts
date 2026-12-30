@@ -50,7 +50,6 @@ export type AttentionItem = {
     | "loop_week_approval"
     | "loop_sender_silent"
     | "loop_research_halted"
-    | "loop_unsub_pause"
     | "loop_asks"
     | "loop_notes_owed"
     | "loop_flagged"

@@ -34,14 +34,14 @@ const pct = (v: number | null) => ({ value: v, needs: v == null ? ["Total payrol
 
 function wk(start: string, end: string, over: Partial<LaborTargetWeek> = {}): LaborTargetWeek {
   return {
-    start, end, available: true, why: [], sales: 4_800, inStoreSales: 3_900, deliverySales: 600, cateringSales: 300, hours: 70, hourlyHours: 70,
-    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0,
+    start, end, available: true, why: [], sales: 4_800, inStoreSales: 3_900, deliverySales: 600, cateringSales: 300, concessionSales: 0, hours: 70, hourlyHours: 70,
+    hourly: 1_050, salaried: 350, cateringHours: 0, cateringCost: 0, marketingHours: 0, marketingOffset: 0, trainingHours: 0, trainingOffset: 0, concessionHours: 0, concessionCost: 0,
     actual: 1_400, actualPct: 1_400 / 4_800, goalPct: pct(0.25), targetPct: pct(0.25), targetDollars: 1_200, varianceDollars: 200, varianceHours: 10, ...over,
   };
 }
 
 const PENDING = {
-  available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, hourly: null, salaried: null, actual: null, actualPct: null, targetDollars: null, varianceDollars: null, varianceHours: null };
+  available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null, hourly: null, salaried: null, actual: null, actualPct: null, targetDollars: null, varianceDollars: null, varianceHours: null };
 
 /** Every week on offer, oldest first: Sep 1, then Sep 29 to Nov 3 (the first part of Sep left out to keep it short). */
 const WEEKS: LaborTargetWeek[] = [
@@ -50,7 +50,7 @@ const WEEKS: LaborTargetWeek[] = [
   wk("2030-10-06", "2030-10-12"),
   wk("2030-10-13", "2030-10-19", { varianceDollars: -40, varianceHours: -2, cateringHours: 10, cateringCost: 312.5, marketingHours: 6, marketingOffset: 112.5 }),
   wk("2030-10-20", "2030-10-26", {
-    available: false, why: ["delivery sales on file for 6 of 7 days"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null,
+    available: false, why: ["delivery sales on file for 6 of 7 days"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null,
     actualPct: null, targetDollars: null, varianceDollars: null, varianceHours: null,
   }),
   wk("2030-10-27", "2030-11-02", {
@@ -64,7 +64,7 @@ const DEFAULT: WeekRange = { from: "2030-10-06", to: "2030-10-27" };
 function render(settings: Partial<WidgetSettings> & { month?: string }, laborTarget: MetricsData["laborTarget"] = { weeks: WEEKS, defaultRange: DEFAULT }): string {
   const data = {
     today: "2030-11-05", targets: [], catering: null, ar: null, labour: null, forward: null, leads: null, outreach: null, quotes: null,
-    laborTarget, laborPlanning: null, feed: { status: "not_enabled" }, passRuns: { status: "not_enabled" }, problems: [],
+    laborTarget, laborPlanning: null, feed: { status: "not_enabled" }, passRuns: { status: "not_enabled" }, queueDays: { status: "not_enabled" }, problems: [],
   } as MetricsData;
   // As the page loads a saved view: cleaned.
   const view = { id: "v1", name: "Labor", position: 0, widgets: cleanWidgets([{ id: "w1", metric: "labor_vs_target", settings: { period: "mtd", ...settings } }]) };
@@ -139,13 +139,13 @@ test("the table behind Show numbers is the week-by-week table: sales by stream, 
   const t = table(DEFAULT);
   assert.match(
     t,
-    /Week Sales In-store Delivery Catering All labor Hourly Salaried Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off/,
+    /Week Sales In-store Delivery Catering All labor Hourly Salaried Salary on closed days Actual % Target % Variance \$ Variance hours Catering crew \(counted\) Marketing work taken off Training taken off Concession sales Concession crew Concession labor %/,
   );
   // No catering crew or marketing work: both columns are blank.
   assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% \+\$200 \+10 h Oct 13/);
   assert.match(t, /Oct 13–19 \$4,800 \$3,900 \$600 \$300 \$1,400 \$1,050 \$350 29\.2% 25\.0% −\$40 −2 h 10 h, \$313 all-in 6 h, \$113 all-in/);
-  // A week without its delivery has no sales in any column.
-  assert.match(t, /Oct 20–26 n\/a n\/a n\/a n\/a \$1,400 \$1,050 \$350 n\/a 25\.0% n\/a n\/a/);
+  // A week without its delivery has no sales in any column, concession sales included.
+  assert.match(t, /Oct 20–26 n\/a n\/a n\/a n\/a \$1,400 \$1,050 \$350 n\/a 25\.0% n\/a n\/a n\/a Oct 27/);
 });
 
 test("the marketing column stays blank for a week whose marketing hours or $ are not on file", () => {
@@ -229,7 +229,7 @@ test("a view saved under the old month picker shows that month's weeks", () => {
 
 test("when its reads fail the card says it could not load, with no picker", () => {
   const html = render({}, null);
-  assert.match(text(html), /Could not load hourly payroll, daily sales, catering bookings or the control board\./);
+  assert.match(text(html), /Could not load hourly payroll, daily sales, catering bookings, concession events or the control board\./);
   assert.doesNotMatch(html, /id="from-w1"/);
 });
 
@@ -248,9 +248,99 @@ test("the card says sales are in-store, delivery and catering, and that catering
   const t = text(render({}));
   assert.match(t, /Sales = in-store \(register and online pickup\) \+ delivery .* \+ booked catering by\s+event date, before tax\. Delivery counts because the scoopers make those orders\./);
   assert.match(t, /catering crews included/);
-  // The 2026-11-16 catering exclusion is gone from the method.
+  // Catering crews' labor counts, so the method takes off no catering and counts more than in-store sales.
   assert.doesNotMatch(t, /never counts in the labor %/);
   assert.doesNotMatch(t, /less all catering and marketing work/);
   assert.doesNotMatch(t, /in-store only/i);
   assert.doesNotMatch(t, /labor hours x staff count/);
+});
+
+test("a week the shop was closed for part of: its bar is the open days, a line under the chart names the days, and the closed-day salary shows in the table (Alina, 2026-12-09)", () => {
+  const shut = wk("2030-10-06", "2030-10-12", {
+    salaried: 250, actual: 1_300, actualPct: 1_300 / 4_800, varianceDollars: 100, closedSalary: 100,
+    closedDays: [{ date: "2030-10-09", label: "Holiday" }, { date: "2030-10-10", label: "Holiday" }],
+  });
+  const weeks = [shut, ...WEEKS.filter((w) => w.start !== "2030-10-06")];
+  const html = text(render({}, { weeks, defaultRange: DEFAULT }));
+  assert.match(html, /Oct 6: shop closed Oct 9 to Oct 10 \(Holiday\)\. The bar is the days it was open; the \$100 of salary paid on the closed days counts in the totals above\./);
+  assert.match(html, /figures above the chart add it back in/);
+  const t = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: [shut], range: DEFAULT })));
+  assert.match(t, /Oct 6–12 \$4,800 \$3,900 \$600 \$300 \$1,300 \$1,050 \$250 \$100, Oct 9 to Oct 10 \(Holiday\) 27\.1%/);
+  // A week with no closed day has no line and a blank cell.
+  assert.doesNotMatch(text(render({})), /shop closed/);
+});
+
+test("closed days are named as the shop had them: one day alone, scattered days listed, and no salary figure when it is unknown", () => {
+  const one = wk("2030-10-06", "2030-10-12", { closedSalary: 50, closedDays: [{ date: "2030-10-09", label: null }] });
+  const scattered = wk("2030-10-13", "2030-10-19", {
+    closedSalary: 100, closedDays: [{ date: "2030-10-14", label: "Repairs" }, { date: "2030-10-16", label: "Holiday" }],
+  });
+  const unknown = wk("2030-10-20", "2030-10-26", { salaried: null, closedSalary: null, closedDays: [{ date: "2030-10-22", label: "Snow" }] });
+  const range: WeekRange = { from: "2030-10-06", to: "2030-10-20" };
+  const t = text(render({ from: range.from, to: range.to }, { weeks: [one, scattered, unknown], defaultRange: range }));
+  assert.match(t, /Oct 6: shop closed Oct 9\. The bar is the days it was open; the \$50 of salary/);
+  assert.match(t, /Oct 13: shop closed Oct 14, Oct 16 \(Repairs, Holiday\)\. The bar/);
+  assert.match(t, /Oct 20: shop closed Oct 22 \(Snow\)\. The bar is the days it was open\./);
+  const cells = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: [one, scattered, unknown], range })));
+  assert.match(cells, /\$350 \$50, Oct 9 29\.2%/);
+  assert.match(cells, /\$350 \$100, Oct 14, Oct 16 \(Repairs, Holiday\) 29\.2%/);
+  assert.match(cells, /n\/a n\/a 29\.2%/); // salaried and the closed-day salary both unknown, never $0
+});
+
+test("training is listed under Show numbers, and the card says it has its own budget (the owner, 2026-12-10)", () => {
+  const weeks = [wk("2030-10-06", "2030-10-12", { trainingHours: 8, trainingOffset: 160 })];
+  const t = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks, range: { from: "2030-10-06", to: "2030-10-06" } })));
+  assert.match(t, /\+10 h 8 h, \$160 all-in/);
+  assert.match(text(render({})), /Training has its own budget too, so punches on Training shifts, the trainee.s and the trainer.s, are taken off/);
+});
+
+/** A show across a weekend: 10% labor over both weeks (7.5% and 15%), both still at expected sales. */
+const SHOW = {
+  weeks: [
+    wk("2030-10-06", "2030-10-12", { concessionSales: 2_000, concessionEstimates: ["Test Expo"], concessionHours: 10, concessionCost: 150 }),
+    wk("2030-10-13", "2030-10-19", { concessionSales: 1_000, concessionEstimates: ["Test Expo"], concessionHours: 5, concessionCost: 150 }),
+  ],
+  defaultRange: { from: "2030-10-06", to: "2030-10-13" },
+};
+
+test("the card reads concessions on their own: their crew over their sales, for the weeks shown", () => {
+  assert.match(text(render({}, SHOW)), /Concessions on their own: 10\.0% labor, \$300 of hourly crew on \$3,000 of sales\. Not in the figures above\./);
+  assert.match(text(render({ from: "2030-10-13", to: "2030-10-13" }, SHOW)), /15\.0% labor, \$150 of hourly crew on \$1,000 of sales/);
+});
+
+test("the card names an event still at expected sales once, however many weeks it falls in", () => {
+  assert.match(text(render({}, SHOW)), /figures above\. Test Expo at expected sales: enter the actual on the Targets tab\./);
+});
+
+test("the card names no event as an estimate once the actuals are in", () => {
+  const entered = { ...SHOW, weeks: SHOW.weeks.map((w) => ({ ...w, concessionEstimates: [] })) };
+  assert.match(text(render({}, entered)), /Concessions on their own/);
+  assert.doesNotMatch(text(render({}, entered)), /at expected sales/);
+});
+
+test("an estimate in a week with no crew set apart is not named: its sales are not in the concessions %", () => {
+  const uncrewed = wk("2030-10-20", "2030-10-26", { concessionSales: 500, concessionEstimates: ["Test Fair"] });
+  const t = text(render({}, { weeks: [...SHOW.weeks, uncrewed], defaultRange: { from: "2030-10-06", to: "2030-10-20" } }));
+  assert.match(t, /on \$3,000 of sales\. Not in the figures above\. Test Expo at expected sales/);
+  assert.doesNotMatch(t, /Test Fair/);
+});
+
+test("weeks with no concession event draw no concessions line", () => {
+  assert.doesNotMatch(text(render({})), /Concessions on their own/);
+});
+
+test("Show numbers lists each week's concession sales, crew and labor %, marking sales still an estimate", () => {
+  const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: SHOW.weeks, range: SHOW.defaultRange })));
+  assert.match(rows, /\$2,000 \(estimate\) 10 h, \$150 all-in 7\.5% Oct 13.*\$1,000 \(estimate\) 5 h, \$150 all-in 15\.0%\s*$/);
+});
+
+test("the card says a salaried manager working an event stays in the store's labor", () => {
+  assert.match(text(render({})), /A salaried manager working an event stays in the store.s salaried labor\./);
+});
+
+test("a show with no Concessions crew lists its sales with no crew and no %, and draws no line", () => {
+  const show = { weeks: [wk("2030-10-06", "2030-10-12", { concessionSales: 1_000, concessionEstimates: [] })], defaultRange: { from: "2030-10-06", to: "2030-10-06" } };
+  assert.doesNotMatch(text(render({}, show)), /Concessions on their own/);
+  const rows = text(renderToStaticMarkup(React.createElement(LaborTargetTable, { weeks: show.weeks, range: show.defaultRange })));
+  assert.match(rows, /\$1,000\s*$/);
 });

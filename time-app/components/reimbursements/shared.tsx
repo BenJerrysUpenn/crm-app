@@ -121,7 +121,7 @@ function rateText(rate: number | null): string {
   return rate == null ? "no Mileage rate" : `${Number.isInteger(rate) ? rate : rate.toFixed(1)}¢/mi`;
 }
 
-/** Reason, trip date, Mileage, tolls, parking, total and Adjustments, as one block. */
+/** Reason, trip date, Mileage, tolls, parking or a ride's fare, total and Adjustments, as one block. */
 export function ReimbursementDetail({
   r,
   fileHref,
@@ -157,6 +157,7 @@ export function ReimbursementDetail({
       )}
       {(a.tolls_cents > 0 || adjusted.includes("tolls")) && <div>Tolls: {amountText(r, "tolls")}</div>}
       {(a.parking_cents > 0 || adjusted.includes("parking")) && <div>Parking: {amountText(r, "parking")}</div>}
+      {a.ride_fare_cents > 0 && <div>Uber or Lyft fare, paid by the staff member: {amountText(r, "ride_fare")}</div>}
       <div className="font-medium text-slate-900 dark:text-slate-100">
         Total {totalText(r)}
       </div>

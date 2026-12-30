@@ -124,6 +124,10 @@ export type Availability = {
   // Weekly rows only (migration 48): the last date, inclusive, the row repeats
   // on. Null or absent: open-ended, as every row was before migration 48.
   repeat_until?: string | null;
+  // Weekly rows only (migration 64): the first date the row applies. Null or
+  // absent: schedule checks start it on the day it was saved, the person's own
+  // calendar gives it no start.
+  repeat_from?: string | null;
 };
 
 export type ShiftRequest = {
@@ -145,7 +149,7 @@ export type ShiftType = {
   default_start: string | null;
   default_end: string | null;
   // Does this kind of shift put someone behind the counter? Only in-store
-  // types count toward store coverage (Catering, Marketing and Staff Meeting
+  // types count toward store coverage (Catering, Marketing, Training, Concessions and Staff Meeting
   // do not). Optional because the column arrives in migration 24 — undefined
   // means the column is not there yet and should be read as true.
   in_store?: boolean | null;

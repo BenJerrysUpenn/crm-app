@@ -13,7 +13,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { STAGES, DEFAULT_VISIBLE, type Stage } from "@/lib/stages";
 import type { Deal } from "@/lib/types";
-import { buildStagePatch, writeStageChange } from "@/lib/dealUpdate";
+import { buildStagePatch, writePaymentStatus, writeStageChange } from "@/lib/dealUpdate";
 import { requestBookedShifts } from "@/lib/bookedShiftsClient";
 import { matchesQuery } from "@/lib/search";
 import {
@@ -28,6 +28,7 @@ import { easternTodayYmd } from "@/lib/dateFormat";
 import KanbanColumn from "./KanbanColumn";
 import DealCard from "./DealCard";
 import DealDetailDrawer from "./DealDetailDrawer";
+import { useEventCompleteAsk } from "./EventCompleteAsk";
 import Toast from "./Toast";
 import ColumnFilter from "./ColumnFilter";
 import SearchBar from "./SearchBar";
@@ -193,7 +194,8 @@ export default function KanbanBoard({
   );
 
   // Inline payment-status toggle (click the Deposit/Paid pill on a
-  // card). Optimistic update with rollback on error.
+  // card). Optimistic update with rollback on error. Written and logged in
+  // deal_events by writePaymentStatus.
   const togglePaymentStatus = useCallback(
     async (deal: Deal, next: "Deposit Paid" | "Paid in Full") => {
       if (deal.payment_status === next) return;
@@ -203,13 +205,17 @@ export default function KanbanBoard({
           d.id === deal.id ? { ...d, payment_status: next } : d,
         ),
       );
-      const { error } = await supabase
-        .from("deals")
-        .update({
-          payment_status: next,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", deal.id);
+      const { error, historyError } = await writePaymentStatus(
+        supabase,
+        deal.id,
+        next,
+      );
+      if (historyError) {
+        setToast({
+          message: `Payment saved, but its history was not saved: ${historyError}`,
+          kind: "error",
+        });
+      }
       if (error) {
         setDeals((prev) =>
           prev.map((d) =>
@@ -225,7 +231,9 @@ export default function KanbanBoard({
     [supabase],
   );
 
-  // Unified stage-change handler used by drag-drop and the drawer dropdown.
+  // The stage move itself, once nothing needs asking: optimistic, written and
+  // logged by writeStageChange. Drag-drop and the drawer dropdown reach it
+  // through requestMove below, never directly.
   const moveDealToStage = useCallback(
     async (deal: Deal, newStage: Stage) => {
       if (deal.stage === newStage) return;
@@ -292,6 +300,18 @@ export default function KanbanBoard({
     [supabase],
   );
 
+  // A move to Event Complete of a deal that is not Paid in Full asks first
+  // (withers-ventures-home #866); every other move goes straight through.
+  const { request: requestMove, dialog: eventCompleteAsk } = useEventCompleteAsk({
+    supabase,
+    move: moveDealToStage,
+    setPayment: (dealId, status) =>
+      setDeals((prev) =>
+        prev.map((d) => (d.id === dealId ? { ...d, payment_status: status } : d)),
+      ),
+    report: (message) => setToast({ message, kind: "error" }),
+  });
+
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const id = Number(event.active.id);
@@ -310,9 +330,9 @@ export default function KanbanBoard({
       const newStage = String(over.id) as Stage;
       const deal = deals.find((d) => d.id === dealId);
       if (!deal) return;
-      await moveDealToStage(deal, newStage);
+      await requestMove(deal, newStage);
     },
-    [deals, moveDealToStage],
+    [deals, requestMove],
   );
 
   // A snoozed deal is in the "hidden" figure whether or not it is on screen.
@@ -402,7 +422,7 @@ export default function KanbanBoard({
           key={selectedDeal.id}
           deal={selectedDeal}
           onClose={() => setSelectedDealId(null)}
-          onStageChange={moveDealToStage}
+          onStageChange={requestMove}
           onDealUpdate={(updated) =>
             setDeals((prev) =>
               prev.map((d) => (d.id === updated.id ? updated : d)),
@@ -411,6 +431,8 @@ export default function KanbanBoard({
           userEmail={userEmail}
         />
       )}
+
+      {eventCompleteAsk}
 
       {toast && (
         <Toast

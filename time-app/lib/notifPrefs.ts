@@ -1,5 +1,7 @@
 // Notification preference definitions. Keys match the `type` passed to notify().
-// A key absent from a user's notif_prefs means ON (opt-out model).
+// A key absent from a user's notif_prefs means ON (opt-out model). The exception
+// is schedule_gaps, which is not a notify() type: absent means off (the repo
+// root's lib/coverageReminder.ts).
 
 import type { Role } from "./types.ts";
 
