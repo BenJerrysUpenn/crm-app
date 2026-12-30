@@ -383,7 +383,8 @@ export type LiveContext = {
   sends: SendEvent[];
   deals: Pick<DealRow, "contact_email" | "stage" | "created_at">[];
   mailboxes: MailboxFull[];
-  /** When the sales numbers were read: emails sent since are not in them yet. */
+  /** When the sales numbers were read: emails, replies, leads and deals since are
+   *  not in them yet. A deal has no booked-at time, so one booked since counts. */
   numbersAsOf?: string;
 };
 
