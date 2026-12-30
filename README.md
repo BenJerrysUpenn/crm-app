@@ -451,6 +451,10 @@ sequences (crm/013) or of the loop's tables is said in a notice at the top, neve
 Which lane a mailbox belongs to is decided only in `console/mailboxLanes.ts`: `handLane` for the
 mailbox panels, `loopLane` for the loop sender's own mailboxes.
 
+"What we sent by hand" shows the sales numbers' lanes since their start. Their cold and warm lanes count the
+loop's emails too, so `withHistory` (`console/loop.ts`) takes those out (`LoopFacts.own`, counted in
+`console/loopLive.ts`), never going below 0.
+
 The Limits panel lists who unsubscribed after a loop email in the last 7 days (`unsubscribedAfter` in
 `console/loopLive.ts`): of the loop's sends in those days, those whose person unsubscribed after the send. An
 unsubscribe with no loop send before it (an Apollo sequence, a hand-run lane) is not counted. It is information
