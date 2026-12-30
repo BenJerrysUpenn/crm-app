@@ -387,14 +387,23 @@ describe("test start dates", () => {
 describe("loadLoopLive", () => {
   const loopTables = (count: number, failing?: string) => ({
     from: (table: string) => {
-      const all = table === "outreach_loop_drafts" || table === "outreach_loop_sequences" ? Array.from({ length: count }, (_, id) => ({ id })) : table === "outreach_loop_runs" ? rows().runs : [];
+      const many = (n: number, status: string, first = 0) => Array.from({ length: n }, (_, i) => ({ id: first + i, status }));
+      // As many emails still planned as sent.
+      const tables: Record<string, Record<string, unknown>[]> = {
+        outreach_loop_runs: rows().runs,
+        outreach_loop_sequences: many(count, "live"),
+        outreach_loop_drafts: [...many(count, "sent"), ...many(count, "planned", count)],
+      };
+      let all = tables[table] ?? [];
       let [from, to] = [0, 999];
       const q: Record<string, unknown> = {
+        eq: (column: string, value: unknown) => ((all = all.filter((row) => row[column] === value)), q),
         range: (a: number, b: number) => (([from, to] = [a, b]), q),
         then: (ok: (x: unknown) => unknown) =>
-          Promise.resolve(table === failing ? { data: null, error: { message: "refused" } } : { data: all.slice(from, Math.min(to + 1, from + 1000)), error: null }).then(ok),
+          // A failing table gives its first page, then refuses: half a table must not pass for all of it.
+          Promise.resolve(table === failing && from > 0 ? { data: null, error: { message: "refused" } } : { data: all.slice(from, Math.min(to + 1, from + 1000)), error: null }).then(ok),
       };
-      for (const call of ["select", "order", "limit", "gte", "gt", "or", "eq"]) q[call] = () => q;
+      for (const call of ["select", "order", "limit", "gte", "gt", "or"]) q[call] = () => q;
       return q;
     },
   });
@@ -404,11 +413,15 @@ describe("loadLoopLive", () => {
     const got = await load(1381);
     if (got.status !== "read") throw new Error(got.status);
     const { sent, sequences, drafts } = got.rows;
-    expect([sent, sequences, drafts].map((r) => new Set<unknown>(r).size)).toEqual([1381, 1381, 1381]);
+    const reads: [{ id?: number }[], number][] = [[sent as { id?: number }[], 1381], [sequences, 1381], [drafts, 2762]];
+    for (const [read, n] of reads) {
+      expect(read).toHaveLength(n);
+      expect(new Set(read.map((r) => r.id)).size).toBe(n);
+    }
   });
 
-  it("says why when a page cannot be read", async () => {
-    expect(await load(3, "outreach_loop_sequences")).toEqual({ status: "unreadable", message: "refused" });
+  it.each(["outreach_loop_drafts", "outreach_loop_sequences"])("says why, and keeps no half-read table, when a later page of %s is refused", async (table) => {
+    expect(await load(1381, table)).toEqual({ status: "unreadable", message: "refused" });
   });
 });
 
