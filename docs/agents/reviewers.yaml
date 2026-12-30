@@ -223,11 +223,14 @@ documentation_map:
     docs: [docs/call-desk.md]
   - paths: [lib/callDesk/compliance.ts, app/call-desk/dnc-import/**, app/api/call-desk/dnc/**, supabase/crm/003_call_desk_compliance.sql]
     docs: [docs/call-desk-do-not-call-policy.md]
-  - paths: [app/api/unsubscribe/**, lib/outreach/**, supabase/crm/005_unsubscribe.sql]
+  - paths: [app/api/unsubscribe/**, lib/outreach/unsubscribe*.ts, supabase/crm/005_unsubscribe.sql]
     docs: [docs/unsubscribe.md]
+  - paths: [app/api/t/**, lib/outreach/trackingToken.ts]
+    docs: [docs/tracking.md]
   - paths:
       - app/deals/**
-      - app/api/deals/**
+      - app/api/deals/route.ts
+      - app/api/deals/dedupe/**
       - components/NewDealForm.tsx
       - lib/dealIntake.ts
       - lib/dealAutofill.ts
@@ -248,7 +251,7 @@ documentation_map:
   - paths: [indeed-cv-downloader/**]
     docs: [indeed-cv-downloader/README.md]
   - paths: [.github/workflows/agent-reviews.yml, docs/agents/reviewers.yaml]
-    docs: [docs/agents/reviewers.yaml]   # its header above; a gate file, so findings are questions
+    docs: [docs/agents/reviewers.yaml]   # its header above; a gate file, so findings outside this map are questions
 
 # Paths that withers-ventures-home hard_floor.py names to the risk judge as
 # one-way recommendations, on top of its own content rules; the judge decides the
