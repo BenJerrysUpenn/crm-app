@@ -12,8 +12,9 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOKED_STAGES, type DealRow } from "../model";
-import type { MailboxFull, OutcomeEvent, SendEvent } from "./load";
+import { paged, type MailboxFull, type OutcomeEvent, type SendEvent } from "./load";
 import {
+  NOTHING_SENT,
   chanceBest,
   loopWeekStart,
   rate,
@@ -28,6 +29,7 @@ import {
   type UnsubFact,
   type EstimateFact,
   type EvidenceFact,
+  type LaneCounts,
   type LimitsFact,
   type LoopFacts,
   type OccasionFact,
@@ -148,20 +150,30 @@ export async function loadLoopLive(supabase: SupabaseClient, now: Date): Promise
     supabase.from("outreach_loop_approaches").select("*"),
     // This week's emails, plus any still waiting from before (the sender
     // carries an unsent email to its slot's next run).
-    supabase
-      .from("outreach_loop_drafts")
-      .select("*")
-      .or(`and(send_on.gte.${weekStart},send_on.lt.${addDays(weekStart, 7)}),status.in.(planned,held)`)
-      .order("send_on")
-      .order("id")
-      .limit(5000),
-    supabase
-      .from("outreach_loop_drafts")
-      .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot")
-      .eq("status", "sent")
-      .order("id")
-      .limit(20000),
-    supabase.from("outreach_loop_sequences").select("id,occasion_id,event_date,date_basis,date_source,date_confidence,planned_steps"),
+    everyRow<DraftRow>((from, to) =>
+      supabase
+        .from("outreach_loop_drafts")
+        .select("*")
+        .or(`and(send_on.gte.${weekStart},send_on.lt.${addDays(weekStart, 7)}),status.in.(planned,held)`)
+        .order("send_on")
+        .order("id")
+        .range(from, to),
+    ),
+    everyRow<SentRow>((from, to) =>
+      supabase
+        .from("outreach_loop_drafts")
+        .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot")
+        .eq("status", "sent")
+        .order("id")
+        .range(from, to),
+    ),
+    everyRow<SequenceRow>((from, to) =>
+      supabase
+        .from("outreach_loop_sequences")
+        .select("id,occasion_id,event_date,date_basis,date_source,date_confidence,planned_steps")
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("outreach_loop_controls").select("paused_at,paused_by,pause_reason").limit(1),
     supabase.from("outreach_research_views").select("kind,note,viewed_at").gte("viewed_at", since).order("viewed_at", { ascending: false }).limit(500),
     supabase
@@ -179,14 +191,23 @@ export async function loadLoopLive(supabase: SupabaseClient, now: Date): Promise
       runs: runs.data as RunRow[],
       arms: (arms.data ?? []) as ArmRow[],
       approaches: (approaches.data ?? []) as ApproachRow[],
-      drafts: (drafts.data ?? []) as DraftRow[],
-      sent: (sent.data ?? []) as SentRow[],
-      sequences: (sequences.data ?? []) as SequenceRow[],
+      drafts: drafts.data,
+      sent: sent.data,
+      sequences: sequences.data,
       controls: ((controls.data ?? [])[0] as ControlsRow | undefined) ?? null,
       views: (views.data ?? []) as ViewRow[],
       estimates: (estimates.data ?? []) as EstimateRow[],
     },
   };
+}
+
+/** `paged`, with a failed read as an `error` like the other queries here. */
+async function everyRow<T>(build: Parameters<typeof paged>[0]): Promise<{ data: T[]; error: { message: string } | null }> {
+  try {
+    return { data: await paged<T>(build), error: null };
+  } catch (error) {
+    return { data: [], error: error as { message: string } };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -459,6 +480,12 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
   const outs = outcomesOf(rows.sent, ctx.outcomes, ctx.deals, emailOf);
   const sentOut = rows.sent.map((s, i) => ({ s, o: outs[i] }));
   const firsts = sentOut.filter((x) => x.s.touch === 1);
+  const counts = (tier: Tier): LaneCounts => {
+    const list = sentOut.filter((x) => tierOf(x.s.customer_type) === tier);
+    // People, not emails: a reply after the second email is one reply.
+    const people = (happened: keyof Outcome) => new Set(list.filter((x) => x.o[happened]).map((x) => x.s.prospect_id)).size;
+    return { sent: list.length, replied: people("reply"), deals: people("lead"), booked: people("booking") };
+  };
 
   const approaches: Record<string, ApproachFact> = Object.fromEntries(
     rows.approaches.map((a) => [
@@ -631,6 +658,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
     tests,
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
+    own: { cold: counts("cold"), warm: counts("warm") },
     judge: { passed: rows.drafts.length, rewritten: 0, held: 0, youOverruled: drafts.filter((d) => d.status === "held").length },
     approaches,
     drafts,
@@ -681,6 +709,7 @@ export function emptyLoop(now: Date, why: string): LoopFacts {
     tests: [],
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
+    own: { cold: NOTHING_SENT, warm: NOTHING_SENT },
     judge: { passed: 0, rewritten: 0, held: 0, youOverruled: 0 },
     approaches: {},
     drafts: [],

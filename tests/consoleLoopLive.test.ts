@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApproachBody, EmailBody, EmailsBody, LimitsBody, TypeBody, WeekBody } from "@/components/emailCampaignsPrototype/console/LoopBits";
 import type { LoopFacts } from "@/lib/emailCampaignsPrototype/console/loop";
-import { buildLoopLive, emptyLoop, limitsOf, outcomesOf, unsubscribedAfter, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
+import { buildLoopLive, emptyLoop, limitsOf, loadLoopLive, outcomesOf, unsubscribedAfter, type LiveRows } from "@/lib/emailCampaignsPrototype/console/loopLive";
 import { loopItems, withHistory } from "@/lib/emailCampaignsPrototype/console/loop";
 import { doneWords, reloadUrl, rpcFor, saveOutcome } from "@/lib/emailCampaignsPrototype/console/loopActions";
 import { depthOf, navQuery, nextState, popAction } from "@/lib/emailCampaignsPrototype/console/nav";
@@ -383,6 +383,35 @@ describe("test start dates", () => {
   });
 });
 
+// PostgREST gives at most 1000 rows an answer, whatever the query asks for.
+describe("loadLoopLive", () => {
+  const loopTables = (count: number, failing?: string) => ({
+    from: (table: string) => {
+      const all = table === "outreach_loop_drafts" || table === "outreach_loop_sequences" ? Array.from({ length: count }, (_, id) => ({ id })) : table === "outreach_loop_runs" ? rows().runs : [];
+      let [from, to] = [0, 999];
+      const q: Record<string, unknown> = {
+        range: (a: number, b: number) => (([from, to] = [a, b]), q),
+        then: (ok: (x: unknown) => unknown) =>
+          Promise.resolve(table === failing ? { data: null, error: { message: "refused" } } : { data: all.slice(from, Math.min(to + 1, from + 1000)), error: null }).then(ok),
+      };
+      for (const call of ["select", "order", "limit", "gte", "gt", "or", "eq"]) q[call] = () => q;
+      return q;
+    },
+  });
+  const load = (count: number, failing?: string) => loadLoopLive(loopTables(count, failing) as unknown as Parameters<typeof loadLoopLive>[0], NOW);
+
+  it("reads every sent email, sequence and draft, past the first 1,000", async () => {
+    const got = await load(1381);
+    if (got.status !== "read") throw new Error(got.status);
+    const { sent, sequences, drafts } = got.rows;
+    expect([sent, sequences, drafts].map((r) => new Set<unknown>(r).size)).toEqual([1381, 1381, 1381]);
+  });
+
+  it("says why when a page cannot be read", async () => {
+    expect(await load(3, "outreach_loop_sequences")).toEqual({ status: "unreadable", message: "refused" });
+  });
+});
+
 describe("withHistory", () => {
   it("counts a hand-sent history in one test only, the first that has its approach", () => {
     const L = buildLoopLive(
@@ -390,10 +419,31 @@ describe("withHistory", () => {
       ctx,
       NOW,
     );
-    const H = withHistory(L, [{ lane: "warm", sinceStart: { sent: 1000, replied: 30, deals: 10, booked: 3 } }]);
+    // 2 of the lane's 1,002 are the loop's own.
+    const H = withHistory(L, [{ lane: "warm", sinceStart: { sent: 1002, replied: 30, deals: 10, booked: 3 } }]);
     const sends = (id: string) => H.tests.find((t) => t.id === id)!.arms.find((a) => a.approachId === "holiday_letter")!.sends;
     expect(sends("warm_first_email")).toBe(1002);
     expect(sends("offer_first_email")).toBe(0);
+  });
+
+  it("leaves the loop's own emails, replies, leads and bookings out of what people sent by hand", () => {
+    const touch2 = { ...rows().sent[0], touch: 2, event_id: 902, done_at: "2026-11-16T16:30:00Z" };
+    const cold = { ...rows().sent[1], sequence_id: 6, prospect_id: 6, event_id: 906, customer_type: "cold:office_manager", approach_id: "cold_pilot_a" };
+    const L = buildLoopLive(rows({ sent: [...rows().sent, touch2, cold] }), ctx, NOW);
+    const H = withHistory(L, [
+      { lane: "warm", sinceStart: { sent: 1003, replied: 31, deals: 11, booked: 4 } },
+      { lane: "cold", sinceStart: { sent: 501, replied: 0, deals: null, booked: 2 } },
+      { lane: "warm: wedding", sinceStart: { sent: 40, replied: 1, deals: 0, booked: 0 } },
+    ]).history;
+    const of = (id: string) => H.filter((h) => h.id === id).map((h) => [h.sent, h.replied, h.deals, h.booked])[0];
+    expect(of("holiday_letter")).toEqual([1000, 30, 10, 3]);
+    expect(of("cold_pilot_a")).toEqual([500, 0, null, 2]);
+    expect(of("wedding_expo")).toEqual([40, 1, 0, 0]);
+  });
+
+  it("never shows less than nothing sent by hand", () => {
+    const H = withHistory(buildLoopLive(rows(), ctx, NOW), [{ lane: "warm", sinceStart: { sent: 1, replied: 0, deals: 0, booked: 0 } }]);
+    expect(H.history[0]).toMatchObject({ id: "holiday_letter", sent: 0, replied: 0, deals: 0, booked: 0 });
   });
 });
 
@@ -587,7 +637,8 @@ describe("approach panel", () => {
   const H = (replied: number) =>
     withHistory(
       buildLoopLive(rows({ arms: [...rows().arms, OFFER_ARM] }), ctx, NOW),
-      [{ lane: "warm", sinceStart: { sent: 1000, replied, deals: replied, booked: 0 } }],
+      // 2 emails, 1 reply, 1 lead and 1 booking are the loop's own.
+      [{ lane: "warm", sinceStart: { sent: 1002, replied: replied + 1, deals: replied + 1, booked: 1 } }],
     );
   const body = (L: LoopFacts, id = "holiday_letter") => words(createElement(ApproachBody, { ...panel(L), id }));
 

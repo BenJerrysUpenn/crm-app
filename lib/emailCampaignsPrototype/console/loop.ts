@@ -99,6 +99,9 @@ export type TestFact = {
 
 export type SlotFact = { id: string; label: string; at: string; why: string; evidence: EvidenceFact[] };
 
+export type LaneCounts = { sent: number; replied: number; deals: number; booked: number };
+export const NOTHING_SENT: LaneCounts = { sent: 0, replied: 0, deals: 0, booked: 0 };
+
 /** What people sent before the loop: its starting data (round 4). */
 export type HistoryFact = {
   id: string;
@@ -226,6 +229,9 @@ export type LoopFacts = {
   tests: TestFact[];
   slots: Record<string, SlotFact>;
   history: HistoryFact[];
+  /** What the loop itself sent, every touch: the sales numbers' cold and warm lanes
+   *  count these too, so withHistory takes them out. */
+  own: Record<"cold" | "warm", LaneCounts>;
   judge: { passed: number; rewritten: number; held: number; youOverruled: number };
   approaches: Record<string, ApproachFact>;
   drafts: DraftFact[];
@@ -653,12 +659,15 @@ const HAND_RUN: { lane: string; id: string; name: string; status: HistoryFact["s
 type SalesLaneLike = { lane: string; sinceStart: { sent: number | null; replied: number | null; deals: number | null; booked: number | null } };
 
 /** Fold what people already sent into the loop: history rows, and the
- * baselines' and the folded approaches' pooled counts (round 4). */
+ * baselines' and the folded approaches' pooled counts (round 4). A lane's
+ * numbers hold the loop's own emails too; only the rest is history. */
 export function withHistory(L: LoopFacts, lanes: SalesLaneLike[] | null, tag?: string): LoopFacts {
   if (!lanes) return { ...L, history: HAND_RUN.map((h) => ({ ...h, sent: null, replied: null, deals: null, booked: null, synthetic: "sales numbers not readable" })) };
   const history: HistoryFact[] = HAND_RUN.map((h) => {
     const s = lanes.find((x) => x.lane === h.lane)?.sinceStart;
-    return { id: h.id, name: h.name, lane: h.lane, status: h.status, becomes: h.becomes, sent: s?.sent ?? null, replied: s?.replied ?? null, deals: s?.deals ?? null, booked: s?.booked ?? null, synthetic: tag };
+    const own = h.lane === "cold" || h.lane === "warm" ? L.own[h.lane] : null;
+    const byHand = (key: keyof LaneCounts) => (typeof s?.[key] === "number" ? Math.max(0, s[key] - (own?.[key] ?? 0)) : null);
+    return { id: h.id, name: h.name, lane: h.lane, status: h.status, becomes: h.becomes, sent: byHand("sent"), replied: byHand("replied"), deals: byHand("deals"), booked: byHand("booked"), synthetic: tag };
   });
   // Each hand-sent history counts once: in the first approach test that has
   // that approach (tests run warm, cold, offer), never in two at once.
