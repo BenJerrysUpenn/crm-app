@@ -487,8 +487,9 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
   const outs = outcomesOf(rows.sent, ctx.outcomes, ctx.deals, emailOf);
   const sentOut = rows.sent.map((s, i) => ({ s, o: outs[i] }));
   const firsts = sentOut.filter((x) => x.s.touch === 1);
+  const inNumbers = sentOut.filter((x) => !ctx.numbersAsOf || Date.parse(x.s.done_at ?? "") <= Date.parse(ctx.numbersAsOf));
   const counts = (lane: string): LaneCounts => {
-    const list = sentOut.filter((x) => laneOf(x.s) === lane && (!ctx.numbersAsOf || Date.parse(x.s.done_at ?? "") <= Date.parse(ctx.numbersAsOf)));
+    const list = inNumbers.filter((x) => laneOf(x.s) === lane);
     // People, not emails: a reply after the second email is one reply.
     const people = (happened: keyof Outcome) => new Set(list.filter((x) => x.o[happened]).map((x) => x.s.prospect_id)).size;
     return { sent: list.length, replied: people("reply"), deals: people("lead"), booked: people("booking") };
@@ -665,7 +666,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
     tests,
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
-    own: Object.fromEntries(["cold", "warm", "holiday gift"].map((lane) => [lane, counts(lane)])),
+    own: Object.fromEntries([...new Set(inNumbers.map((x) => laneOf(x.s)))].map((lane) => [lane, counts(lane)])),
     judge: { passed: rows.drafts.length, rewritten: 0, held: 0, youOverruled: drafts.filter((d) => d.status === "held").length },
     approaches,
     drafts,
