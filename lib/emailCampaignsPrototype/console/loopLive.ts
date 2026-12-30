@@ -487,7 +487,11 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
   const outs = outcomesOf(rows.sent, ctx.outcomes, ctx.deals, emailOf);
   const sentOut = rows.sent.map((s, i) => ({ s, o: outs[i] }));
   const firsts = sentOut.filter((x) => x.s.touch === 1);
-  const inNumbers = sentOut.filter((x) => !ctx.numbersAsOf || Date.parse(x.s.done_at ?? "") <= Date.parse(ctx.numbersAsOf));
+  // The loop's own emails and what came of them, as the sales numbers had them when read.
+  const hadBy = (at: string | null) => !ctx.numbersAsOf || Date.parse(at ?? "") <= Date.parse(ctx.numbersAsOf);
+  const sentByThen = rows.sent.filter((s) => hadBy(s.done_at));
+  const outsByThen = outcomesOf(sentByThen, ctx.outcomes.filter((o) => hadBy(o.at)), ctx.deals.filter((d) => hadBy(d.created_at)), emailOf);
+  const inNumbers = sentByThen.map((s, i) => ({ s, o: outsByThen[i] }));
   const counts = (lane: string): LaneCounts => {
     const list = inNumbers.filter((x) => laneOf(x.s) === lane);
     // People, not emails: a reply after the second email is one reply.

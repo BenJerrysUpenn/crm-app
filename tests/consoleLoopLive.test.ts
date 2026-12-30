@@ -471,6 +471,21 @@ describe("withHistory", () => {
     expect(withHistory(L, [{ lane: "warm", sinceStart: { sent: 1001, replied: 1, deals: 1, booked: 1 } }]).history[0]).toMatchObject({ sent: 1000, replied: 0, deals: 0, booked: 0 });
   });
 
+  it("leaves alone a reply, lead or booking that came after the sales numbers were read", () => {
+    const at = "2026-11-17T15:00:00Z";
+    const after = {
+      ...ctx,
+      numbersAsOf: "2026-11-17T13:00:00Z",
+      outcomes: (["replied", "deal_created"] as const).map((event, i) => ({ id: 50 + i, prospect_id: 1, event, at, mailbox: null })),
+      deals: [{ contact_email: "P1@example.test", stage: "Booked Paid", created_at: at }],
+    };
+    const L = buildLoopLive(rows({ sent: [rows().sent[0]] }), after, NOW);
+    const lane = { lane: "warm", sinceStart: { sent: 1001, replied: 30, deals: 10, booked: 3 } };
+    expect(withHistory(L, [lane]).history[0]).toMatchObject({ sent: 1000, replied: 30, deals: 10, booked: 3 });
+    const now = buildLoopLive(rows({ sent: [rows().sent[0]] }), { ...after, numbersAsOf: undefined }, NOW);
+    expect(withHistory(now, [lane]).history[0]).toMatchObject({ sent: 1000, replied: 29, deals: 9, booked: 2 });
+  });
+
   it("never shows less than nothing sent by hand", () => {
     const H = withHistory(buildLoopLive(rows(), ctx, NOW), [{ lane: "warm", sinceStart: { sent: 1, replied: 0, deals: 0, booked: 0 } }]);
     expect(H.history[0]).toMatchObject({ id: "holiday_letter", sent: 0, replied: 0, deals: 0, booked: 0 });
