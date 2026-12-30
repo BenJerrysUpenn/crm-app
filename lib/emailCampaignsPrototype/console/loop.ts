@@ -101,16 +101,14 @@ export type SlotFact = { id: string; label: string; at: string; why: string; evi
 
 export type LaneCounts = { sent: number; replied: number; deals: number; booked: number };
 export const NOTHING_SENT: LaneCounts = { sent: 0, replied: 0, deals: 0, booked: 0 };
+/** The same counts from the sales numbers, where null is not measured. */
+type MeasuredCounts = Record<keyof LaneCounts, number | null>;
 
 /** What people sent before the loop: its starting data (round 4). */
-export type HistoryFact = {
+export type HistoryFact = MeasuredCounts & {
   id: string;
   name: string;
   lane: string;
-  sent: number | null;
-  replied: number | null;
-  deals: number | null;
-  booked: number | null;
   status: "baseline" | "in the loop" | "retired";
   becomes: string;
   synthetic?: string;
@@ -656,7 +654,7 @@ const HAND_RUN: { lane: string; id: string; name: string; status: HistoryFact["s
   { lane: "warm: wedding", id: "wedding_expo", name: "Wedding expo follow-up", status: "retired", becomes: "Retired: no more wedding emails. Its replies stay in the history." },
 ];
 
-type SalesLaneLike = { lane: string; sinceStart: { sent: number | null; replied: number | null; deals: number | null; booked: number | null } };
+type SalesLaneLike = { lane: string; sinceStart: MeasuredCounts };
 
 /** Fold what people already sent into the loop: history rows, and the
  * baselines' and the folded approaches' pooled counts (round 4). A lane's
