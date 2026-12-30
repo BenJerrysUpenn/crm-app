@@ -226,8 +226,8 @@ export type LoopFacts = {
   tests: TestFact[];
   slots: Record<string, SlotFact>;
   history: HistoryFact[];
-  /** What the loop itself sent, every touch, by the sales numbers' lane that counts
-   *  it too, so withHistory can take it out. */
+  /** What the loop itself sent up to when the sales numbers were read, every touch,
+   *  by their lane that counts it too, so withHistory can take it out. */
   own: Partial<Record<string, LaneCounts>>;
   judge: { passed: number; rewritten: number; held: number; youOverruled: number };
   approaches: Record<string, ApproachFact>;
