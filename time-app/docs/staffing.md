@@ -67,12 +67,14 @@ sign-in link: an invite for a new person, a magic link for an existing one. The 
 
 **Someone coming back:** add them again with the same email. That lifts the login block, takes
 them off the archived list, clears their last day, and stops an offboarding still open for them.
+Left on Hourly with no rate, their pay type stays as it was.
 
 ## Offboard
 
 Last day, reason, note, and when to block the sign-in: the night of the last day, now (someone
 let go on the spot), or not yet, which leaves a **Block now** button on the checklist. Someone
-already archived can be offboarded too, and keeps their archived date.
+already archived can be offboarded too, and keeps their archived date. Someone whose setup is
+unfinished can be offboarded from the same row; that stops their setup checklist.
 
 | Step | Mode | What happens |
 |---|---|---|

@@ -107,7 +107,7 @@ test("a named person is not marked, and their Name box holds their name", () => 
   assert.doesNotMatch(box, /placeholder=/);
 });
 
-test("someone being set up shows their progress in place of Offboard; a checklist read that failed leaves the table working", () => {
+test("someone being set up shows their progress beside Offboard, someone leaving in place of it; a checklist read that failed leaves the table working", () => {
   const html = (staffing: unknown) =>
     renderToStaticMarkup(
       createElement(
@@ -120,9 +120,13 @@ test("someone being set up shows their progress in place of Offboard; a checklis
       ),
     );
   const steps = [{ status: "done" }, { status: "pending" }];
-  const busy = html([{ id: 1, kind: "onboarding", status: "open", employee_id: SAM, form: {}, steps }]);
-  assert.match(busy, /Setup 1 of 2/);
-  assert.equal(busy.match(/>Offboard</g)?.length, 3); // the intro, and the two others' rows
+  const open = { id: 1, status: "open", employee_id: SAM, form: {}, steps };
+  const joining = html([{ ...open, kind: "onboarding" }]);
+  assert.match(joining, /Setup 1 of 2/);
+  assert.equal(joining.match(/>Offboard</g)?.length, 4); // the intro, and all three rows
+  const going = html([{ ...open, kind: "offboarding" }]);
+  assert.match(going, /Leaving 1 of 2/);
+  assert.equal(going.match(/>Offboard</g)?.length, 3); // the intro, and the two others' rows
   const failed = html(null);
   assert.match(failed, /Checklists didn(&#x27;|')t load/);
   assert.equal(failed.match(/>Archive</g)?.length, 4); // the intro, and all three rows

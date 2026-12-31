@@ -173,7 +173,7 @@ test("the QuickBooks step spells out the pay from the form", () => {
       .find((s) => s.key === "qbo_create_employee")!.detail.lines![1];
   assert.match(pay({ pay_type: "hourly", pay_rate: 16.5 }), /\$16\.50 an hour/);
   assert.match(pay({ pay_type: "salaried", annual_salary: 50000 }), /\$50,000\.00 a year/);
-  assert.match(pay({}), /not entered on the form/);
+  assert.match(pay({ start_date: "2026-09-01" }), /, pay not entered on the form,/);
 });
 
 test("the QuickBooks step warns that editing an employee mid-run wipes keyed Solo close cells", () => {

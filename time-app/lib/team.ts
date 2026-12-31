@@ -13,6 +13,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendInvite } from "@/lib/authLinks";
+import { cancelOpenChecklists } from "@/lib/staffing/cancelOpen";
 import type { Delivery } from "@/lib/authLinks";
 import { canAssignRole, canEditProfile, isRole, OWNER_ONLY_EDIT } from "@/lib/roles";
 import { validateFullName, normalizePhone } from "@/lib/profileName";
@@ -148,14 +149,9 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   // Back on the team, so an offboarding still open for them stops here. Left
   // open, its later steps would block their sign-in or archive them again.
   if (existing) {
-    const { error: stopErr } = await admin
-      .from("staff_lifecycle")
-      .update({ status: "cancelled" })
-      .eq("employee_id", userId)
-      .eq("kind", "offboarding")
-      .eq("status", "open");
+    const stopErr = await cancelOpenChecklists(admin, userId, ["offboarding"]);
     if (stopErr)
-      return { ok: false, error: `Their open offboarding could not be stopped: ${stopErr.message}`, status: 500 };
+      return { ok: false, error: `Their open offboarding could not be stopped: ${stopErr}`, status: 500 };
   }
 
   // Upsert the profile fields. On brand-new invites the trigger may race
@@ -172,7 +168,10 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   if (input.preferred_name !== undefined)
     patch.preferred_name = (input.preferred_name ?? "").trim() || null;
   if (input.start_date) patch.start_date = input.start_date;
-  if (input.pay_type) patch.pay_type = input.pay_type;
+  // The form starts on Hourly, so for someone coming back Hourly with no rate
+  // means nobody touched pay: keep theirs, or a salary turns hourly.
+  const payUntouched = existing && input.pay_type === "hourly" && hourly_rate === null;
+  if (input.pay_type && !payUntouched) patch.pay_type = input.pay_type;
   // Back on the team: off the archived list, and no longer leaving.
   if (existing) Object.assign(patch, { archived_at: null, last_day: null });
 

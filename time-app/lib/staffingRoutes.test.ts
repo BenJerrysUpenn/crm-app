@@ -259,6 +259,53 @@ test("someone already being offboarded cannot be offboarded twice", async () => 
   assert.equal(db.rows("staff_lifecycle").length, 1);
 });
 
+test("offboarding someone whose setup is unfinished stops that setup, and nobody else's", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  const status = (id: number) => db.rows("staff_lifecycle").find((r) => r.id === id)!.status;
+  const added = (await addSamBack()).json.record!;
+  const reinvited = (await submit({ kind: "reinvite", employee_id: SAM, legal_name: "Sam Lee" })).json.record!;
+  const kit = (await submit({ kind: "reinvite", employee_id: KIT, legal_name: "Kit Doe" })).json.record!;
+  assert.deepEqual([status(added.id), status(reinvited.id)], ["open", "open"]);
+  const gone = await at(BEFORE, () => offboardSam());
+  assert.equal(gone.status, 200);
+  assert.deepEqual([status(added.id), status(reinvited.id)], ["cancelled", "cancelled"]);
+  assert.equal(status(gone.json.record!.id), "open");
+  assert.equal(status(kit.id), "open");
+});
+
+test("an offboarding whose setup checklist cannot be stopped is refused and says so", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  await addSamBack();
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/rest/v1/staff_lifecycle" && req.method === "PATCH")
+      return new Response(JSON.stringify({ message: "timeout" }), { status: 500, headers: { "content-type": "application/json" } });
+    return real(input, init);
+  }) as typeof fetch;
+  const res = await offboardSam({ block_when: "now" });
+  globalThis.fetch = real;
+  assert.equal(res.status, 500);
+  assert.equal(res.json.error, "Their setup checklist could not be stopped: timeout");
+  assert.deepEqual(db.rows("staff_lifecycle").map((r) => [r.kind, r.status]), [["onboarding", "open"]]);
+  assert.equal(authUser(SAM).ban_duration, undefined);
+});
+
+test("a setup checklist stop that fails without a message still refuses the offboarding", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/rest/v1/staff_lifecycle" && req.method === "PATCH")
+      return new Response("", { status: 503 });
+    return real(input, init);
+  }) as typeof fetch;
+  const res = await offboardSam();
+  globalThis.fetch = real;
+  assert.equal(res.status, 500);
+  assert.equal(res.json.error, "Their setup checklist could not be stopped: no reason given");
+  assert.deepEqual(db.rows("staff_lifecycle"), []);
+});
+
 test("a sign-in block that fails is tried three times, reported each time, then waits for a manager", async () => {
   const { json } = await at(BEFORE, () => offboardSam());
   db.rpc = {}; // revoke_user_sessions is missing
@@ -498,7 +545,29 @@ test("adding a former employee again emails a link, lifts the block and puts the
   assert.equal(db.outbox.length, 1);
 });
 
-const addSamBack = () => submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [] });
+const addSamBack = (extra: Record<string, unknown> = {}) =>
+  submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [], ...extra });
+
+// The form starts on Hourly and always sends it; pay left alone is Hourly with an empty rate.
+test("adding a salaried person back with pay left alone keeps them salaried", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  profile(SAM).pay_type = "salaried";
+  const { json } = await addSamBack({ pay_type: "hourly", pay_rate: "" });
+  assert.equal(step(json.record!, "withers_time_invite").status, "done");
+  assert.equal(profile(SAM).pay_type, "salaried");
+});
+
+test("adding a salaried person back with an hourly rate makes them hourly at that rate", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  profile(SAM).pay_type = "salaried";
+  await addSamBack({ pay_type: "hourly", pay_rate: "17" });
+  assert.deepEqual([profile(SAM).pay_type, profile(SAM).hourly_rate], ["hourly", 17]);
+});
+
+test("a new person added with pay left alone is hourly", async () => {
+  const { json } = await submit({ ...ROBIN, pay_type: "hourly", pay_rate: "" });
+  assert.equal(profile(json.record!.employee_id!).pay_type, "hourly");
+});
 
 test("adding someone back before their last day stops the offboarding, so nobody blocks them that night", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
