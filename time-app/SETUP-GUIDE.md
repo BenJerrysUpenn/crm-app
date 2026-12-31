@@ -326,9 +326,9 @@ message the person yourself.
    `supabase/migration_64.sql` (after `migration_63.sql`) adds a weekly block's
    first date; weekly availability can't be saved until it is run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
-   (Part 8). It goes out on that check's first run at or after 8pm, once per
-   person per day. If the check does not run between 8pm and midnight (the Mac
-   that runs it is asleep), that day's summary goes out the next evening instead.
+   (Part 8). It goes out on that check's first run from 8:00 to 8:14pm, once per
+   person per day. If the check does not run in that window, that day's summary
+   goes out the next evening instead.
 
 Each person's **Notifications** settings still apply: switching off *A new shift
 is posted for me* or *When my schedule changes or a shift is removed* leaves
@@ -457,7 +457,7 @@ To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
 
 ## Part 8: The missed-clock-in checker
 
-The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
+The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. The one exception is **Event Temp**, the account that holds the shifts of temporary workers paid as contractors at concession events: they never clock in here, so its shifts get no missed clock-in alert and no pre-shift reminder (`lib/placeholderAccounts.ts`). Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
 The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. Any other scheduler, such as [cron-job.org](https://cron-job.org), can call it with the secret in the URL instead:
 
