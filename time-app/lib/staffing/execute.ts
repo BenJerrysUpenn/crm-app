@@ -3,12 +3,14 @@
 // closes the record when every step is done or skipped. What a step waits for
 // is stepWait in ./catalogue.
 //
-// Every write goes through the service-role client after the route has
-// already checked the caller is a manager. The database's owner guard
-// (migration 42) trusts the service role, so the owner rule is checked here
-// too: a record about an owner is run only by an owner (canEditProfile in
-// lib/roles.ts), whoever created it. Reads through that client are no-store
-// (see lib/supabase/admin.ts), so a record never comes back stale.
+// Every write goes through the service-role client, after the route has
+// checked the caller is a manager (or, for the five-minute check, the cron
+// secret). The database's owner guard (migration 42) trusts the service role,
+// so the owner rule is checked here too: a manager's run or tick on a record
+// about an owner is refused unless they are an owner (canEditProfile in
+// lib/roles.ts), whoever created it. The five-minute check has no actor and
+// does not check it. Reads through that client are no-store (see
+// lib/supabase/admin.ts), so a record never comes back stale.
 //
 // No handler here deletes a profile or an auth user. Offboarding bans the
 // login and revokes sessions; time_entries cascade from profiles, so a

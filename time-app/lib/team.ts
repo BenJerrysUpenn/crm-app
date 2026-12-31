@@ -2,10 +2,9 @@
 // handle_new_user), with the starter password or an emailed sign-in link, and
 // upsert the profile fields.
 //
-// Shared by POST /api/profiles and the Team page's Add employee / Re-invite
-// steps (lib/staffing/execute.ts, withers_time_invite), so both do exactly
-// the same thing. The staffing steps call it directly instead of going round
-// through HTTP.
+// Shared by POST /api/profiles and the staffing checklist's invite step
+// (lib/staffing/execute.ts, withers_time_invite), so both do exactly the same
+// thing. The step calls it directly instead of going round through HTTP.
 //
 // Every write below goes through the service role, which the database's
 // owner guard (migration 42) trusts, so the owner rules are checked here,
