@@ -7,8 +7,8 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 // on hover, so they are redirects we own: log a click, then 302 onward.
 // /texts and /privacy are the two real pages on the domain: middleware.ts lets
 // them through before this module sees the request (PUBLIC_PAGES there).
-// Every other path on the domain 301s to the B&J UPenn page, which is what
-// Squarespace domain forwarding does today and must keep doing after cutover.
+// Every other path on the domain 301s to the B&J UPenn page, so a visitor to
+// the bare domain lands on the shop's page.
 //
 // A link may carry a per-deal code: benjerryphilly.com/cake/<code>. The code
 // is minted by Catering-Manager into short_link_codes (supabase/crm/010), one
