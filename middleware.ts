@@ -1,12 +1,18 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { isPfRoute, isGateExempt } from "@/lib/roles";
-import { PUBLIC_PAGES, handleShortLinkRequest, isShortLinkHost } from "@/lib/shortLinks";
+import { handleShortLinkRequest, isShortLinkHost } from "@/lib/shortLinks";
 import { consoleSynthetic } from "@/lib/emailCampaignsPrototype/console/scenarios";
 
 // Personal-finance pages live on their own subdomain (same Vercel project,
 // host-routed) — mirroring how crm./time. split off this repo.
 const PF_HOST = "personal.withers-ventures.com";
+
+// Pages anyone may open without a login: the privacy page our cold emails link
+// to (app/privacy/route.ts) and the page about our texts (app/texts/route.ts).
+// Their readers are not CRM users. Open on every host, benjerryphilly.com
+// included. Exact paths only.
+const PUBLIC_PAGES: readonly string[] = ["/privacy", "/texts"];
 
 const CRON_CATERING_SHIFTS = "/api/cron/catering-shifts";
 
@@ -14,9 +20,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const host = request.headers.get("host") ?? "";
   const { pathname } = request.nextUrl;
 
-  // The privacy page our cold emails link to (app/privacy/route.ts) and the
-  // page about our texts (app/texts/route.ts): read by people who are not CRM
-  // users, on this host and on benjerryphilly.com. Exact paths only.
+  // Before the short-link host check, which would redirect them.
   if (PUBLIC_PAGES.includes(pathname)) {
     return NextResponse.next();
   }
