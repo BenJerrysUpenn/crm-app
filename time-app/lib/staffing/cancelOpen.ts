@@ -16,5 +16,6 @@ export async function cancelOpenChecklists(
     .eq("employee_id", employee_id)
     .in("kind", kinds)
     .eq("status", "open");
-  return error?.message ?? null;
+  // A failed response with an empty body has an empty message, and is still a failure.
+  return error ? error.message || "no reason given" : null;
 }

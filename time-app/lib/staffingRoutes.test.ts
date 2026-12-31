@@ -291,6 +291,21 @@ test("an offboarding whose setup checklist cannot be stopped is refused and says
   assert.equal(authUser(SAM).ban_duration, undefined);
 });
 
+test("a setup checklist stop that fails without a message still refuses the offboarding", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/rest/v1/staff_lifecycle" && req.method === "PATCH")
+      return new Response("", { status: 503 });
+    return real(input, init);
+  }) as typeof fetch;
+  const res = await offboardSam();
+  globalThis.fetch = real;
+  assert.equal(res.status, 500);
+  assert.equal(res.json.error, "Their setup checklist could not be stopped: no reason given");
+  assert.deepEqual(db.rows("staff_lifecycle"), []);
+});
+
 test("a sign-in block that fails is tried three times, reported each time, then waits for a manager", async () => {
   const { json } = await at(BEFORE, () => offboardSam());
   db.rpc = {}; // revoke_user_sessions is missing
