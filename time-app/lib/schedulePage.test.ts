@@ -132,6 +132,14 @@ test("the name falls back to the contact", async () => {
   assert.match(html(await boardFor(MANAGER)), nameLine("Only Contact"));
 });
 
+test("a manager's schedule calls a person by the name they go by, else their full name", async () => {
+  db.rows("profiles").find((p) => p.id === SAM)!.preferred_name = "Sammy";
+  const page = html(await boardFor(MANAGER));
+  assert.match(page, />Sammy</);
+  assert.doesNotMatch(page, /Sam Test/);
+  assert.match(page, />Pat Test</);
+});
+
 test("a long name is kept whole for the tooltip and truncated on the chip", async () => {
   assert.match(html(await boardFor(MANAGER)), nameLine(LONG_NAME));
 });

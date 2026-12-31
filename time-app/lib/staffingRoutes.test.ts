@@ -10,6 +10,9 @@
 
 import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { createElement, type Context, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { loadAppModule, SERVICE_KEY, startFakeSupabase, type FakeSupabase } from "./testing/fakeSupabase.ts";
 
@@ -25,6 +28,10 @@ const steps = await loadAppModule<{ PATCH: Handler<{ id: string; key: string }> 
 const profiles = await loadAppModule<{ POST: Handler }>("app/api/profiles/route.ts");
 const cron = await loadAppModule<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/missed-clockins/route.ts");
 const { runDueOffboardings } = await loadAppModule<typeof import("./staffing/execute.ts")>("lib/staffing/execute.ts");
+
+const require = createRequire(import.meta.url);
+const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.shared-runtime.js") as { AppRouterContext: Context<unknown> };
+const { PathnameContext } = require("next/dist/shared/lib/hooks-client-context.shared-runtime.js") as { PathnameContext: Context<string | null> };
 
 const MANAGER = "00000000-0000-0000-0000-00000000000a";
 const SAM = "00000000-0000-0000-0000-00000000000b"; // a shift lead with manager access
@@ -210,6 +217,19 @@ test("final pay ticked before the last day waits: they leave the list once the s
   await runDueOffboardings(LAST_NIGHT);
   assert.equal(authUser(SAM).ban_duration, "876000h");
   assert.equal(profile(SAM).active, false);
+});
+
+test("a step waiting for the night can be ticked early by hand, and the check closes the checklist once its own steps are done", async () => {
+  await at(BEFORE, async () => {
+    const { json } = await offboardSam();
+    for (const s of json.record!.steps.filter((x) => x.mode !== "auto")) {
+      const ticked = await tick(json.record!.id, s.key);
+      assert.equal(ticked.status, 200, s.key); // Square waits for the last night; the manager did it early
+      assert.equal(ticked.json.record!.status, "open");
+    }
+  });
+  await runDueOffboardings(LAST_NIGHT);
+  assert.equal(db.rows("staff_lifecycle")[0].status, "done");
 });
 
 test("final pay can't be skipped, only ticked with a note", async () => {
@@ -442,6 +462,27 @@ test("with a starter password set, a new person's account is ready to use and no
   assert.doesNotMatch(JSON.stringify(db.rows("staff_lifecycle_steps")), /starter-for-tests/);
 });
 
+test("a starter password the login service refuses fails the first step, says why, and adds nobody", async () => {
+  process.env.STARTER_PASSWORD = "short";
+  const people = db.rows("profiles").length;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/auth/v1/admin/users" && req.method === "POST")
+      return new Response(JSON.stringify({ code: 422, error_code: "weak_password", msg: "Password should be at least 6 characters." }), {
+        status: 422,
+        headers: { "content-type": "application/json" },
+      });
+    return real(input, init);
+  }) as typeof fetch;
+  const { json } = await submit(ROBIN);
+  const account = step(json.record!, "withers_time_invite");
+  assert.equal(account.status, "failed");
+  assert.equal(account.result, "Password should be at least 6 characters.");
+  assert.equal(json.record!.employee_id, null);
+  assert.equal(db.rows("profiles").length, people);
+});
+
 test("adding a former employee again emails a link, lifts the block and puts them back on the list", async () => {
   process.env.STARTER_PASSWORD = "starter-for-tests";
   process.env.RESEND_API_KEY = "test-resend-key";
@@ -472,6 +513,15 @@ test("an owner's salary for a new hire is recorded from their first day; a manag
     [json.record!.employee_id, 50000, "2026-10-01", "2027-10-01", OWNER],
   );
   assert.equal(profile(json.record!.employee_id!).pay_type, "salaried");
+});
+
+test("a salary with no first day worked starts on the shop's today, not UTC's", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  // 10pm on September 30 in Philadelphia; already October 1 in UTC.
+  const { json } = await at("2026-10-01T02:00:00Z", () => submit({ ...ROBIN, pay_type: "salaried", annual_salary: 50000 }));
+  assert.equal(step(json.record!, "salary_record").status, "done");
+  assert.equal(db.rows("profile_salaries")[0].effective_from, "2026-09-30");
 });
 
 test("a salary that will not save fails its own step, and Try again saves it without a second account", async () => {
@@ -747,6 +797,23 @@ test("the Team page lists records newest first, each with its own steps in check
     ["shifts_release", "sign_in_block", "handover", "papers"],
   );
   assert.deepEqual((await listLifecycles(createClient(), { limit: 1 })).map((r) => r.id), [newer.id]);
+});
+
+test("the Team page still opens when the checklists cannot be read, and says so", async (t) => {
+  const { default: TeamPage } = await loadAppModule<{ default: () => Promise<ReactElement> }>("app/team/page.tsx");
+  const router = { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
+  const page = async () =>
+    renderToStaticMarkup(
+      createElement(AppRouterContext.Provider, { value: router }, createElement(PathnameContext.Provider, { value: "/team" }, await TeamPage())),
+    );
+  await offboardSam({ last_day: "2999-12-31" });
+  assert.match(await page(), /Leaving 1 of 15/); // 13 steps, and two more for a manager's Google account
+
+  t.mock.method(console, "error", () => {}); // the page logs the failed read
+  db.missingTables.push("staff_lifecycle");
+  const html = await page();
+  assert.match(html, /Checklists didn(&#x27;|')t load/);
+  assert.match(html, /value="Sam Lee"/);
 });
 
 // ---- POST /api/profiles, which shares lib/team.ts with the invite step ----------------

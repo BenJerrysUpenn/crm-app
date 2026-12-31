@@ -118,6 +118,12 @@ test("an offboarding names an existing person, a last day and a reason", () => {
   assert.deepEqual(parseOffboarding({ ...ok, reason: " " }, who), { ok: false, error: "Reason required." });
 });
 
+test("an offboarding keeps the note typed about the reason; a blank one is no note", () => {
+  const ok = { employee_id: PERSON, last_day: "2026-09-30", reason: "Other" };
+  assert.equal(offboard({ ...ok, reason_note: " moving away " }).reason_note, "moving away");
+  assert.equal(offboard({ ...ok, reason_note: " " }).reason_note, null);
+});
+
 // ---- the invite checklist -------------------------------------------------------
 
 test("a re-invite limited to no other system is the Withers Time link alone, done by the app", () => {
@@ -148,6 +154,8 @@ test("a manager also gets a Google account, #managers-chat and the General Manag
   const text = (role: string, key: string) => steps(role).find((s) => s.key === key)?.detail.lines?.join(" ") ?? "";
   assert.ok(keys(steps("manager")).includes("google_account_add"));
   assert.equal(keys(steps("employee")).includes("google_account_add"), false);
+  const again = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", role: "manager" }), "reinvite");
+  assert.equal(keys(again).includes("google_account_add"), false); // they have one already
   assert.match(text("manager", "slack_invite"), /#all-staff-updates, #attendance-chat, #managers-chat/);
   assert.doesNotMatch(text("employee", "slack_invite"), /#managers-chat/);
   assert.match(text("manager", "square_invite"), /General Manager/);
@@ -172,13 +180,14 @@ test("a salary adds a step that records it once the account exists", () => {
   assert.deepEqual(steps[1].payload, { after: ["withers_time_invite"] });
 });
 
-test("the Workforce invite waits for the QuickBooks record, and no worker payload carries SSN, DOB, address or bank", () => {
+test("the Workforce invite waits for the QuickBooks record, Workforce finished waits for the invite, and no worker payload carries SSN, DOB, address or bank", () => {
   const steps = inviteSteps(
     invite({ legal_name: "Riley Test", email: "r@example.test", pay_rate: 16, start_date: "2026-09-01" }),
     "onboarding",
   );
   const workforce = steps.find((s) => s.key === "qbo_invite_workforce")!;
   assert.deepEqual(workforce.payload?.after, ["qbo_create_employee"]);
+  assert.deepEqual(steps.find((s) => s.key === "workforce_completed")!.payload?.after, ["qbo_invite_workforce"]);
   const record = steps.find((s) => s.key === "qbo_create_employee")!;
   assert.equal(record.payload?.pay_rate, 16);
   assert.equal(record.payload?.hire_date, "2026-09-01");
