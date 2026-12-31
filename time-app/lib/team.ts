@@ -4,10 +4,8 @@
 //
 // Shared by POST /api/profiles and the Team page's Add employee / Re-invite
 // steps (lib/staffing/execute.ts, withers_time_invite), so both do exactly
-// the same thing. The bj-finance onboarding script
-// (modules/onboarding/adapters.py) automates Withers-time by POSTing to
-// /api/profiles; this function is what that call runs, which is why the
-// staffing steps call it directly instead of going round through HTTP.
+// the same thing. The staffing steps call it directly instead of going round
+// through HTTP.
 //
 // Every write below goes through the service role, which the database's
 // owner guard (migration 42) trusts, so the owner rules are checked here,
