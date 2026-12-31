@@ -253,11 +253,15 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
   }),
 
   mark_inactive: offboarding(async ({ admin, employee_id, now }) => {
-    const { error } = await admin
-      .from("profiles")
-      .update({ active: false, archived_at: now.toISOString() })
-      .eq("id", employee_id);
+    const { error } = await admin.from("profiles").update({ active: false }).eq("id", employee_id);
     if (error) return { ok: false, result: error.message };
+    // Someone archived before they were offboarded keeps that date.
+    const archive = await admin
+      .from("profiles")
+      .update({ archived_at: now.toISOString() })
+      .eq("id", employee_id)
+      .is("archived_at", null);
+    if (archive.error) return { ok: false, result: archive.error.message };
     // Anything put on them since the last day was recorded becomes an open
     // shift too (lib/inactiveShifts.ts).
     const out = await releaseFutureShifts(admin, employee_id, now);
@@ -345,6 +349,16 @@ export async function runAutoSteps(id: number, actor: Actor): Promise<LifecycleW
   await runReadySteps(admin, rec, actor, new Date());
   await closeIfComplete(admin, id);
   return loadLifecycle(admin, id);
+}
+
+/** Lets go of a step held for a manager, then runs what is ready. */
+export async function releaseStep(id: number, key: string, actor: Actor): Promise<LifecycleWithSteps | null> {
+  const admin = createAdminClient();
+  const rec = await loadLifecycle(admin, id);
+  const step = rec?.steps.find((s) => s.key === key);
+  if (rec?.status === "open" && step?.payload.hold && !(await targetRefusal(admin, rec.employee_id, actor)))
+    await setStep(admin, step, { payload: { ...step.payload, hold: false } });
+  return runAutoSteps(id, actor);
 }
 
 /**

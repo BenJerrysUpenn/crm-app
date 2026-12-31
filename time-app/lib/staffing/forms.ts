@@ -3,7 +3,7 @@
 import { normaliseRole, validEmail, validName } from "@/lib/team";
 import { parsePayType } from "@/lib/payroll/payType";
 import type { Role, WorkerSystem } from "@/lib/types";
-import { SYSTEMS, type InviteForm, type OffboardingForm } from "./catalogue";
+import { BLOCK_WHEN, SYSTEMS, type InviteForm, type OffboardingForm } from "./catalogue";
 
 type Body = Record<string, unknown>;
 
@@ -97,7 +97,7 @@ export function parseOffboarding(
       last_day,
       reason,
       reason_note: optStr(b, "reason_note"),
-      block_now: b.block_now === true,
+      block_when: BLOCK_WHEN.find((w) => w === b.block_when) ?? "last_day",
       systems: systems(b),
     },
   };

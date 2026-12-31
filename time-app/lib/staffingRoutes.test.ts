@@ -150,13 +150,45 @@ test("the five-minute check blocks the sign-in at 3am after the last day, not be
 });
 
 test("Block now signs them out as soon as the form is sent", async () => {
-  await at(BEFORE, () => offboardSam({ block_now: true }));
+  await at(BEFORE, () => offboardSam({ block_when: "now" }));
   assert.equal(authUser(SAM).ban_duration, "876000h");
   assert.equal(profile(SAM).active, true);
 });
 
+test("a held sign-in block waits for a manager however late it is, then runs when they say so", async () => {
+  profile(SAM).archived_at = "2026-08-01T12:00:00Z"; // hidden from the list long before this
+  const { json } = await at(BEFORE, () => offboardSam({ block_when: "hold" }));
+  const id = json.record!.id;
+  await runDueOffboardings(new Date("2999-01-01T00:00:00Z"));
+  await runRecord(id);
+  await tick(id, "final_pay");
+  assert.equal(authUser(SAM).ban_duration, undefined);
+  assert.equal(profile(SAM).role, "manager");
+
+  const release = (key: string) =>
+    run.POST(new Request(`http://time.test/api/staffing/${id}/run`, { method: "POST", body: JSON.stringify({ release: key }) }), { params: { id: String(id) } });
+  await release("final_pay"); // not held: nothing to let go of
+  assert.equal(authUser(SAM).ban_duration, undefined);
+  await release("sign_in_block");
+  assert.equal(authUser(SAM).ban_duration, "876000h");
+  assert.equal(profile(SAM).active, false);
+  assert.equal(profile(SAM).archived_at, "2026-08-01T12:00:00Z");
+});
+
+test("a manager cannot let go of the block held on an owner", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  const { json } = await offboardOtherOwner({ block_when: "hold" });
+  db.signIn(MANAGER);
+  const id = json.record!.id;
+  await run.POST(new Request(`http://time.test/api/staffing/${id}/run`, { method: "POST", body: JSON.stringify({ release: "sign_in_block" }) }), { params: { id: String(id) } });
+  assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
+  await runDueOffboardings(new Date("2999-01-01T00:00:00Z"));
+  assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
+});
+
 test("ticking final pay takes them off the team list, and only then can QuickBooks be ticked", async () => {
-  const { json } = await at(BEFORE, () => offboardSam({ block_now: true }));
+  const { json } = await at(BEFORE, () => offboardSam({ block_when: "now" }));
   const id = json.record!.id;
   const early = await tick(id, "qbo_terminate");
   assert.equal(early.status, 400);
@@ -191,7 +223,7 @@ test("final pay can't be skipped, only ticked with a note", async () => {
 });
 
 test("offboarding deletes nobody: the profile, the auth user and their hours all remain", async () => {
-  const { json } = await offboardSam({ block_now: true });
+  const { json } = await offboardSam({ block_when: "now" });
   await tick(json.record!.id, "final_pay");
   assert.ok(db.rows("profiles").some((r) => r.id === SAM));
   assert.ok(db.authUsers.some((u) => u.id === SAM));
@@ -252,7 +284,7 @@ test("one offboarding that cannot be read does not stop the others", async () =>
 test("a login ban the auth service refuses leaves their role and sessions alone until Run", async () => {
   const GONE = "00000000-0000-0000-0000-00000000000d"; // a profile with no auth account
   db.rows("profiles").push({ id: GONE, role: "manager", active: true, full_name: "Lee Gone" });
-  const { json } = await submit({ kind: "offboarding", employee_id: GONE, last_day: "2026-09-15", reason: "Quit", block_now: true });
+  const { json } = await submit({ kind: "offboarding", employee_id: GONE, last_day: "2026-09-15", reason: "Quit", block_when: "now" });
   assert.equal(step(json.record!, "sign_in_block").status, "failed");
   assert.match(step(json.record!, "sign_in_block").result ?? "", /not found/i);
   assert.deepEqual(revoked, []);
@@ -413,7 +445,7 @@ test("with a starter password set, a new person's account is ready to use and no
 test("adding a former employee again emails a link, lifts the block and puts them back on the list", async () => {
   process.env.STARTER_PASSWORD = "starter-for-tests";
   process.env.RESEND_API_KEY = "test-resend-key";
-  const gone = await offboardSam({ block_now: true });
+  const gone = await offboardSam({ block_when: "now" });
   await tick(gone.json.record!.id, "final_pay");
   const { json } = await submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [] });
   assert.equal(json.record!.employee_id, SAM);
@@ -526,7 +558,7 @@ test("a re-invite Resend refuses fails the step and leaves the profile inactive"
 
 test("re-inviting an offboarded person lifts their login ban and reactivates the profile", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
-  await tick((await offboardSam({ block_now: true })).json.record!.id, "final_pay");
+  await tick((await offboardSam({ block_when: "now" })).json.record!.id, "final_pay");
   assert.ok(authUser(SAM).banned_until); // banned by the offboarding
   assert.equal(profile(SAM).active, false);
 
@@ -612,7 +644,7 @@ test("QuickBooks and Workforce done by hand write the QuickBooks id and has_work
 // The checklist shows who finished each step.
 test("a finished step records who finished it, not who opened the record; a failed one records nobody", async () => {
   db.rpc = {}; // the sign-in block fails: migration 44's function is missing
-  const { json } = await offboardSam({ systems: [], block_now: true });
+  const { json } = await offboardSam({ systems: [], block_when: "now" });
   assert.equal(step(json.record!, "shifts_release").completed_by, MANAGER);
   assert.equal(step(json.record!, "sign_in_block").status, "failed");
   assert.equal(step(json.record!, "sign_in_block").completed_by, null);
@@ -788,11 +820,11 @@ test("a manager cannot offboard an owner: refused before a record exists, and th
 test("an owner passes the manager gate: offboards a manager and the other owner", async () => {
   addOwners();
   db.signIn(OWNER);
-  const sam = await offboardSam({ block_now: true });
+  const sam = await offboardSam({ block_when: "now" });
   assert.equal(sam.status, 200);
   assert.equal(authUser(SAM).ban_duration, "876000h");
 
-  const other = await offboardOtherOwner({ block_now: true });
+  const other = await offboardOtherOwner({ block_when: "now" });
   assert.equal(other.status, 200);
   assert.equal(authUser(OTHER_OWNER).ban_duration, "876000h");
   assert.equal(profile(OTHER_OWNER).role, "employee");
@@ -802,7 +834,7 @@ test("Run on an owner's offboarding refuses a manager, whoever created it, and c
   addOwners();
   db.signIn(OWNER);
   db.authUpdateError = "auth admin down"; // leaves the block to be run again
-  const { json } = await offboardOtherOwner({ block_now: true });
+  const { json } = await offboardOtherOwner({ block_when: "now" });
   assert.equal(step(json.record!, "sign_in_block").status, "failed");
   db.authUpdateError = null;
 
@@ -896,7 +928,7 @@ function failRoleReads() {
 
 test("an offboarding whose owner check cannot read the person's role is refused, and nobody's access changes", async () => {
   failRoleReads();
-  const { status, json } = await offboardSam({ block_now: true });
+  const { status, json } = await offboardSam({ block_when: "now" });
   assert.equal(status, 403);
   assert.equal(json.error, "canceling statement due to statement timeout");
   assert.deepEqual(db.rows("staff_lifecycle"), []);

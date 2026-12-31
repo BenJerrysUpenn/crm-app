@@ -246,10 +246,16 @@ test("sign-in and Square wait for 3am after the last day; QuickBooks and the tea
   const pay = ["qbo_terminate", "mark_inactive"];
   assert.deepEqual(waiting(LEAVING, [], "2026-10-01T06:59:00Z"), [...night, ...pay]);
   assert.deepEqual(waiting(LEAVING, [], "2026-10-01T07:00:00Z"), pay);
-  assert.deepEqual(waiting({ ...LEAVING, block_now: true }, [], "2026-09-01T12:00:00Z"), pay);
+  assert.deepEqual(waiting({ ...LEAVING, block_when: "now" }, [], "2026-09-01T12:00:00Z"), pay);
   // Paid early: QuickBooks may go, but nobody leaves the list with their sign-in still open.
   assert.deepEqual(waiting(LEAVING, ["final_pay"], "2026-09-30T12:00:00Z"), [...night, "mark_inactive"]);
   assert.deepEqual(waiting(LEAVING, ["final_pay", "sign_in_block"], "2026-10-02T12:00:00Z"), []);
+});
+
+test("a held block waits with no date; an unknown choice means the night of the last day", () => {
+  const held = offboardingSteps(offboard({ ...LEAVING, block_when: "hold" }));
+  assert.deepEqual(stepWait({ payload: held[1].payload! }, [], new Date("2999-01-01")), { kind: "manager" });
+  assert.equal(offboard({ ...LEAVING, block_when: "whenever" }).block_when, "last_day");
 });
 
 test("a step waiting for one the record does not have stays blocked", () => {

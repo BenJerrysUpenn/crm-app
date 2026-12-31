@@ -14,7 +14,7 @@ only hides a person from the list and the schedule; they can still sign in.
 
 What a step waits for is in its payload, read in one place (`stepWait` in
 `lib/staffing/catalogue.ts`): `after` names steps to finish first, `not_before` is the
-instant it may run from. An `auto` step runs only when it waits for nothing. A step waiting
+instant it may run from, `hold` waits for a manager to say go. An `auto` step runs only when it waits for nothing. A step waiting
 for another cannot be ticked; one waiting for its time can, by hand.
 
 A record closes itself once it has steps and every one is done or skipped. A Supabase error
@@ -26,8 +26,10 @@ read, the Team page still loads and says so.
 
 - **Never delete a Withers Time user.** `time_entries.employee_id` cascades from `profiles`,
   so deleting a person deletes the hours they worked. Offboarding blocks the login instead.
-- **Save, then switch off.** Everything is deactivated rather than deleted, which keeps Slack
-  messages, Square sales and QuickBooks payroll history. A Google account is the one thing
+- **Save, then switch off.** Everything is deactivated rather than deleted, which keeps
+  Square sales and QuickBooks payroll history. Slack is on the free plan: messages and files
+  older than 90 days are hidden and those over a year old are deleted, whoever wrote them, so
+  anything needed is copied out first. A Google account is the one thing
   deleted, so its step is locked until its mail, files and calendar are saved. Google's own
   transfer moves files and calendar and leaves the mail; the mail copy leaves spam, deleted
   mail and Google Chat.
@@ -68,12 +70,14 @@ them off the archived list and clears their last day.
 
 ## Offboard
 
-Last day, reason, note, and "Block their sign-in now" for someone let go on the spot.
+Last day, reason, note, and when to block the sign-in: the night of the last day, now (someone
+let go on the spot), or not yet, which leaves a **Block now** button on the checklist. Someone
+already archived can be offboarded too, and keeps their archived date.
 
 | Step | Mode | What happens |
 |---|---|---|
 | `shifts_release` | auto, at once | Records `last_day`; their shifts after it become open shifts |
-| `sign_in_block` | auto, 3am after the last day, or at once with "Block now" | Bans the login for 100 years, ends their sessions (`revoke_user_sessions`), role to employee |
+| `sign_in_block` | auto, 3am after the last day, at once, or when a manager presses Block now | Bans the login for 100 years, ends their sessions (`revoke_user_sessions`), role to employee |
 | `handover` | manual | Before they go: work files in their own accounts, ride receipts, the company card off their ride apps |
 | `papers` | manual | Offer letter, resignation or termination note, I-9, certificates |
 | `square_deactivate` | worker, from 3am after the last day | Deactivate |
@@ -107,7 +111,7 @@ someone already leaving.
 All manager-only, all service-role writes after the check, all `no-store`.
 
 - `POST /api/staffing` body `{ kind: "onboarding" | "reinvite" | "offboarding", ...form }` creates the record and runs the `auto` steps that are ready. `systems` limits it to some of `square`, `slack`, `qbo`, `google`. `reinvite` has no button on the page.
-- `POST /api/staffing/:id/run` runs or retries the `auto` steps that are ready.
+- `POST /api/staffing/:id/run` runs or retries the `auto` steps that are ready; `{ release: key }` first lets go of one held for a manager.
 - `PATCH /api/staffing/:id/steps/:key` body `{ note?, skipped?, qbo_employee_id? }` ticks a step; `{ reopen: true }` unticks it.
 - `PATCH /api/staffing/:id` body `{ status: "cancelled" | "open" }`.
 - `POST /api/profiles` adds a person without a checklist, through the same `lib/team.ts`.

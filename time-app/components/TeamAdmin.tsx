@@ -628,7 +628,7 @@ function EmployeeRow({
           <button type="button" onClick={() => onPanel({ kind: "record", id: checklist.id })} className="mr-3 text-xs text-amber-600 dark:text-amber-400 hover:underline">
             {progressLabel(checklist)}
           </button>
-        ) : !archivedRow ? (
+        ) : (
           <button
             type="button"
             onClick={() => onPanel({ kind: "offboard", employee: { id: e.id, name: archiveName(e, email) } })}
@@ -637,7 +637,7 @@ function EmployeeRow({
           >
             Offboard
           </button>
-        ) : null}
+        )}
         {!archivedRow ? (
           <button
             type="button"

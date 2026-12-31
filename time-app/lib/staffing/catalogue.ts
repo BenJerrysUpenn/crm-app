@@ -12,6 +12,7 @@
 // and a tick all read the same rule (stepWait):
 //   after       step keys that must be finished first
 //   not_before  the instant it may run from
+//   hold        true: a manager has to say go (releaseStep in execute.ts)
 //
 // Nothing in this file touches the database. lib/staffing/execute.ts runs
 // the auto steps and applies the side effects of ticking one.
@@ -48,7 +49,7 @@ export function stepFinished(s: Pick<LifecycleStep, "status">): boolean {
   return s.status === "done" || s.status === "skipped";
 }
 
-export type StepWait = { kind: "step"; label: string } | { kind: "time"; until: string };
+export type StepWait = { kind: "step"; label: string } | { kind: "time"; until: string } | { kind: "manager" };
 
 /**
  * What `step` still waits for on its record, or null when it can go ahead. A
@@ -65,6 +66,7 @@ export function stepWait(
     const first = steps.find((s) => s.key === key);
     if (!first || !stepFinished(first)) return { kind: "step", label: first?.label ?? key };
   }
+  if (step.payload?.hold) return { kind: "manager" };
   const until = step.payload?.not_before as string | undefined;
   if (until && now.getTime() < new Date(until).getTime()) return { kind: "time", until };
   return null;
@@ -276,6 +278,13 @@ export function inviteSteps(f: InviteForm, kind: "onboarding" | "reinvite"): Ste
 // Offboarding
 // ---------------------------------------------------------------------------
 
+/**
+ * When an offboarding blocks the sign-in: 3am after the last day; at once, for
+ * someone let go on the spot; or not until a manager says so.
+ */
+export const BLOCK_WHEN = ["last_day", "now", "hold"] as const;
+export type BlockWhen = (typeof BLOCK_WHEN)[number];
+
 export type OffboardingForm = {
   employee_id: string;
   employee_name: string;
@@ -284,8 +293,7 @@ export type OffboardingForm = {
   last_day: string; // YYYY-MM-DD
   reason: string;
   reason_note: string | null;
-  // Block their sign-in as soon as the form is sent: someone let go on the spot.
-  block_now: boolean;
+  block_when: BlockWhen;
   systems: WorkerSystem[];
 };
 
@@ -297,10 +305,10 @@ export type OffboardingForm = {
 export function offboardingSteps(f: OffboardingForm): StepSpec[] {
   const name = f.employee_name;
   const has = (s: WorkerSystem) => f.systems.includes(s);
-  const night = f.block_now ? {} : { not_before: endOfWorkday(f.last_day).toISOString() };
+  const night = f.block_when === "now" ? {} : { not_before: endOfWorkday(f.last_day).toISOString() };
   const steps: StepSpec[] = [
     { key: "shifts_release", mode: "auto", label: "Shifts after the last day opened up", detail: {} },
-    { key: "sign_in_block", mode: "auto", label: "Withers Time sign-in blocked", detail: {}, payload: { ...night } },
+    { key: "sign_in_block", mode: "auto", label: "Withers Time sign-in blocked", detail: {}, payload: f.block_when === "hold" ? { hold: true } : night },
     {
       key: "handover",
       mode: "manual",
@@ -342,7 +350,8 @@ export function offboardingSteps(f: OffboardingForm): StepSpec[] {
         link: SLACK_ADMIN_URL,
         lines: [
           `Search for ${name} by name and deactivate every account you find. One person can have two.`,
-          "Deactivate keeps their messages and files. A direct message stays visible only to the people in it, so save anything you need from theirs first.",
+          "Save anything you need from their messages first. Slack's free plan hides everything older than 90 days and deletes it after a year, and a direct message is visible only to the people in it.",
+          "If they are the workspace's Primary Owner, they have to pass that on before Slack lets anyone deactivate them.",
         ],
       },
     });

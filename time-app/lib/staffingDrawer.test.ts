@@ -128,13 +128,13 @@ test("a refused form keeps what was typed and says why", async () => {
   assert.equal(page.field("legal_name").value, "Riley Test");
 });
 
-test("Offboard sends the last day, the reason and whether to block now", async () => {
+test("Offboard sends the last day, the reason and when to block", async () => {
   const page = await open({ kind: "offboard", employee: { id: PERSON, name: "Riley Test" } });
   page.field("last_day").value = "2026-09-30";
-  page.field("block_now").checked = true;
+  page.field("block_when").value = "now";
   await page.click("Start offboarding");
   assert.deepEqual(page.sent[0].body, {
-    kind: "offboarding", employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", reason_note: "", block_now: true,
+    kind: "offboarding", employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", reason_note: "", block_when: "now",
   });
 });
 
@@ -167,6 +167,13 @@ test("a computer step that failed shows why and can be tried again; it is never 
   assert.match(page.text(), /Didn't work: auth admin down/);
   await page.click("Try again");
   assert.equal(page.sent[0].url, "/api/staffing/7/run");
+});
+
+test("a held block says they can still sign in, and Block now lets it go", async () => {
+  const page = await open(RECORD, { records: [leaving([step("sign_in_block", { mode: "auto", payload: { hold: true } })])] });
+  assert.match(page.text(), /They can still sign in/);
+  await page.click("Block now");
+  assert.deepEqual(page.sent[0].body, { release: "sign_in_block" });
 });
 
 test("a finished step says who did it, and unticking asks first", async () => {

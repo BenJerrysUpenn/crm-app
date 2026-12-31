@@ -17,7 +17,8 @@ export const fetchCache = "force-no-store";
 //                pay_type?, pay_rate?, annual_salary? (owners only),
 //                systems?: ['square','slack','qbo','google']
 //   reinvite:    employee_id + the same fields (email defaults to the login email)
-//   offboarding: employee_id, last_day, reason, reason_note?, block_now?, systems?
+//   offboarding: employee_id, last_day, reason, reason_note?,
+//                block_when?: 'last_day'|'now'|'hold', systems?
 // Creates the record and its steps, then runs the automatic steps that are
 // ready. The rest wait for their night or for a tick (stepWait in
 // lib/staffing/catalogue.ts).

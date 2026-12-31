@@ -250,12 +250,7 @@ function OffboardForm({
   function submit(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const form = Object.fromEntries(new FormData(ev.currentTarget));
-    run("/api/staffing", "POST", {
-      kind: "offboarding",
-      employee_id: employee.id,
-      ...form,
-      block_now: form.block_now === "on",
-    });
+    run("/api/staffing", "POST", { kind: "offboarding", employee_id: employee.id, ...form });
   }
 
   return (
@@ -271,10 +266,13 @@ function OffboardForm({
             </Label>
           </div>
           <Label text="Note" hint="optional"><input name="reason_note" autoComplete="off" className={field} /></Label>
-          <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input name="block_now" type="checkbox" className="mt-0.5" />
-            Block their sign-in now instead of the night of their last day
-          </label>
+          <Label text="Block their sign-in">
+            <select name="block_when" className={field}>
+              <option value="last_day">The night of their last day</option>
+              <option value="now">Now</option>
+              <option value="hold">Not yet, I&rsquo;ll do it from the checklist</option>
+            </select>
+          </Label>
           <p className="text-xs text-slate-500">
             Their hours are kept, and they stay on payroll until you tick final pay.
           </p>
@@ -359,7 +357,7 @@ function Checklist({
       open={open}
       busy={busy}
       onTick={(body) => run(stepUrl(s), "PATCH", body)}
-      onRetry={() => run(`/api/staffing/${rec.id}/run`, "POST", {})}
+      onRun={(body) => run(`/api/staffing/${rec.id}/run`, "POST", body)}
     />
   );
 
@@ -393,6 +391,7 @@ function Checklist({
 }
 
 function waitText(wait: StepWait, auto: boolean): string {
+  if (wait.kind === "manager") return "Waiting for you. They can still sign in.";
   return wait.kind === "step" ? `After: ${wait.label}.` : `${auto ? "At" : "From"} ${fmtDateTime(wait.until)}.`;
 }
 
@@ -403,7 +402,7 @@ function StepRow({
   open,
   busy,
   onTick,
-  onRetry,
+  onRun,
 }: {
   step: LifecycleStep;
   wait: StepWait | null;
@@ -411,7 +410,7 @@ function StepRow({
   open: boolean;
   busy: boolean;
   onTick: (body: Record<string, unknown>) => void;
-  onRetry: () => void;
+  onRun: (body: Record<string, unknown>) => void;
 }) {
   const [note, setNote] = useState("");
   const [qboId, setQboId] = useState("");
@@ -463,8 +462,13 @@ function StepRow({
           </p>
         )}
         {open && auto && step.status === "failed" && (
-          <button type="button" onClick={onRetry} disabled={busy} className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 underline disabled:opacity-50">
+          <button type="button" onClick={() => onRun({})} disabled={busy} className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 underline disabled:opacity-50">
             Try again
+          </button>
+        )}
+        {open && wait?.kind === "manager" && (
+          <button type="button" onClick={() => onRun({ release: step.key })} disabled={busy} className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 underline disabled:opacity-50">
+            Block now
           </button>
         )}
         {canTick && !finished && step.key === "qbo_create_employee" && (
