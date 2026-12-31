@@ -274,6 +274,9 @@ export default function TeamAdmin({
                 >
                   On schedule
                 </th>
+                <th className="text-left px-3 py-2" title="Drives their own car to events. After each event they work, Slack asks them for their mileage.">
+                  Has a car
+                </th>
                 <th className="text-left px-3 py-2">Invite</th>
                 <th className="px-3 py-2"><span className="sr-only">Archive</span></th>
               </tr>
@@ -286,7 +289,7 @@ export default function TeamAdmin({
             {showArchived && archived.length > 0 && (
               <tbody>
                 <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40">
-                  <th colSpan={9} className="text-left px-3 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <th colSpan={10} className="text-left px-3 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Archived
                   </th>
                 </tr>
@@ -591,6 +594,17 @@ function EmployeeRow({
     if (err) setActive(e.active);
   }
 
+  // Has a car: asked in Slack for a mileage form after a catering event they
+  // worked (lib/receiptReminders/). A refused save puts the box back.
+  const [hasCar, setHasCar] = useState(e.has_car === true);
+  const [hasCarErr, setHasCarErr] = useState<string | null>(null);
+  async function saveHasCar(next: boolean) {
+    setHasCar(next);
+    const err = await onSave(e.id, { has_car: next });
+    setHasCarErr(err);
+    if (err) setHasCar(e.has_car === true);
+  }
+
   // Archive is profiles.archived_at (migration 32): off the team table, and
   // the server also sets active = false, so off the schedule too. Unarchive
   // clears archived_at only; the manager ticks On schedule if they're back on
@@ -692,6 +706,18 @@ function EmployeeRow({
           className="disabled:opacity-40"
         />
         {activeErr && <div className="text-[11px] text-rose-500 mt-0.5 max-w-[220px] text-left">{activeErr}</div>}
+      </td>
+      <td className="px-3 py-2 text-center">
+        <input
+          type="checkbox"
+          checked={hasCar}
+          disabled={!editable || e.has_car === undefined}
+          aria-label="Has a car"
+          title="Drives their own car to events. After each event they work, Slack asks them for their mileage."
+          onChange={(ev) => saveHasCar(ev.target.checked)}
+          className="disabled:opacity-40"
+        />
+        {hasCarErr && <div className="text-[11px] text-rose-500 mt-0.5 max-w-[220px] text-left">{hasCarErr}</div>}
       </td>
       <td className="px-3 py-2 align-top">
         {email ? (

@@ -76,6 +76,13 @@ test("On schedule sets active and nothing else", async () => {
   assert.equal(row(OWNER).archived_at, null);
 });
 
+test("Has a car is saved as yes or no, and anything else is refused", async () => {
+  assert.equal((await patch(SAM, { has_car: true })).status, 200);
+  assert.equal(row(SAM).has_car, true);
+  assert.equal((await patch(SAM, { has_car: "maybe" })).status, 400);
+  assert.equal(row(SAM).has_car, true);
+});
+
 test("a stray archived_at value is refused and nothing is written", async () => {
   for (const bad of ["2020-01-01T00:00:00Z", false, 1]) {
     const res = await patch(SAM, { archived_at: bad, active: false });
