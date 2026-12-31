@@ -1,6 +1,6 @@
 // Someone is either joining or leaving, so starting one stops the other's
-// checklist. Its own module because lib/team.ts and lib/staffing/execute.ts
-// both need it, and execute imports team.
+// checklist. Its own module because lib/team.ts and the staffing route both
+// need it, and team cannot import lib/staffing/execute.ts, which imports team.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LifecycleKind } from "@/lib/types";
 
