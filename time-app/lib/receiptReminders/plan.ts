@@ -95,26 +95,36 @@ export function cardHours(now: number): boolean {
   return minutes >= CARD_FROM && minutes < EVENING;
 }
 
+/** Card charges the same people are asked about: one ask. */
+export type CardAsk = {
+  subjectKey: string;
+  profileIds: string[];
+  charges: ChargeRow[];
+  /** "1 card charge", or "3 card charges". */
+  label: string;
+};
+
 /**
  * The charges by who is asked: the person whose card it is, else every manager
  * on the schedule. Charges nobody can be asked about are left out.
  */
-export function cardGroups(
-  charges: ChargeRow[],
-  people: CardPerson[],
-): { profileIds: string[]; charges: ChargeRow[] }[] {
+export function cardAsks(charges: ChargeRow[], people: CardPerson[]): CardAsk[] {
   const managers = people.filter((p) => p.manager).map((p) => p.id);
-  const groups = new Map<string, { profileIds: string[]; charges: ChargeRow[] }>();
+  const byPeople = new Map<string, { profileIds: string[]; charges: ChargeRow[] }>();
   for (const c of charges) {
     const holder = people.find((p) => p.company_card4 === c.card4);
     const profileIds = holder ? [holder.id] : managers;
     if (profileIds.length === 0) continue;
     const key = profileIds.join(",");
-    const group = groups.get(key) ?? { profileIds, charges: [] };
+    const group = byPeople.get(key) ?? { profileIds, charges: [] };
     group.charges.push(c);
-    groups.set(key, group);
+    byPeople.set(key, group);
   }
-  return [...groups.values()];
+  return [...byPeople.values()].map((g) => ({
+    ...g,
+    subjectKey: `card:${g.charges[0].charge_key}`,
+    label: `${g.charges.length} card charge${g.charges.length === 1 ? "" : "s"}`,
+  }));
 }
 
 /** The follow-up: 10am the day after the post, or too late a day after that. */

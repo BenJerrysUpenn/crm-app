@@ -24,7 +24,7 @@ import { addDays, nyWallClock } from "../coverage";
 import { isHumanPostAfter } from "../cashCount/slack";
 import { PeopleResolver } from "../slackPeople";
 import { PHOTO_SENT, PHOTO_UNREADABLE, cardFollowup, cardPost, mileageFollowup, mileagePost } from "./message";
-import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, cardGroups, cardHours, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
+import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, cardAsks, cardHours, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
 import type { ReceiptSlack, SlackFile, ThreadMessage } from "./slack";
 import type { ChargeRow, NewReminder, ReceiptReminderStore, ReminderRow } from "./store";
 
@@ -231,24 +231,23 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
     await attempt("card charges", async () => {
       const charges = await store.newCharges(deps.since);
       if (charges.length === 0) return;
-      const groups = cardGroups(charges, await store.cardPeople());
-      const reached = groups.reduce((n, g) => n + g.charges.length, 0);
+      const asks = cardAsks(charges, await store.cardPeople());
+      const reached = asks.reduce((n, a) => n + a.charges.length, 0);
       if (reached < charges.length) result.errors.push(`card charges: nobody to ask about ${charges.length - reached} (no card holder, no manager on the schedule)`);
-      for (const g of groups) {
-        const subject = `card:${g.charges[0].charge_key}`;
-        await attempt(subject, () =>
+      for (const a of asks) {
+        await attempt(a.subjectKey, () =>
           ask(
             {
               kind: "card",
-              subject_key: subject,
+              subject_key: a.subjectKey,
               event_date: null,
               deal_ids: [],
-              label: `${g.charges.length} card charge${g.charges.length === 1 ? "" : "s"}`,
-              profile_ids: g.profileIds,
+              label: a.label,
+              profile_ids: a.profileIds,
               channel_id: deps.managersChannel || MANAGERS_CHANNEL,
             },
-            g.charges,
-            (to) => cardPost(to, g.charges),
+            a.charges,
+            (to) => cardPost(to, a.charges),
           ),
         );
       }
