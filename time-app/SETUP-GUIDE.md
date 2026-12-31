@@ -450,6 +450,10 @@ What you do, once:
 5. Read the messages in `lib/receiptReminders/message.ts`. Once you approve
    them, ask for `bj-receipt-reminders.timer` to be turned on in bj-box. Nothing
    posts before that.
+6. Card receipts are asked for only once `bj-receipt-reminders.service` sets
+   `RECEIPT_REMINDERS_CARDS_SINCE=YYYY-MM-DD`; no charge before that day is
+   asked about. Ask for it when card asks should start. Mileage does not wait
+   for it.
 
 To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
 
