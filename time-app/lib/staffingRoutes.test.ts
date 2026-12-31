@@ -582,6 +582,14 @@ test("a re-invite with Resend set emails the existing person a magic link and re
   assert.match(db.outbox[0].text, /\/auth\/confirm\?token_hash=hashed-magiclink-0{8}-0{4}-0{4}-0{4}-0{11}c&type=magiclink/);
 });
 
+test("an invite Supabase sends says the redirect URL has to be allowed", async () => {
+  const { json } = await submit({ kind: "onboarding", legal_name: "Riley Test", email: "riley@example.test", systems: [] });
+  assert.equal(
+    step(json.record!, "withers_time_invite").result,
+    "Sign-in link emailed to riley@example.test. It works once, for about an hour. Sent by Supabase; needs the redirect URL allowed in Supabase Auth settings.",
+  );
+});
+
 test("a re-invite without Resend is refused for an existing account and leaves the profile inactive", async () => {
   profile(KIT).active = false;
   const { status, json } = await reinviteKit();

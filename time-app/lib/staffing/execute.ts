@@ -51,6 +51,9 @@ export type Actor = { me: Profile; origin: string };
 
 const SYSTEM_ONLY = "Only a manager can run this step from the Team page.";
 
+// Supabase's own link lands only on a redirect URL its Auth settings allow.
+const SUPABASE_SENT = " Sent by Supabase; needs the redirect URL allowed in Supabase Auth settings.";
+
 type Outcome = { ok: true; result: string } | { ok: false; result: string };
 
 // Supabase hands back { data, error }; the error is advisory, and every read
@@ -212,7 +215,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
       result:
         r.delivery === "starter_password"
           ? `Tell them to sign in at ${actor.origin} with ${r.email} and the starter password, then change it under Account.`
-          : `Sign-in link emailed to ${r.email}. It works once, for about an hour.`,
+          : `Sign-in link emailed to ${r.email}. It works once, for about an hour.${r.delivery === "supabase" ? SUPABASE_SENT : ""}`,
     };
   },
 
