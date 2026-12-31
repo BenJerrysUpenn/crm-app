@@ -180,7 +180,7 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   }
   if (profErr) return { ok: false, error: profErr.message, status: 400 };
 
-  // Offboarding bans the login (staffing auth_ban) and the profile upsert
+  // Offboarding bans the login (staffing sign_in_block) and the profile upsert
   // above has just reactivated the person, so lift a ban still in force or
   // they would show as active yet be unable to sign in (#329). Done last, so
   // a failure earlier in the invite never reopens a login whose profile was

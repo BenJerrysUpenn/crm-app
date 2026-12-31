@@ -57,13 +57,13 @@ const SUPABASE_SENT = " Sent by Supabase; needs the redirect URL allowed in Supa
 type Outcome = { ok: true; result: string } | { ok: false; result: string };
 
 // Supabase hands back { data, error }; the error is advisory, and every read
-// and write on the lifecycle, invite and fob chain must act on it. A swallowed
+// and write on the lifecycle and invite chain must act on it. A swallowed
 // read error is the dangerous one: the steps read returning no rows reads as
 // "every step is done" and closes an open record (#330). A swallowed write
 // error reports a change that never happened. Turn either into a thrown error.
 // The staffing routes wrap none of this in a try/catch, so the throw becomes a
 // 500 and the request stops without writing anything further; inside an
-// automatic step, runAutoSteps catches it and fails that step instead.
+// automatic step, runReadySteps catches it and fails that step instead.
 function orThrow<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`staffing ${what}: ${res.error.message}`);
   return res.data;
