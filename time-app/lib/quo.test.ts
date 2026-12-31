@@ -61,6 +61,17 @@ test("in a trial only the listed numbers are texted", async () => {
   assert.equal(requests.length, 2);
 });
 
+test("a stray comma in the trial list matches nobody", async () => {
+  process.env.QUO_TEXT_TO = "+12155550101,";
+  assert.equal(await sendText("ask Sam", "hi"), "skipped");
+  assert.equal(requests.length, 0);
+});
+
+test("everyone is read whatever its case and spacing", async () => {
+  process.env.QUO_TEXT_TO = " Everyone ";
+  assert.equal(await sendText("2155550103", "hi"), "sent");
+});
+
 test("nothing is sent until all three variables are set", async () => {
   for (const name of ["QUO_API_KEY", "QUO_PHONE_NUMBER_ID", "QUO_TEXT_TO"]) {
     const value = process.env[name];

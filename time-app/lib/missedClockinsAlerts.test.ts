@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 
 import { loadAppModule, startFakeSupabase, type FakeSupabase } from "./testing/fakeSupabase.ts";
 
-const { notify } = await loadAppModule<{ notify: (a: Record<string, unknown>) => Promise<{ failed?: string[] }> }>("lib/notify.ts");
+const { notify } = await loadAppModule<{ notify: (a: Record<string, unknown>) => Promise<{ sent_sms: boolean; failed?: string[] }> }>("lib/notify.ts");
 const cron = await loadAppModule<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/missed-clockins/route.ts");
 
 const MANAGER = "00000000-0000-0000-0000-00000000000a";
@@ -124,6 +124,15 @@ test("notify does not name a text when Quo is not set up or the person turned te
   db.tables.profiles.find((p) => p.id === SAM)!.notif_prefs = { sms: false };
   const off = await notify({ userId: SAM, type: "missed_clockin", title: "t2", body: "b", phone: SAM_PHONE });
   assert.deepEqual(off.failed, []);
+  assert.deepEqual(calls, []);
+});
+
+test("notify does not name a text held back because the trial list leaves the number out", async () => {
+  process.env.QUO_TEXT_TO = "+12155550199";
+  const held = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", phone: SAM_PHONE });
+  assert.equal(held.sent_sms, false);
+  assert.deepEqual(held.failed, []);
+  assert.deepEqual(db.rows("notifications").map((n) => n.sent_sms), [false]);
   assert.deepEqual(calls, []);
 });
 
