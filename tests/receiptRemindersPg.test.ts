@@ -42,14 +42,15 @@ describe.skipIf(!DSN)("the receipt reminders' Postgres store", () => {
       Number((await sql`insert into public.deals (id, stage, event_date, event_start_time, event_end_time, company, venue_name, archived)
         values (${(next += 1)}, ${stage}, ${date}, '15:00', '17:00', ' ', 'Test Hall', ${archived}) returning id`)[0].id);
     const wanted = await deal("Event Complete", "2030-01-02");
+    const counted = [wanted, await deal("Closed Marketing Event", "2030-01-02"), await deal("Booked Unpaid", "2030-01-02"), await deal("Booked Paid", "2030-01-02")];
     const others = [await deal("Closed Lost", "2030-01-02"), await deal("Booked Paid", "2030-01-09"), await deal("Booked Paid", "2030-01-02", 1)];
     let slot = 0;
-    for (const d of [wanted, ...others])
+    for (const d of [...counted, ...others])
       for (const who of [ana, ben])
         await sql`insert into public.shifts (employee_id, starts_at, ends_at, published, deal_id, deal_slot)
           values (${who}, '2030-01-02 19:00+00', '2030-01-02 23:00+00', true, ${d}, ${(slot += 1)})`;
     const rows = await store.crews("2030-01-01", "2030-01-03");
-    expect(rows).toHaveLength(1);
+    expect(rows.map((r) => [r.deal_id, r.profile_id])).toEqual(counted.map((d) => [d, ana]));
     expect(rows[0]).toMatchObject({ deal_id: wanted, event_date: "2030-01-02", start_time: "15:00", end_time: "17:00", name: "Test Hall", profile_id: ana });
     expect(Date.parse(rows[0].shift_ends_at)).toBe(Date.parse("2030-01-02T23:00:00Z"));
 
@@ -57,6 +58,9 @@ describe.skipIf(!DSN)("the receipt reminders' Postgres store", () => {
     await sql`insert into public.lyft_ride_reports (profile_id, reason_kind, deal_id, event_label, trip_date, screenshot_paths)
       values (${ben}, 'catering_event', ${wanted}, 'Test', '2030-01-02', array['x'])`;
     expect(await store.forms([wanted])).toEqual([{ deal_id: wanted, profile_id: ben }]);
+    await sql`insert into public.travel_reimbursements (profile_id, reason_kind, deal_id, event_label, trip_date, mileage_mode, miles)
+      values (${ana}, 'catering_event', ${counted[1]}, 'Test', '2030-01-02', 'typed', 4)`;
+    expect(await store.forms([counted[1]])).toEqual([{ deal_id: counted[1], profile_id: ana }]);
   });
 
   it("ties a charge to one reminder, and frees it when Slack refuses the post", async () => {
@@ -107,7 +111,7 @@ describe.skipIf(!DSN)("the receipt reminders' Postgres store", () => {
     expect(await store.open()).toEqual([]);
   });
 
-  it("opens and closes its own connection", async () => {
+  it("opens its own connection from the DSN", async () => {
     expect(await withPgReceiptReminderStore(DSN!, (store) => store.migrated())).toBe(true);
   });
 });
