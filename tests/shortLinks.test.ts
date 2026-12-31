@@ -7,7 +7,8 @@
 //     row carries the code and the deal it was minted for; a malformed code
 //     is never looked up, an unknown one or a failed lookup leaves deal_id
 //     null, and none of it delays or changes the redirect;
-//   * every other path on the domain 301s to benjerry.com/upenn;
+//   * every other path on the domain, /texts and /privacy aside, 301s to
+//     benjerry.com/upenn;
 //   * the CRM host is untouched: /cake there meets the login gate;
 //   * link scanners and HEAD requests are flagged, people are not;
 //   * a failed insert still redirects.

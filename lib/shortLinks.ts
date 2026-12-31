@@ -26,7 +26,7 @@ export const SHORT_LINKS: Readonly<Record<string, string>> = {
   "uber-eats": "https://www.ubereats.com/store/ben-%26-jerrys-upenn/bq7ih-DhToCTdYzdFGrj-Q",
 };
 
-/** Where every path that is not a slug goes, with a 301. */
+/** Where handleShortLinkRequest sends a path that is not a slug, with a 301. */
 export const SHORT_LINK_FALLBACK = "https://www.benjerry.com/upenn";
 
 const SHORT_LINK_HOSTS: readonly string[] = [
