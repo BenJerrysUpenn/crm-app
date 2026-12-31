@@ -1,5 +1,6 @@
 import { getProfile } from "@/lib/auth";
 import { notify, emailForUser } from "@/lib/notify";
+import type { TestNotifyResult } from "@/lib/testNotify";
 import { NextResponse } from "next/server";
 
 // Fires a real notification to the signed-in user through the normal pipeline
@@ -19,13 +20,17 @@ export async function POST() {
     phone: profile.phone,
   });
 
-  return NextResponse.json({
-    ok: true,
+  const outcome: TestNotifyResult = {
     hasEmail: !!email,
     hasPhone: !!profile.phone,
     sent_email: result.sent_email,
     sent_sms: result.sent_sms,
+    failed: result.failed,
+  };
+  return NextResponse.json({
+    ok: true,
+    ...outcome,
     note:
-      "sent_email/sent_sms=false can mean the channel isn't configured (Resend/Twilio) or you have it toggled off. The bell entry is always written.",
+      "A channel in `failed` was refused by Resend or Quo. Otherwise sent_email/sent_sms=false means it isn't configured or you have it toggled off. The bell entry is always written.",
   });
 }

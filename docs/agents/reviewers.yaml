@@ -119,7 +119,7 @@ documentation_map:
       - "fixtures/pf_data.sample.json"
       - "supabase/crm/011_pf_category_overrides*.sql"
     docs: [README.md]
-  - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts"]
+  - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts", "app/texts/route.ts", "lib/outreach/textsPage.ts"]
     docs: [README.md]
   - paths: ["time-app/lib/hosts.ts", "time-app/middleware.ts"]
     docs: [time-app/SETUP-GUIDE.md]
@@ -169,6 +169,8 @@ documentation_map:
     docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["time-app/app/api/cron/missed-clockins/route.ts"]
     docs: [time-app/ALEX-CRON-SETUP.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/quo.ts", "time-app/lib/testNotify.ts", "time-app/app/api/test-notify/route.ts", "time-app/.env.example"]
+    docs: [time-app/SETUP-GUIDE.md]
   - paths: ["lib/coverageReminder.ts", "lib/coverageReminderCli.ts", "lib/coverageReminderPg.ts", "lib/gmailSend.ts", "scripts/coverage-reminder.ts"]
     docs: [README.md]
   - paths: ["lib/picklistJob.ts"]
@@ -180,6 +182,8 @@ documentation_map:
   - paths: ["time-app/lib/cashCount/**", "time-app/lib/testing/cashCountStore.ts", "time-app/supabase/migration_51*.sql", "lib/cashCountPg.ts", "scripts/cash-count-reminders.ts"]
     docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["time-app/lib/cakeOrders/**", "time-app/lib/testing/cakeOrderStore.ts", "time-app/supabase/migration_54*.sql", "lib/cakeOrdersPg.ts", "scripts/cake-order-reminders.ts"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/receiptReminders/**", "time-app/lib/testing/receiptReminderStore.ts", "time-app/supabase/migration_67*.sql", "lib/receiptRemindersPg.ts", "scripts/receipt-reminders.ts", "tests/receiptRemindersPg.test.ts"]
     docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["lib/dateFormat.ts", "lib/boomerang.ts", "components/MessageTimeline.tsx", "lib/callLog.ts", "app/api/deals/*/calls/**"]
     docs: [README.md]

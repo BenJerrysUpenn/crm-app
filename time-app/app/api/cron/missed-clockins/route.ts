@@ -81,7 +81,7 @@ async function alreadySent(
 // notify() never throws on a refused email or text: it reports the channels
 // that failed. The route answers 200 either way, so every failure is collected
 // here and named in `alertError` (a key ending in "Error", which bj-clockin-cron
-// reads as a failed run), so a dead Resend key or Twilio account fails the run.
+// reads as a failed run), so a dead Resend key or Quo account fails the run.
 type Alert = Parameters<typeof notify>[0];
 async function sendAlert(failures: string[], label: string, ref: string, args: Alert) {
   try {

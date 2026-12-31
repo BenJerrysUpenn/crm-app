@@ -108,7 +108,7 @@ The CRM is one Vercel project. The time app is a **separate Vercel project** tha
    | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** |
    | `CRON_SECRET` | any random string you make up | e.g. mash the keyboard. Protects the cron job. |
 
-   The email and SMS variables (`RESEND_API_KEY`, `TWILIO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
+   The email and SMS variables (`RESEND_API_KEY`, `QUO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
 
 6. Click **Deploy**. Wait a minute or two. Vercel gives you a temporary address like `withers-time.vercel.app`. Open it on your phone, log in with your account, and you should land on the clock-in screen.
 
@@ -282,14 +282,18 @@ stays with the store. `supabase/migration_65.sql` adds the type.
 
 The app always shows notifications in the in-app bell (the little bell in the top bar). Text and email are extra channels that stay off until you add keys. Nothing breaks without them.
 
-### Text messages (Twilio)
+### Text messages (Quo)
 
-1. Make a [twilio.com](https://twilio.com) account, buy a phone number (a few dollars a month).
-2. From the Twilio console copy your **Account SID**, **Auth Token**, and the **phone number** you bought.
-3. In the Vercel **time** project, **Settings → Environment Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
-4. Make sure each employee's phone number is filled in on the Team page.
+Texts go out from the shop's Quo number, and replies land in the Quo inbox.
 
-If Twilio or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
+1. In Quo, **Settings → Trust center**, the carrier registration must say **Approved**. US carriers block every text until it does.
+2. In Quo, **Plans & Billing**, buy API credits (1 cent per 160 characters). Texts fail when they run out.
+3. In Quo, **Workspace Settings → API**, make a key for this app. Save it in Supabase Vault as `quo_api_key`.
+4. In the Vercel **time** project, **Settings → Environment Variables**, add `QUO_API_KEY`, `QUO_PHONE_NUMBER_ID` (the number's id, `PN...`, from Quo's API), and `QUO_TEXT_TO`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
+5. `QUO_TEXT_TO` says who may be texted. List the phone numbers of people who agreed to texts, separated by commas. Nobody else is texted, and there is no setting for all staff yet: the app first has to record that each person agreed.
+6. Make sure each employee's phone number is filled in on the Team page. To check your own, press **Send test notification** on My account.
+
+If Quo or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
 
 ### Email (Resend)
 
@@ -414,6 +418,41 @@ The job reads the mailbox with the Gmail login already in Vault and changes
 nothing in it. To stop it, ask for the `bj-cake-order-reminders.timer` kill
 switch on bj-box.
 
+### Receipt reminders in Slack
+
+A job on bj-box asks staff for two things, in fixed words
+(`lib/receiptReminders/message.ts`):
+
+- **Mileage, in #event-prep.** An hour after a catering event ends (10am the next
+  day if that is past 9pm), whoever had a shift on it, or a Catering shift
+  covering it, and has a car is asked for
+  their mileage. Tick **Has a car** on the Team page for anyone who should be asked.
+  Two events in one day are one ask.
+- **Card receipts, in #managers-chat.** When a charge on a manager's card reaches
+  the books without its receipt, the person whose card it is gets asked, between
+  9am and 9pm. A charge on a card in nobody's name asks every manager.
+
+Sending in the form, a ride record or the receipt ends it, whether or not anyone
+answers in Slack. A photo posted in the thread is sent on to receipts@. An ask
+with nothing sent in and no answer in its thread gets one follow-up at 10am the
+next day; after 3 days it is on the missing-receipts email.
+
+What you do, once:
+
+1. In Supabase, **SQL Editor**, run `supabase/migration_67.sql` (after
+   `migration_66.sql`). Until then the **Has a car** box is greyed out.
+2. Create the "Receipts" Slack app (scopes `chat:write`, `channels:history`,
+   `files:read`, `users:read`, `users:read.email`) and save its bot token to
+   Supabase Vault as `slack_receipts_bot_token`.
+3. In Slack, send `/invite @Receipts` in #event-prep and in #managers-chat.
+4. For a card in someone's name, have its last 4 digits set as
+   `profiles.company_card4`.
+5. Read the messages in `lib/receiptReminders/message.ts`. Once you approve
+   them, ask for `bj-receipt-reminders.timer` to be turned on in bj-box. Nothing
+   posts before that.
+
+To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
+
 ---
 
 ## Part 8: The missed-clock-in checker
@@ -437,7 +476,7 @@ The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withe
 5. In the app: add employees, set their details, set the store geofence. (Part 6)
 6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker is running (Part 8).
 
-Roughly free at your scale, plus a few dollars a month if you add Twilio texts.
+Roughly free at your scale, plus a few dollars a month if you add texts.
 
 ---
 

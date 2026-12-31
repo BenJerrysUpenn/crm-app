@@ -38,7 +38,8 @@ import {
   type SortDirection,
 } from "@/lib/callDesk/filters";
 
-const POLL_MS = 30_000;
+/** How often the page looks at the clock for calling hours. It asks the server nothing. */
+const CLOCK_MS = 30_000;
 const PENDING_KEY = "callDesk.pendingCalls.v1";
 
 type Filter = "all" | "callable" | "pending" | "uncalled" | "called";
@@ -83,13 +84,16 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
   const [error, setError] = useState<LoadError | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  // The time the calling rules are judged by. Null until the client has it, so the
+  // server render and the first client render agree.
+  const [now, setNow] = useState<Date | null>(null);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState<number | null>(null);
 
   // Facets and sort direction live in the URL, so a reload, a shared link and
-  // the 30 s refresh all land on the same view. The chips and the search box
+  // a refresh all land on the same view. The chips and the search box
   // are cheap to retype and stay local.
   const router = useRouter();
   const pathname = usePathname();
@@ -163,6 +167,7 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
       setRows(next);
       setError(null);
       setUpdatedAt(new Date());
+      setNow(new Date());
 
       // Reconcile the local pending map against the truth in the view: a
       // call dispositioned anywhere (another device, the disposition sheet)
@@ -195,11 +200,17 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
     }
   }, []);
 
+  // The queue is not polled: the whole list is over 1 MB, and every 30 seconds that eats
+  // the database's monthly transfer. It loads on open, on return to the tab, on Refresh, and
+  // after a saved or removed outcome, a reopen, a new deal or a recording made here.
   useEffect(() => {
     load();
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), CLOCK_MS);
+    return () => clearInterval(t);
+  }, []);
 
   // Auto-updating on return: refresh when the tab comes back, and — this is
   // the point of the whole screen — re-offer the disposition sheet for a
@@ -414,18 +425,14 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
    * Why this row's phone is greyed out, or null when it may be dialled
    * (bj-finance #420). The pure rule lives in lib/callDesk/compliance.ts and
    * the server applies the same one before it will log a call; this copy only
-   * decides what the button looks like. `now` is refreshed on every queue
-   * poll, so the 7 p.m. cut-off lands within 30 seconds of the hour.
+   * decides what the button looks like. `now` ticks on its own,
+   * without a load, so the 7 p.m. cut-off lands within 30 seconds of the hour.
    */
   const blockFor = useCallback(
-    (row: CallDeskRow): BlockReason | null => {
-      const now = updatedAt ?? new Date();
-      return (
-        callBlockReason(row, now) ??
-        (pendingFor(row) ? ("pending_outcome" as const) : null)
-      );
-    },
-    [updatedAt, pendingFor],
+    (row: CallDeskRow): BlockReason | null =>
+      callBlockReason(row, now ?? new Date()) ??
+      (pendingFor(row) ? ("pending_outcome" as const) : null),
+    [now, pendingFor],
   );
 
   /**
@@ -436,8 +443,8 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
    */
   const riskFor = useCallback(
     (row: CallDeskRow): CallRisk | null =>
-      callRisk(row, updatedAt ?? new Date()),
-    [updatedAt],
+      callRisk(row, now ?? new Date()),
+    [now],
   );
 
   // Status chip, then facets, then the text search — the intersection of all
@@ -489,12 +496,12 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
 
   const registryLapse = useMemo(() => registryWarning(rows ?? []), [rows]);
 
-  // Computed off `updatedAt` rather than at render time so the server render
+  // Computed off `now` rather than at render time so the server render
   // and the first client render agree (both have no rows yet, so neither
   // shows the banner).
   const callingHoursOpen = useMemo(
-    () => (updatedAt ? isWithinCallingHours(updatedAt) : true),
-    [updatedAt],
+    () => (now ? isWithinCallingHours(now) : true),
+    [now],
   );
 
   return (

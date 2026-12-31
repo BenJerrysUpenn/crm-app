@@ -80,6 +80,12 @@ button only appears once the feed publishes one. `/safe` shows
 Public: the page behind the Privacy link in our cold emails. The copy
 (`lib/outreach/privacyPage.ts`) is approved word for word by the owner.
 
+### Texts page (`/texts`)
+Public: who we text, how people agree to it and how they stop
+(`lib/outreach/textsPage.ts`). US carriers read it when they review the Quo
+texting registration (withers-ventures-home #986). `/texts` and `/privacy` open
+on both crm.withers-ventures.com and benjerryphilly.com.
+
 ### One-click unsubscribe (`/api/unsubscribe/[token]`)
 The RFC 8058 unsubscribe control for the warm outreach lane (bj-finance #440).
 Full contract, including how `outreach/warm_sender.py` mints a matching token:
@@ -116,11 +122,11 @@ lets `/api/t/` past the login gate. Contract, caveats and pinned vectors:
 
 ### Short links (`benjerryphilly.com`)
 When the Host is `benjerryphilly.com` or `www.benjerryphilly.com`, the
-middleware serves nothing but redirects and never reaches the login gate: a
-slug in `SHORT_LINKS` (`lib/shortLinks.ts`, one line per link) logs a row in
-`short_link_clicks` and 302s to its destination; every other path 301s to
-`https://www.benjerry.com/upenn`. On every other host those paths stay behind
-the login. `/<slug>/<code>` goes to the same place as `/<slug>`; the code is a
+middleware opens `/texts` and `/privacy` and otherwise serves only redirects,
+never reaching the login gate: a slug in `SHORT_LINKS` (`lib/shortLinks.ts`,
+one line per link) logs a row in `short_link_clicks` and 302s to its
+destination; every other path 301s to `https://www.benjerry.com/upenn`. On
+every other host a slug path stays behind the login. `/<slug>/<code>` goes to the same place as `/<slug>`; the code is a
 per-deal code Catering-Manager mints into `short_link_codes`, and the click row
 records the code and its `deal_id`; HEAD requests and link scanners are logged
 with `is_probable_bot` true so counts can leave them out. The code lookup and the insert use
@@ -1043,6 +1049,44 @@ Exit 0 = ran (posted what was due, or nothing was due), 1 = a failure (database,
 mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad argument, a `CAKE_ORDERS_IMAP_SSH` with a bad ssh host name, or no
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
+
+## Receipt reminders in Slack (droplet command, withers-ventures-home #994)
+Every 5 minutes on bj-box (`bj-receipt-reminders.timer`, withers-ventures-home `droplet/`), asks for
+two things the books need. Mileage, in #event-prep: from each person with `profiles.has_car` (the Team
+page's "Has a car" box) who had a shift on a booked, completed or marketing event, or a hand-placed
+Catering shift covering it. Card receipts,
+in #managers-chat: for the charges in `receipt_charges`, which bj-finance's daily bookkeeping pass
+(`modules/receipt_asks.py`) writes; the holder of the card (`profiles.company_card4`) is asked, else
+every manager on the schedule. A form, ride record or receipt settles an ask; an answer or photo in
+the thread stops its one follow-up, and a photo is emailed to receipts@. The messages are fixed text,
+with no AI. Mileage asks and all follow-ups post between 10am and 9pm New York, card asks between 9am and
+9pm. Who and when: `time-app/lib/receiptReminders/plan.ts`; one pass: `run.ts`; the words:
+`message.ts`; Slack: `slack.ts`; command: `cli.ts`; reads and writes: `lib/receiptRemindersPg.ts`;
+wiring: `scripts/receipt-reminders.ts`.
+
+Each ask is recorded in `receipt_reminders` (migration 67) BEFORE it is posted, so it goes out once;
+a Slack refusal removes the record so the next tick retries, and no answer at all keeps it. Apply
+`time-app/supabase/migration_67.sql` by hand in the Supabase SQL editor, after migration 66
+(`_verify.sql` and `_down.sql` beside it). Before it, the command posts nothing and exits 1.
+`tests/receiptRemindersPg.test.ts` runs the Postgres store and is skipped unless
+`RECEIPT_REMINDERS_TEST_DSN` names a disposable migrated database.
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | Postgres DSN for the Supabase project. Required |
+| `RECEIPT_REMINDERS_SINCE` | `YYYY-MM-DD`; no event or charge before this day is asked about. Required |
+| Vault `slack_receipts_bot_token` | The "Receipts" Slack app's bot token, read at run time. Required |
+| `OUTREACH_GMAIL_CLIENT_ID`, `OUTREACH_GMAIL_CLIENT_SECRET`, `OUTREACH_GMAIL_REFRESH_TOKEN` | Gmail API credentials, to email photos |
+| `RECEIPT_REMINDERS_FROM` | Optional: the From address on emailed photos |
+| `RECEIPT_REMINDERS_EVENT_CHANNEL`, `RECEIPT_REMINDERS_MANAGERS_CHANNEL` | Optional: move a channel |
+
+```
+npm run receipt-reminders -- --dry-run   # prints what it would post; posts, emails and writes nothing
+npm run receipt-reminders                # posts what is due
+```
+`--dry-run --at <ISO instant>` shows what it would do at that moment. Exit 0 = ran, 1 = a failure
+(database, Vault, Slack, email, migration 67 missing, a charge nobody can be asked about, or a failed
+step; each printed), 2 = bad argument, or `DATABASE_URL` or `RECEIPT_REMINDERS_SINCE` missing.
 
 ## Schedule coverage reminder (droplet command)
 Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours

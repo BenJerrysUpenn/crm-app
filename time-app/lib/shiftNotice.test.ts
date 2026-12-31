@@ -70,18 +70,18 @@ beforeEach(() => {
   });
   db.emails = { [SAM]: "sam@example.test", [JO]: "jo@example.test" };
   process.env.RESEND_API_KEY = "re_test";
-  process.env.TWILIO_ACCOUNT_SID = "AC_test";
-  process.env.TWILIO_AUTH_TOKEN = "twilio_test";
-  process.env.TWILIO_FROM_NUMBER = "+12155550100";
+  process.env.QUO_API_KEY = "quo_test";
+  process.env.QUO_PHONE_NUMBER_ID = "PNtest";
+  process.env.QUO_TEXT_TO = `${SAM_PHONE},${JO_PHONE}`;
   sent = [];
   db.external = async (request) => {
     const url = new URL(request.url);
     if (url.hostname === "api.resend.com") {
       const body = JSON.parse(await request.text()) as { to: string; text: string };
       sent.push({ channel: "email", to: body.to, text: body.text });
-    } else if (url.hostname === "api.twilio.com") {
-      const body = new URLSearchParams(await request.text());
-      sent.push({ channel: "sms", to: body.get("To")!, text: body.get("Body")! });
+    } else if (url.hostname === "api.quo.com") {
+      const body = JSON.parse(await request.text()) as { to: string[]; content: string };
+      sent.push({ channel: "sms", to: body.to[0], text: body.content });
     } else {
       throw new Error(`unexpected request to ${url.origin}`);
     }
@@ -93,9 +93,9 @@ beforeEach(() => {
 afterEach(() => {
   mock.timers.reset();
   delete process.env.RESEND_API_KEY;
-  delete process.env.TWILIO_ACCOUNT_SID;
-  delete process.env.TWILIO_AUTH_TOKEN;
-  delete process.env.TWILIO_FROM_NUMBER;
+  delete process.env.QUO_API_KEY;
+  delete process.env.QUO_PHONE_NUMBER_ID;
+  delete process.env.QUO_TEXT_TO;
 });
 
 // Moves the clock. The manager signs in again so their session is fresh.

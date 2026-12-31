@@ -44,7 +44,7 @@
 // Storage (migration 37's travel-reimbursements bucket) is faked too: signed
 // upload URLs, signed read URLs and downloads, under the bucket's policies
 // (your own folder; a manager reads all and alone writes under adjustments/).
-// Any other origin (Resend, Twilio, Google) goes to `external`, which a test sets.
+// Any other origin (Resend, Quo, Google) goes to `external`, which a test sets.
 
 import * as nodeModule from "node:module";
 import { existsSync, readFileSync, statSync } from "node:fs";

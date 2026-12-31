@@ -20,8 +20,9 @@
 // Pure, so `node --test` runs it.
 
 import { money } from "../payroll/paySheet.ts";
+import { RECEIPTS_TO } from "../receiptsAddress.ts";
 
-export const RECEIPTS_TO = "receipts@withers-ventures.com";
+export { RECEIPTS_TO };
 export const SUBJECT_PREFIX = "[Withers Time]";
 export const KIND_RECEIPT = "Travel Reimbursement receipt";
 export const KIND_LYFT = "Lyft ride report";

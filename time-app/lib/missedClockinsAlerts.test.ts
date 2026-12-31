@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 
 import { loadAppModule, startFakeSupabase, type FakeSupabase } from "./testing/fakeSupabase.ts";
 
-const { notify } = await loadAppModule<{ notify: (a: Record<string, unknown>) => Promise<{ failed?: string[] }> }>("lib/notify.ts");
+const { notify } = await loadAppModule<{ notify: (a: Record<string, unknown>) => Promise<{ sent_sms: boolean; failed?: string[] }> }>("lib/notify.ts");
 const cron = await loadAppModule<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/missed-clockins/route.ts");
 
 const MANAGER = "00000000-0000-0000-0000-00000000000a";
@@ -24,7 +24,7 @@ const minsAgo = (m: number) => new Date(NOW - m * 60000).toISOString();
 const minsAhead = (m: number) => new Date(NOW + m * 60000).toISOString();
 
 let db: FakeSupabase;
-let providerStatus: { resend: number; twilio: number };
+let providerStatus: { resend: number; quo: number };
 let calls: string[];
 
 function shift(id: number, starts_at: string, ends_at: string) {
@@ -47,15 +47,15 @@ beforeEach(() => {
   });
   db.emails = { [SAM]: "sam@example.test", [MANAGER]: "boss@example.test" };
   process.env.RESEND_API_KEY = "re_test";
-  process.env.TWILIO_ACCOUNT_SID = "AC_test";
-  process.env.TWILIO_AUTH_TOKEN = "twilio_test";
-  process.env.TWILIO_FROM_NUMBER = "+12155550100";
-  providerStatus = { resend: 200, twilio: 200 };
+  process.env.QUO_API_KEY = "quo_test";
+  process.env.QUO_PHONE_NUMBER_ID = "PNtest";
+  process.env.QUO_TEXT_TO = SAM_PHONE;
+  providerStatus = { resend: 200, quo: 200 };
   calls = [];
   db.external = async (request) => {
     const host = new URL(request.url).hostname;
     calls.push(host);
-    const status = host === "api.resend.com" ? providerStatus.resend : providerStatus.twilio;
+    const status = host === "api.resend.com" ? providerStatus.resend : providerStatus.quo;
     return new Response("{}", { status });
   };
 });
@@ -63,9 +63,9 @@ beforeEach(() => {
 afterEach(() => {
   mock.timers.reset();
   delete process.env.RESEND_API_KEY;
-  delete process.env.TWILIO_ACCOUNT_SID;
-  delete process.env.TWILIO_AUTH_TOKEN;
-  delete process.env.TWILIO_FROM_NUMBER;
+  delete process.env.QUO_API_KEY;
+  delete process.env.QUO_PHONE_NUMBER_ID;
+  delete process.env.QUO_TEXT_TO;
 });
 
 async function tick() {
@@ -88,7 +88,7 @@ test("a quiet run and a run whose alerts all went out name no error key", async 
 });
 
 test("a refused email on the nudge and the manager escalation are named in alertError", async () => {
-  providerStatus = { resend: 401, twilio: 401 };
+  providerStatus = { resend: 401, quo: 401 };
   lateShift();
   const out = await tick();
 
@@ -101,34 +101,43 @@ test("a refused email on the nudge and the manager escalation are named in alert
 });
 
 test("notify names each refused channel, and not one that went out", async () => {
-  providerStatus = { resend: 200, twilio: 500 };
+  providerStatus = { resend: 200, quo: 500 };
   const both = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", email: "sam@example.test", phone: SAM_PHONE });
   assert.deepEqual(both.failed, ["sms"]);
-  providerStatus = { resend: 500, twilio: 200 };
+  providerStatus = { resend: 500, quo: 200 };
   const textWent = await notify({ userId: SAM, type: "missed_clockin", title: "t1", body: "b", email: "sam@example.test", phone: SAM_PHONE });
   assert.deepEqual(textWent.failed, ["email"]);
-  providerStatus = { resend: 500, twilio: 500 };
+  providerStatus = { resend: 500, quo: 500 };
   const again = await notify({ userId: SAM, type: "missed_clockin", title: "t2", body: "b", email: "sam@example.test", phone: SAM_PHONE });
   assert.deepEqual(again.failed, ["email", "sms"]);
 });
 
 // The route's tests above reach notify with no phone (the shift's profile is
 // not embedded), so the text channel's "not a failure" cases are pinned here.
-test("notify does not name a text when Twilio is not set up or the person turned texts off", async () => {
-  providerStatus = { resend: 200, twilio: 500 };
-  delete process.env.TWILIO_FROM_NUMBER;
+test("notify does not name a text when Quo is not set up or the person turned texts off", async () => {
+  providerStatus = { resend: 200, quo: 500 };
+  delete process.env.QUO_PHONE_NUMBER_ID;
   const unset = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", phone: SAM_PHONE });
   assert.deepEqual(unset.failed, []);
 
-  process.env.TWILIO_FROM_NUMBER = "+12155550100";
+  process.env.QUO_PHONE_NUMBER_ID = "PNtest";
   db.tables.profiles.find((p) => p.id === SAM)!.notif_prefs = { sms: false };
   const off = await notify({ userId: SAM, type: "missed_clockin", title: "t2", body: "b", phone: SAM_PHONE });
   assert.deepEqual(off.failed, []);
   assert.deepEqual(calls, []);
 });
 
+test("notify does not name a text held back because the list leaves the number out", async () => {
+  process.env.QUO_TEXT_TO = "+12155550199";
+  const held = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", phone: SAM_PHONE });
+  assert.equal(held.sent_sms, false);
+  assert.deepEqual(held.failed, []);
+  assert.deepEqual(db.rows("notifications").map((n) => n.sent_sms), [false]);
+  assert.deepEqual(calls, []);
+});
+
 test("a failed pre-shift reminder is named in alertError", async () => {
-  providerStatus = { resend: 500, twilio: 200 };
+  providerStatus = { resend: 500, quo: 200 };
   db.tables.shifts.push(shift(2, minsAhead(20), minsAhead(300)));
   const out = await tick();
   assert.deepEqual(out.reminded, [2]);
@@ -136,7 +145,7 @@ test("a failed pre-shift reminder is named in alertError", async () => {
 });
 
 test("a failed clock-out reminder is named in alertError", async () => {
-  providerStatus = { resend: 500, twilio: 500 };
+  providerStatus = { resend: 500, quo: 500 };
   db.tables.shifts.push(shift(3, minsAgo(400), minsAgo(60)));
   db.tables.time_entries.push({
     id: 9, employee_id: SAM, shift_id: 3, status: "open", clock_in_at: minsAgo(400), clock_out_at: null,
@@ -149,14 +158,14 @@ test("a failed clock-out reminder is named in alertError", async () => {
 
 test("a provider that is not set up, or a person who opted out, is not a failed alert", async () => {
   delete process.env.RESEND_API_KEY;
-  delete process.env.TWILIO_ACCOUNT_SID;
+  delete process.env.QUO_API_KEY;
   lateShift();
   assert.equal((await tick()).alertError, undefined);
 
   // Back on: the person has switched email and text off, then the alert type off.
   process.env.RESEND_API_KEY = "re_test";
-  process.env.TWILIO_ACCOUNT_SID = "AC_test";
-  providerStatus = { resend: 500, twilio: 500 };
+  process.env.QUO_API_KEY = "quo_test";
+  providerStatus = { resend: 500, quo: 500 };
   db.rows("notifications").length = 0;
   db.tables.profiles.find((p) => p.id === SAM)!.notif_prefs = { email: false, sms: false };
   db.tables.profiles.find((p) => p.id === MANAGER)!.notif_prefs = { missed_clockin: false };
