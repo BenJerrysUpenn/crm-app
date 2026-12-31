@@ -9,12 +9,19 @@ import { useRouter } from "next/navigation";
 import type { LifecycleStep, LifecycleWithSteps, Role } from "@/lib/types";
 import { canSkip, OFFBOARD_REASONS, stepFinished, stepWait, type StepWait } from "@/lib/staffing/catalogue";
 import { fmtDate, fmtDateTime } from "@/lib/format";
+import { assignableRoles, isOwnerRole } from "@/lib/roles";
 
 export type StaffingView =
   | { kind: "add" }
   | { kind: "offboard"; employee: { id: string; name: string } }
   | { kind: "record"; id: number }
   | { kind: "list" };
+
+const ROLE_LABELS: Record<Role, string> = {
+  employee: "Employee",
+  manager: "Manager",
+  owner: "Owner",
+};
 
 const field =
   "mt-1 block w-full text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5 text-slate-900 dark:text-slate-100";
@@ -68,8 +75,6 @@ export default function StaffingDrawer({
   view,
   records,
   viewerRole,
-  roleOptions,
-  roleLabels,
   nameById,
   onView,
   onClose,
@@ -77,8 +82,6 @@ export default function StaffingDrawer({
   view: StaffingView;
   records: LifecycleWithSteps[];
   viewerRole: Role;
-  roleOptions: Role[];
-  roleLabels: Record<Role, string>;
   nameById: Record<string, string>;
   onView: (v: StaffingView) => void;
   onClose: () => void;
@@ -136,7 +139,7 @@ export default function StaffingDrawer({
           <button type="button" onClick={onClose} className={link}>Close</button>
         </div>
         {view.kind === "add" && (
-          <AddForm owner={viewerRole === "owner"} roleOptions={roleOptions} roleLabels={roleLabels} onSaved={show} onCancel={onClose} />
+          <AddForm viewerRole={viewerRole} onSaved={show} onCancel={onClose} />
         )}
         {view.kind === "offboard" && <OffboardForm employee={view.employee} onSaved={show} onCancel={onClose} />}
         {view.kind === "record" && record && <Checklist key={record.id} rec={record} nameById={nameById} onSaved={show} />}
@@ -166,19 +169,16 @@ function ErrorLine({ text }: { text: string | null }) {
 }
 
 function AddForm({
-  owner,
-  roleOptions,
-  roleLabels,
+  viewerRole,
   onSaved,
   onCancel,
 }: {
-  owner: boolean;
-  roleOptions: Role[];
-  roleLabels: Record<Role, string>;
+  viewerRole: Role;
   onSaved: (rec: LifecycleWithSteps) => void;
   onCancel: () => void;
 }) {
   const { busy, error, run } = useSend(onSaved);
+  const owner = isOwnerRole(viewerRole);
   const [salaried, setSalaried] = useState(false);
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {
@@ -208,7 +208,7 @@ function AddForm({
             <Label text="First day worked" hint="training counts"><input name="start_date" type="date" className={field} /></Label>
             <Label text="Role">
               <select name="role" defaultValue="employee" className={field}>
-                {roleOptions.map((r) => <option key={r} value={r}>{roleLabels[r]}</option>)}
+                {assignableRoles({ role: viewerRole }).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
               </select>
             </Label>
             <Label text="Pay">

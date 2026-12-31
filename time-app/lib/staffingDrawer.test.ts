@@ -85,8 +85,7 @@ async function open(
   function Host() {
     const [v, setV] = React.useState(view);
     return React.createElement(StaffingDrawer, {
-      view: v, records, viewerRole: owner ? "owner" : "manager", roleOptions: ["employee", "manager"],
-      roleLabels: { employee: "Employee", manager: "Manager", owner: "Owner" }, nameById: { m1: "Lee Lead" },
+      view: v, records, viewerRole: owner ? "owner" : "manager", nameById: { m1: "Lee Lead" },
       onView: setV, onClose: () => void seen.closed++,
     });
   }

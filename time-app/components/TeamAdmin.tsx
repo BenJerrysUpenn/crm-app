@@ -25,12 +25,6 @@ import {
 import { useUndo } from "./UndoProvider";
 import { send } from "@/lib/undo";
 
-const ROLE_LABELS: Record<Role, string> = {
-  employee: "Employee",
-  manager: "Manager",
-  owner: "Owner",
-};
-
 const HAS_CAR_HINT = "Drives their own car to events. After each event they work, Slack asks them for their mileage.";
 
 // What the Team page sends to PATCH /api/profiles/:id. archived_at is sent as
@@ -162,8 +156,6 @@ export default function TeamAdmin({
             view={panel}
             records={staffing ?? []}
             viewerRole={viewerRole}
-            roleOptions={roleOptions}
-            roleLabels={ROLE_LABELS}
             nameById={nameById}
             onView={setPanel}
             onClose={closePanel}
