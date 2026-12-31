@@ -49,10 +49,15 @@ describe.skipIf(!DSN)("the receipt reminders' Postgres store", () => {
       for (const who of [ana, ben])
         await sql`insert into public.shifts (employee_id, starts_at, ends_at, published, deal_id, deal_slot)
           values (${who}, '2030-01-02 19:00+00', '2030-01-02 23:00+00', true, ${d}, ${(slot += 1)})`;
-    const rows = await store.crews("2030-01-01", "2030-01-03");
-    expect(rows.map((r) => [r.deal_id, r.profile_id])).toEqual(counted.map((d) => [d, ana]));
-    expect(rows[0]).toMatchObject({ deal_id: wanted, event_date: "2030-01-02", start_time: "15:00", end_time: "17:00", name: "Test Hall", profile_id: ana });
-    expect(Date.parse(rows[0].shift_ends_at)).toBe(Date.parse("2030-01-02T23:00:00Z"));
+    const events = await store.events("2030-01-01", "2030-01-03");
+    expect(events.map((e) => e.deal_id)).toEqual(counted);
+    expect(events[0]).toEqual({ deal_id: wanted, event_date: "2030-01-02", start_time: "15:00", end_time: "17:00", name: "Test Hall" });
+    const shifts = await store.carShifts("2030-01-01T00:00:00Z", "2030-01-04T00:00:00Z");
+    expect(new Set(shifts.map((s) => s.employee_id))).toEqual(new Set([ana]));
+    expect(shifts).toHaveLength(counted.length + others.length);
+    expect(shifts[0]).toMatchObject({ deal_id: wanted, published: true });
+    expect(Date.parse(shifts[0].ends_at)).toBe(Date.parse("2030-01-02T23:00:00Z"));
+    expect(await store.carShifts("2030-01-02T19:00:01Z", "2030-01-04T00:00:00Z")).toEqual([]);
 
     expect(await store.forms([])).toEqual([]);
     await sql`insert into public.lyft_ride_reports (profile_id, reason_kind, deal_id, event_label, trip_date, screenshot_paths)

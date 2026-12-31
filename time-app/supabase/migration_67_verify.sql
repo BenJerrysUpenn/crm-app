@@ -11,7 +11,8 @@
 --   2. The follow-up claim is taken once.
 --   3. The checks: an unknown kind or outcome, a mileage row with no event, a
 --      card row with one, closed_at without closed_how, a row naming nobody.
---   4. A card number is 4 digits and held by one person.
+--   4. A card number is 4 digits and held by one person. An employee cannot set
+--      it, or has_car, on their own row.
 --   5. A photo is recorded once. Deleting a reminder frees its charges.
 --   6. Nobody signed in reads or writes the tables; the service role does.
 -- ============================================================================
@@ -20,7 +21,7 @@ begin;
 
 do $$
 declare
-  a uuid; b uuid; r bigint; n integer; stmt text; t text;
+  a uuid; b uuid; e uuid; r bigint; n integer; stmt text; t text; refused boolean;
 begin
   select id into a from public.profiles order by created_at, id limit 1;
   select id into b from public.profiles where id <> a order by created_at, id limit 1;
@@ -64,6 +65,22 @@ begin
       continue;
     end;
     raise exception 'accepted: %', stmt;
+  end loop;
+
+  -- ---- 4. only a manager sets who has a car or holds a card ----
+  select id into e from public.profiles where role = 'employee' order by created_at, id limit 1;
+  if e is null then raise exception 'need one employee in profiles to run this file'; end if;
+  foreach stmt in array array['has_car = true', 'company_card4 = ''0002'''] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', e::text, 'role', 'authenticated')::text, true);
+    begin
+      set local role authenticated;
+      execute format('update public.profiles set %s where id = %L', stmt, e);
+      refused := false;
+    exception when insufficient_privilege then refused := true;
+    end;
+    reset role;
+    perform set_config('request.jwt.claims', '', true);
+    if not refused then raise exception 'an employee may set %', stmt; end if;
   end loop;
 
   delete from public.receipt_reminders where id = r;

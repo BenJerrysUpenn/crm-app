@@ -53,6 +53,38 @@ alter table public.profiles add constraint profiles_company_card4_check
 create unique index if not exists profiles_company_card4_key
   on public.profiles (company_card4) where company_card4 is not null;
 
+-- Without this a signed-in person could set both on their own row, and take a
+-- card's receipt asks away from the managers. Migration 45's function with the
+-- two columns added and nothing else changed; its trigger keeps firing.
+create or replace function public.guard_payroll_profile_columns()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if (new.qbo_employee_id is distinct from old.qbo_employee_id
+      or new.pay_type is distinct from old.pay_type
+      or new.role is distinct from old.role
+      or new.hourly_rate is distinct from old.hourly_rate
+      or new.active is distinct from old.active
+      or new.is_overhead is distinct from old.is_overhead
+      or new.has_car is distinct from old.has_car
+      or new.company_card4 is distinct from old.company_card4)
+     and auth.uid() is not null
+     and not (select public.is_manager()) then
+    raise exception 'Only a manager may change role, qbo_employee_id, pay_type, hourly_rate, active, is_overhead, has_car or company_card4'
+      using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.guard_payroll_profile_columns() is
+  'BEFORE UPDATE on profiles: only a manager (or a server context with no auth.uid()) may change role, qbo_employee_id, pay_type, hourly_rate, active, is_overhead, has_car or company_card4. Migrations 26, 28, 45 and 67.';
+
+-- Trigger-only, as in migrations 26, 28 and 45.
+revoke execute on function public.guard_payroll_profile_columns() from public, anon, authenticated, service_role;
+
 create table if not exists public.receipt_reminders (
   id               bigint generated always as identity primary key,
   kind             text        not null,

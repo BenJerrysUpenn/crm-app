@@ -23,9 +23,10 @@
 
 import { addDays, nyWallClock } from "../coverage";
 import { isHumanPostAfter } from "../cashCount/slack";
+import { eventReadRange } from "../handPlacedCrew";
 import { PeopleResolver } from "../slackPeople";
 import { PHOTO_SENT, PHOTO_UNREADABLE, cardFollowup, cardPost, mileageFollowup, mileagePost } from "./message";
-import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, cardAsks, cardHours, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
+import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, askHours, cardAsks, cardHours, crewsOf, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
 import type { ReceiptSlack, SlackFile, ThreadMessage } from "./slack";
 import type { ChargeRow, NewReminder, ReceiptReminderStore, ReminderRow } from "./store";
 
@@ -200,33 +201,36 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
     result.done.push(`posted ${row.subject_key}`);
   }
 
-  await attempt("mileage", async () => {
-    const from = addDays(wall.date, -ASK_DAYS);
-    const crews = await store.crews(from > deps.since ? from : deps.since, wall.date);
-    const due = mileageAsks(crews).filter((a) => a.dueAt <= now);
-    const asked = new Set(await store.asked(due.map((a) => a.subjectKey)));
-    const fresh = due.filter((a) => !asked.has(a.subjectKey));
-    const forms = await store.forms(fresh.flatMap((a) => a.dealIds));
-    for (const a of fresh) {
-      if (hasForm(forms, a.profileId, a.dealIds)) continue; // already in
-      const when = a.eventDate === wall.date ? "today" : a.eventDate === addDays(wall.date, -1) ? "yesterday" : a.eventDate;
-      await attempt(a.subjectKey, () =>
-        ask(
-          {
-            kind: "mileage",
-            subject_key: a.subjectKey,
-            event_date: a.eventDate,
-            deal_ids: a.dealIds,
-            label: a.label,
-            profile_ids: [a.profileId],
-            channel_id: deps.eventChannel || EVENT_CHANNEL,
-          },
-          [],
-          (to) => mileagePost(to, a.label, when),
-        ),
-      );
-    }
-  });
+  if (askHours(now))
+    await attempt("mileage", async () => {
+      const oldest = addDays(wall.date, -ASK_DAYS);
+      const from = oldest > deps.since ? oldest : deps.since;
+      const events = await store.events(from, wall.date);
+      const shifts = await store.carShifts(eventReadRange(from).fromISO, eventReadRange(wall.date).toISO);
+      const due = mileageAsks(crewsOf(events, shifts)).filter((a) => a.dueAt <= now);
+      const asked = new Set(await store.asked(due.map((a) => a.subjectKey)));
+      const fresh = due.filter((a) => !asked.has(a.subjectKey));
+      const forms = await store.forms(fresh.flatMap((a) => a.dealIds));
+      for (const a of fresh) {
+        if (hasForm(forms, a.profileId, a.dealIds)) continue; // already in
+        const when = a.eventDate === wall.date ? "today" : a.eventDate === addDays(wall.date, -1) ? "yesterday" : a.eventDate;
+        await attempt(a.subjectKey, () =>
+          ask(
+            {
+              kind: "mileage",
+              subject_key: a.subjectKey,
+              event_date: a.eventDate,
+              deal_ids: a.dealIds,
+              label: a.label,
+              profile_ids: [a.profileId],
+              channel_id: deps.eventChannel || EVENT_CHANNEL,
+            },
+            [],
+            (to) => mileagePost(to, a.label, when),
+          ),
+        );
+      }
+    });
 
   if (cardHours(now))
     await attempt("card charges", async () => {

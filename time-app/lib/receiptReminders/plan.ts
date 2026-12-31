@@ -11,7 +11,8 @@
 
 import { addDays, nyWallClock } from "../coverage";
 import { MIN, nyInstant } from "../cashCount/plan";
-import type { CardPerson, ChargeRow, CrewRow, EventForm } from "./store";
+import { eventSpan, isHandPlacedShift, shiftSpan, spanCovers, type CrewShift } from "../handPlacedCrew";
+import type { CardPerson, ChargeRow, EventForm, EventRow } from "./store";
 
 const DAY = 24 * 60 * MIN;
 const MORNING = 10 * 60;
@@ -35,6 +36,27 @@ export type MileageAsk = {
   label: string;
   dueAt: number;
 };
+
+/** One person on one event's crew. */
+export type CrewRow = EventRow & {
+  profile_id: string;
+  /** When their shift for it ends (ISO). */
+  shift_ends_at: string;
+};
+
+/**
+ * Who worked each event: the people on shifts linked to it, and the ones a
+ * manager placed by hand on a Catering shift that covers it
+ * (lib/handPlacedCrew.ts, the rule the schedule uses).
+ */
+export function crewsOf(events: EventRow[], shifts: CrewShift[]): CrewRow[] {
+  return events.flatMap((e) => {
+    const span = eventSpan({ event_date: e.event_date, event_start_time: e.start_time, event_end_time: e.end_time });
+    return shifts
+      .filter((s) => s.deal_id === e.deal_id || (span !== null && isHandPlacedShift(s) && spanCovers(shiftSpan(s), span)))
+      .map((s) => ({ ...e, profile_id: s.employee_id!, shift_ends_at: s.ends_at }));
+  });
+}
 
 const minutesOf = (hhmm: string | null): number | null => {
   const m = /^(\d{1,2}):(\d{2})/.exec((hhmm ?? "").trim());
@@ -88,11 +110,14 @@ export function hasForm(forms: EventForm[], profileId: string, dealIds: number[]
   return forms.some((f) => f.profile_id === profileId && dealIds.includes(f.deal_id));
 }
 
+const clock = (now: number) => nyWallClock(new Date(now).toISOString()).minutes;
 /** Is it a time of day to post about card charges? */
-export function cardHours(now: number): boolean {
-  const { minutes } = nyWallClock(new Date(now).toISOString());
-  return minutes >= CARD_FROM && minutes < EVENING;
-}
+export const cardHours = (now: number) => clock(now) >= CARD_FROM && clock(now) < EVENING;
+/**
+ * Is it a time of day to ask for mileage or follow up? Holds back what the job is
+ * late with, too. 9pm itself counts: an ask due then goes out then.
+ */
+export const askHours = (now: number) => clock(now) >= MORNING && clock(now) <= EVENING;
 
 /** Card charges the same people are asked about: one ask. */
 export type CardAsk = {
@@ -126,12 +151,12 @@ export function cardAsks(charges: ChargeRow[], people: CardPerson[]): CardAsk[] 
   }));
 }
 
-/** The follow-up: 10am the day after the post, or too late a day after that. */
+/** The follow-up: between 10am and 9pm the day after the post, or too late the next morning. */
 export function followupStep(postedAt: number, now: number): "wait" | "due" | "expired" {
   const { date } = nyWallClock(new Date(postedAt).toISOString());
   const due = nyInstant(addDays(date, 1), MORNING);
-  if (now < due) return "wait";
-  return now < due + DAY ? "due" : "expired";
+  if (now >= due + DAY) return "expired";
+  return now >= due && askHours(now) ? "due" : "wait";
 }
 
 export const daysSince = (at: number, now: number) => (now - at) / DAY;

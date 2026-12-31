@@ -1,5 +1,6 @@
 import postgres from "postgres";
-import type { CardPerson, ChargeRow, CrewRow, EventForm, Person, ReceiptReminderStore, ReminderRow } from "../time-app/lib/receiptReminders/store";
+import type { CardPerson, ChargeRow, EventRow, EventForm, Person, ReceiptReminderStore, ReminderRow } from "../time-app/lib/receiptReminders/store";
+import type { CrewShift } from "../time-app/lib/handPlacedCrew";
 import type { OpenReceiptReminderStore } from "../time-app/lib/receiptReminders/cli";
 
 // The direct-Postgres store for the receipt reminders (withers-ventures-home
@@ -35,20 +36,26 @@ export function pgReceiptReminderStore(sql: postgres.Sql): ReceiptReminderStore 
           from public.receipt_reminders where closed_at is null order by id
         ) r`),
 
-    crews: (from, to) =>
-      jsonRows<CrewRow>(sql`
-        select to_json(c) as row from (
-          select d.id as deal_id, d.event_date, d.event_start_time as start_time, d.event_end_time as end_time,
-                 coalesce(nullif(btrim(d.company), ''), nullif(btrim(d.venue_name), '')) as name,
-                 s.employee_id as profile_id, s.ends_at as shift_ends_at
-          from public.deals d
-          join public.shifts s on s.deal_id = d.id
-          join public.profiles p on p.id = s.employee_id
-          where d.event_date >= ${from} and d.event_date <= ${to}
-            and d.stage = any(${sql.array(EVENT_STAGES)}::text[]) and d.archived = 0
+    events: (from, to) =>
+      jsonRows<EventRow>(sql`
+        select to_json(e) as row from (
+          select id as deal_id, event_date, event_start_time as start_time, event_end_time as end_time,
+                 coalesce(nullif(btrim(company), ''), nullif(btrim(venue_name), '')) as name
+          from public.deals
+          where event_date >= ${from} and event_date <= ${to}
+            and stage = any(${sql.array(EVENT_STAGES)}::text[]) and archived = 0
+          order by id
+        ) e`),
+
+    carShifts: (fromIso, toIso) =>
+      jsonRows<CrewShift>(sql`
+        select to_json(s) as row from (
+          select s.employee_id, s.starts_at, s.ends_at, s.position, s.published, s.deal_id
+          from public.shifts s join public.profiles p on p.id = s.employee_id
+          where s.starts_at >= ${fromIso}::timestamptz and s.starts_at < ${toIso}::timestamptz
             and p.has_car and p.active
-          order by d.id, s.id
-        ) c`),
+          order by s.id
+        ) s`),
 
     async forms(dealIds) {
       if (dealIds.length === 0) return [];

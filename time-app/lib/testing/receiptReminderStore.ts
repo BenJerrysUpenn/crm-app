@@ -4,7 +4,9 @@
 // reminder, a follow-up claimed only while it is null, a photo recorded once.
 // tests/receiptRemindersPg.test.ts at the crm-app root runs the real one.
 
-import type { CardPerson, ChargeRow, CrewRow, EventForm, Person, ReceiptReminderStore, ReminderRow, Reply } from "../receiptReminders/store.ts";
+import type { CardPerson, ChargeRow, EventForm, Person, ReceiptReminderStore, ReminderRow, Reply } from "../receiptReminders/store.ts";
+import type { CrewRow } from "../receiptReminders/plan.ts";
+import type { CrewShift } from "../handPlacedCrew.ts";
 
 export type StoredReminder = ReminderRow & Partial<Omit<Reply, "replied_at">> & { followup_ts: string | null; closed_how: string | null };
 
@@ -12,7 +14,10 @@ export type MemoryReceiptReminderStore = ReceiptReminderStore & {
   migrated_: boolean;
   /** What the clock says when a row is claimed. */
   clock: () => number;
+  /** Events and the people on shifts linked to them. */
   crew: CrewRow[];
+  /** More shifts, linked to no event. */
+  placed: CrewShift[];
   filed: EventForm[];
   charges: ChargeRow[];
   holders: CardPerson[];
@@ -22,6 +27,8 @@ export type MemoryReceiptReminderStore = ReceiptReminderStore & {
   writes: number;
 };
 
+const hoursBefore = (iso: string, h: number) => new Date(Date.parse(iso) - h * 3_600_000).toISOString();
+
 export function memoryReceiptReminderStore(init: Pick<MemoryReceiptReminderStore, "clock" | "persons" | "holders">): MemoryReceiptReminderStore {
   let nextId = 1;
   const byId = (id: number) => s.rows.find((r) => r.id === id)!;
@@ -29,6 +36,7 @@ export function memoryReceiptReminderStore(init: Pick<MemoryReceiptReminderStore
     ...init,
     migrated_: true,
     crew: [],
+    placed: [],
     filed: [],
     charges: [],
     rows: [],
@@ -37,7 +45,13 @@ export function memoryReceiptReminderStore(init: Pick<MemoryReceiptReminderStore
 
     migrated: async () => s.migrated_,
     open: async () => s.rows.filter((r) => r.closed_how === null).map((r) => ({ ...r })),
-    crews: async (from, to) => s.crew.filter((c) => c.event_date >= from && c.event_date <= to),
+    events: async (from, to) =>
+      [...new Map(s.crew.map(({ profile_id: _p, shift_ends_at: _e, ...event }) => [event.deal_id, event])).values()].filter((e) => e.event_date >= from && e.event_date <= to),
+    carShifts: async (from, to) =>
+      [
+        ...s.crew.map((c) => ({ employee_id: c.profile_id, starts_at: hoursBefore(c.shift_ends_at, 5), ends_at: c.shift_ends_at, position: "Catering", published: true, deal_id: c.deal_id })),
+        ...s.placed,
+      ].filter((x) => Date.parse(x.starts_at) >= Date.parse(from) && Date.parse(x.starts_at) < Date.parse(to)),
     forms: async (ids) => s.filed.filter((f) => ids.includes(f.deal_id)),
     asked: async (keys) => s.rows.map((r) => r.subject_key).filter((k) => keys.includes(k)),
     chargesOf: async (ids) => s.charges.filter((c) => c.reminder_id !== null && ids.includes(c.reminder_id)).map((c) => ({ ...c })),

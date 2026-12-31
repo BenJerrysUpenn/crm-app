@@ -8,13 +8,14 @@
 // decides what a failure means for the tick.
 
 import type { Person } from "../cashCount/store";
+import type { CrewShift } from "../handPlacedCrew";
 
 export type { Person };
 
 export type Kind = "mileage" | "card";
 
-/** One person on one event's crew, who has a car. */
-export type CrewRow = {
+/** A catering event that can have a crew. */
+export type EventRow = {
   deal_id: number;
   /** YYYY-MM-DD. */
   event_date: string;
@@ -23,9 +24,6 @@ export type CrewRow = {
   end_time: string | null;
   /** The company, else the venue; null when the deal names neither. */
   name: string | null;
-  profile_id: string;
-  /** When their shift for it ends (ISO). */
-  shift_ends_at: string;
 };
 
 /** A card charge the books hold for its receipt (receipt_charges). */
@@ -74,8 +72,10 @@ export type ReceiptReminderStore = {
   migrated(): Promise<boolean>;
   /** Every reminder not closed yet, oldest first. */
   open(): Promise<ReminderRow[]>;
-  /** The crews, with a car and on the schedule, of booked and finished events in [from, to]. */
-  crews(from: string, to: string): Promise<CrewRow[]>;
+  /** Booked, finished and marketing events on the days [from, to]. */
+  events(from: string, to: string): Promise<EventRow[]>;
+  /** The shifts starting in [fromIso, toIso) of people on the schedule who have a car. */
+  carShifts(fromIso: string, toIso: string): Promise<CrewShift[]>;
   /** Who has filed a mileage form or a ride record for these deals. */
   forms(dealIds: number[]): Promise<EventForm[]>;
   /** Which of these subject keys already have a reminder. */

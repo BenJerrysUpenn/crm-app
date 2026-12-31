@@ -21,7 +21,8 @@ import { loadAppModule } from "../testing/fakeSupabase.ts";
 import { memoryReceiptReminderStore, type MemoryReceiptReminderStore } from "../testing/receiptReminderStore.ts";
 import type * as Cli from "./cli.ts";
 import type * as Slack from "./slack.ts";
-import type { ChargeRow, CrewRow } from "./store.ts";
+import type { ChargeRow } from "./store.ts";
+import type { CrewRow } from "./plan.ts";
 
 const { runReceiptReminderCli } = await loadAppModule<typeof Cli>("lib/receiptReminders/cli.ts");
 const { receiptSlack, MAX_FILE_BYTES } = await loadAppModule<typeof Slack>("lib/receiptReminders/slack.ts");
@@ -266,6 +267,35 @@ test("events before the start day, and events the job missed by days, are not as
   assert.equal(posts().length, 0);
   await tick("2027-01-20", "12:00");
   assert.match(posts()[0].text, /Acorn &amp; Co on Sun, Jan 17!/);
+});
+
+test("a mileage ask the job catches up on after 9pm waits for 10am", async () => {
+  db.crew = [crew()]; // ends 17:00, due 18:00; the job is down until 23:00
+  await tick("2027-01-17", "23:00");
+  assert.equal(posts().length, 0);
+  await tick("2027-01-18", "10:00");
+  assert.equal(posts().length, 1);
+});
+
+test("a late follow-up is never posted at night", async () => {
+  db.crew = [crew()];
+  await tick("2027-01-17", "18:00");
+  await tick("2027-01-18", "23:00");
+  await tick("2027-01-19", "02:00");
+  assert.equal(posts().length, 1);
+  await tick("2027-01-19", "10:00");
+  assert.equal(db.rows[0].followup_outcome, "expired");
+});
+
+test("crew a manager placed by hand on a Catering shift covering the event are asked too", async () => {
+  const shift = { employee_id: BEN, starts_at: est("2027-01-17", "14:00"), ends_at: est("2027-01-17", "18:00"), position: "Catering", published: true, deal_id: null };
+  db.crew = [crew()];
+  db.placed = [{ ...shift, position: "PENN Opener" }, { ...shift, ends_at: est("2027-01-17", "16:00") }];
+  await tick("2027-01-17", "18:00");
+  assert.equal(posts().length, 1);
+  db.placed = [shift];
+  await tick("2027-01-17", "18:05");
+  assert.match(posts()[1].text, /^<@U0BEN> thanks for working Acorn/);
 });
 
 // ---- card receipts -------------------------------------------------------------------

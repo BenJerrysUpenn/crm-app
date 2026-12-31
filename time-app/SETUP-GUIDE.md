@@ -420,7 +420,8 @@ A job on bj-box asks staff for two things, in fixed words
 (`lib/receiptReminders/message.ts`):
 
 - **Mileage, in #event-prep.** An hour after a catering event ends (10am the next
-  day if that is past 9pm), whoever had a shift on it and has a car is asked for
+  day if that is past 9pm), whoever had a shift on it, or a Catering shift
+  covering it, and has a car is asked for
   their mileage. Tick **Has a car** on the Team page for anyone who should be asked.
   Two events in one day are one ask.
 - **Card receipts, in #managers-chat.** When a charge on a manager's card reaches
