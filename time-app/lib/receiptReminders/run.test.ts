@@ -298,6 +298,14 @@ test("crew a manager placed by hand on a Catering shift covering the event are a
   assert.match(posts()[1].text, /^<@U0BEN> thanks for working Acorn/);
 });
 
+test("a shift that starts late in the evening is asked about that night", async () => {
+  db.crew = [crew({ start_time: "19:15", end_time: "19:45" })];
+  // 7:05pm in New York is already the next day in UTC.
+  db.placed = [{ employee_id: BEN, starts_at: est("2027-01-17", "19:05"), ends_at: est("2027-01-17", "20:15"), position: "Catering", published: true, deal_id: null }];
+  await tick("2027-01-17", "20:45");
+  assert.deepEqual(posts().map((p) => p.text.split(" ")[0]).sort(), ["<@U0ANA>", "<@U0BEN>"]);
+});
+
 // ---- card receipts -------------------------------------------------------------------
 
 test("a new charge is asked about in the managers' channel, by day only", async () => {
