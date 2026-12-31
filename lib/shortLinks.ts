@@ -5,6 +5,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 // The below-minimum catering decline email (Catering-Manager PR #14) prints
 // links such as benjerryphilly.com/cake/<code>. Those must look like our domain
 // on hover, so they are redirects we own: log a click, then 302 onward.
+// /texts and /privacy are the two real pages on the domain (PUBLIC_PAGES).
 // Every other path on the domain 301s to the B&J UPenn page, which is what
 // Squarespace domain forwarding does today and must keep doing after cutover.
 //
@@ -26,6 +27,10 @@ export const SHORT_LINKS: Readonly<Record<string, string>> = {
 
 /** Where every path that is not a slug goes, with a 301. */
 export const SHORT_LINK_FALLBACK = "https://www.benjerry.com/upenn";
+
+/** Pages anyone may open without a login, on the CRM host and on
+ *  benjerryphilly.com. Exact paths only. */
+export const PUBLIC_PAGES: readonly string[] = ["/privacy", "/texts"];
 
 const SHORT_LINK_HOSTS: readonly string[] = [
   "benjerryphilly.com",

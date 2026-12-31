@@ -26,6 +26,6 @@ export async function POST() {
     sent_email: result.sent_email,
     sent_sms: result.sent_sms,
     note:
-      "sent_email/sent_sms=false can mean the channel isn't configured (Resend/Twilio) or you have it toggled off. The bell entry is always written.",
+      "sent_email/sent_sms=false can mean the channel isn't configured (Resend/Quo), you have it toggled off, or Quo refused the text. The bell entry is always written.",
   });
 }

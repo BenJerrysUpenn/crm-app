@@ -119,7 +119,7 @@ documentation_map:
       - "fixtures/pf_data.sample.json"
       - "supabase/crm/011_pf_category_overrides*.sql"
     docs: [README.md]
-  - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts"]
+  - paths: ["app/privacy/route.ts", "lib/outreach/privacyPage.ts", "app/texts/route.ts", "lib/outreach/textsPage.ts"]
     docs: [README.md]
   - paths: ["time-app/lib/hosts.ts", "time-app/middleware.ts"]
     docs: [time-app/SETUP-GUIDE.md]

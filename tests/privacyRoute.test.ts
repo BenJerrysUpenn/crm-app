@@ -10,6 +10,7 @@ describe("GET /privacy", () => {
     expect(html).toContain("We don't sell your information.");
     expect(html).toContain("To see, correct or delete what we have about you, write to");
     expect(html).toContain("mailto:catering@benjerryphilly.com");
+    expect(html).toContain("We don't share your phone number, or the fact that you agreed to texts");
   });
 
   it("tells search engines not to index the page", () => {

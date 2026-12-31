@@ -1,7 +1,7 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { isPfRoute, isGateExempt } from "@/lib/roles";
-import { handleShortLinkRequest, isShortLinkHost } from "@/lib/shortLinks";
+import { PUBLIC_PAGES, handleShortLinkRequest, isShortLinkHost } from "@/lib/shortLinks";
 import { consoleSynthetic } from "@/lib/emailCampaignsPrototype/console/scenarios";
 
 // Personal-finance pages live on their own subdomain (same Vercel project,
@@ -14,9 +14,16 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const host = request.headers.get("host") ?? "";
   const { pathname } = request.nextUrl;
 
+  // The privacy page our cold emails link to (app/privacy/route.ts) and the
+  // page about our texts (app/texts/route.ts): read by people who are not CRM
+  // users, on this host and on benjerryphilly.com. Exact paths only.
+  if (PUBLIC_PAGES.includes(pathname)) {
+    return NextResponse.next();
+  }
+
   // benjerryphilly.com short links (lib/shortLinks.ts). Decided on the Host
-  // header alone and before anything else: that domain serves nothing but
-  // redirects, so no CRM route, exemption or login is reachable through it.
+  // header alone: apart from the two pages above, that domain serves nothing
+  // but redirects, so no CRM route, exemption or login is reachable through it.
   // On every other host, /cake and friends meet the login gate like any path.
   if (isShortLinkHost(host)) {
     return handleShortLinkRequest(request, event);
@@ -34,11 +41,6 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // the person is not a CRM user and the signed token is the authorisation.
   // The auth gate would bounce them to /login.
   if (pathname.startsWith("/offers/")) {
-    return NextResponse.next();
-  }
-  // The privacy page our cold emails link to (app/privacy/route.ts): read by
-  // people who are not CRM users. Exact path only.
-  if (pathname === "/privacy") {
     return NextResponse.next();
   }
   // Open and click tracking (docs/tracking.md) is public for the same reason:

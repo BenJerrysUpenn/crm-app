@@ -108,7 +108,7 @@ The CRM is one Vercel project. The time app is a **separate Vercel project** tha
    | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** |
    | `CRON_SECRET` | any random string you make up | e.g. mash the keyboard. Protects the cron job. |
 
-   The email and SMS variables (`RESEND_API_KEY`, `TWILIO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
+   The email and SMS variables (`RESEND_API_KEY`, `QUO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
 
 6. Click **Deploy**. Wait a minute or two. Vercel gives you a temporary address like `withers-time.vercel.app`. Open it on your phone, log in with your account, and you should land on the clock-in screen.
 
@@ -282,14 +282,18 @@ stays with the store. `supabase/migration_65.sql` adds the type.
 
 The app always shows notifications in the in-app bell (the little bell in the top bar). Text and email are extra channels that stay off until you add keys. Nothing breaks without them.
 
-### Text messages (Twilio)
+### Text messages (Quo)
 
-1. Make a [twilio.com](https://twilio.com) account, buy a phone number (a few dollars a month).
-2. From the Twilio console copy your **Account SID**, **Auth Token**, and the **phone number** you bought.
-3. In the Vercel **time** project, **Settings → Environment Variables**, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
-4. Make sure each employee's phone number is filled in on the Team page.
+Texts go out from the shop's Quo number, and replies land in the Quo inbox.
 
-If Twilio or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
+1. In Quo, **Settings → Trust center**, the carrier registration must say **Approved**. US carriers block every text until it does.
+2. In Quo, **Plans & Billing**, buy API credits (1 cent per 160 characters). Texts fail when they run out.
+3. In Quo, **Workspace Settings → API**, make a key for this app. Save it in Supabase Vault as `quo_api_key`.
+4. In the Vercel **time** project, **Settings → Environment Variables**, add `QUO_API_KEY`, `QUO_PHONE_NUMBER_ID` (the number's id, `PN...`, from Quo's API), and `QUO_TEXT_TO`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
+5. `QUO_TEXT_TO` says who may be texted. For a trial, list the phone numbers separated by commas; nobody else is texted. Set it to `everyone` to text all staff.
+6. Make sure each employee's phone number is filled in on the Team page. To check your own, press **Send test notification** on My account.
+
+If Quo or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.
 
 ### Email (Resend)
 
@@ -437,7 +441,7 @@ The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withe
 5. In the app: add employees, set their details, set the store geofence. (Part 6)
 6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker is running (Part 8).
 
-Roughly free at your scale, plus a few dollars a month if you add Twilio texts.
+Roughly free at your scale, plus a few dollars a month if you add texts.
 
 ---
 

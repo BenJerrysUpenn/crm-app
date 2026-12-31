@@ -80,6 +80,12 @@ button only appears once the feed publishes one. `/safe` shows
 Public: the page behind the Privacy link in our cold emails. The copy
 (`lib/outreach/privacyPage.ts`) is approved word for word by the owner.
 
+### Texts page (`/texts`)
+Public: who we text, how people agree to it and how they stop
+(`lib/outreach/textsPage.ts`). US carriers read it when they review the Quo
+texting registration (withers-ventures-home #986). `/texts` and `/privacy` open
+on both crm.withers-ventures.com and benjerryphilly.com.
+
 ### One-click unsubscribe (`/api/unsubscribe/[token]`)
 The RFC 8058 unsubscribe control for the warm outreach lane (bj-finance #440).
 Full contract, including how `outreach/warm_sender.py` mints a matching token:
@@ -118,8 +124,8 @@ lets `/api/t/` past the login gate. Contract, caveats and pinned vectors:
 When the Host is `benjerryphilly.com` or `www.benjerryphilly.com`, the
 middleware serves nothing but redirects and never reaches the login gate: a
 slug in `SHORT_LINKS` (`lib/shortLinks.ts`, one line per link) logs a row in
-`short_link_clicks` and 302s to its destination; every other path 301s to
-`https://www.benjerry.com/upenn`. On every other host those paths stay behind
+`short_link_clicks` and 302s to its destination; every other path, `/texts` and
+`/privacy` aside, 301s to `https://www.benjerry.com/upenn`. On every other host those paths stay behind
 the login. `/<slug>/<code>` goes to the same place as `/<slug>`; the code is a
 per-deal code Catering-Manager mints into `short_link_codes`, and the click row
 records the code and its `deal_id`; HEAD requests and link scanners are logged

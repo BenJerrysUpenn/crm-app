@@ -1,5 +1,5 @@
 // Notification fan-out: writes an in-app row and best-effort email + SMS.
-// Email (Resend) and SMS (Twilio) are no-ops when their env vars are unset,
+// Email (Resend) and texts (Quo, lib/quo.ts) are no-ops when their env vars are unset,
 // so the app runs day one and you wire in keys later.
 //
 // Shift notices (shift_published, schedule_change) put only the in-app row
@@ -9,6 +9,7 @@
 // 8pm (lib/availabilityNotice.ts).
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailConfigured, sendEmail } from "@/lib/email";
+import { sendText } from "@/lib/quo";
 import { MANAGER_ROLES } from "@/lib/roles";
 
 type NotifyArgs = {
@@ -34,36 +35,6 @@ export function wants(prefs: NotifPrefs, key: string): boolean {
 // The outbound channels a send can go out on, and fail on.
 type Channel = "email" | "sms";
 
-// Twilio's account, token and sending number, or null when any is unset.
-function twilioConfig(): { sid: string; token: string; from: string } | null {
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_FROM_NUMBER;
-  return sid && token && from ? { sid, token, from } : null;
-}
-
-async function sendSms(to: string, body: string) {
-  const twilio = twilioConfig();
-  if (!twilio) return false;
-  const { sid, token, from } = twilio;
-  try {
-    const res = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({ To: to, From: from, Body: body }).toString(),
-      },
-    );
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 // Email and text one message, on the channels this person has left on.
 export async function sendOnChannels(args: {
   prefs: NotifPrefs;
@@ -79,13 +50,15 @@ export async function sendOnChannels(args: {
   const toEmail = email && wants(prefs, "email") ? email : null;
   const toPhone = phone && wants(prefs, "sms") ? phone : null;
   const sent_email = toEmail ? await sendEmail(toEmail, title, text) : false;
-  const sent_sms = toPhone ? await sendSms(toPhone, text) : false;
+  const texted = toPhone ? await sendText(toPhone, text) : "skipped";
+  const sent_sms = texted === "sent";
   // A channel "failed" when a send was attempted on a configured provider and
   // it was refused or errored. A channel that is unconfigured, switched off by
   // the person, or has no address is not a failure: nothing was meant to go.
+  // Nor is a text held back because the trial list does not name the number.
   const failed: Channel[] = [];
   if (toEmail && emailConfigured() && !sent_email) failed.push("email");
-  if (toPhone && twilioConfig() && !sent_sms) failed.push("sms");
+  if (texted === "failed") failed.push("sms");
   return { sent_email, sent_sms, failed };
 }
 

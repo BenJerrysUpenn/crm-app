@@ -67,7 +67,7 @@ export default function AccountForm({
       return;
     }
     setTestMsg(
-      `Sent. Bell: yes · Email: ${j.sent_email ? "sent" : j.hasEmail ? "not sent (check Resend / your email toggle)" : "no email on file"} · Text: ${j.sent_sms ? "sent" : j.hasPhone ? "not sent (Twilio not set up or toggle off)" : "no phone on file"}`,
+      `Sent. Bell: yes · Email: ${j.sent_email ? "sent" : j.hasEmail ? "not sent (check Resend / your email toggle)" : "no email on file"} · Text: ${j.sent_sms ? "sent" : j.hasPhone ? "not sent (texting not on for your number yet, or your text toggle is off)" : "no phone on file"}`,
     );
   }
 
@@ -134,6 +134,11 @@ export default function AccountForm({
         <label className="block text-xs text-slate-600 dark:text-slate-400">Phone (for text alerts)
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+12155551234" className="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-slate-100" />
         </label>
+        <p className="text-xs text-slate-500">
+          By saving your number you agree to get texts from Ben &amp; Jerry&apos;s Philadelphia (Withers Ventures LLC) about your
+          shifts. How many depends on your schedule. Message and data rates may apply. Reply STOP to stop.{" "}
+          <a href="https://benjerryphilly.com/texts" className="underline">About our texts</a>
+        </p>
         {profileMsg && <div className="text-sm text-emerald-400">{profileMsg}</div>}
         <button disabled={savingProfile} className="px-3 py-1.5 text-sm rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-medium hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50">
           {savingProfile ? "Saving…" : "Save profile"}
