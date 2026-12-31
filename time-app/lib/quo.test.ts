@@ -42,8 +42,11 @@ test("a phone number is read however it was typed", async () => {
 });
 
 test("what is not a phone number never reaches Quo", async () => {
-  for (const bad of ["", "555-0101", "22155550101", "+123", "ask Sam"])
+  for (const bad of ["", "555-0101", "22155550101", "+123", "ask Sam"]) {
+    // Listed too, so being off the list is not what holds it back.
+    process.env.QUO_TEXT_TO = `+12155550101,${bad}`;
     assert.equal(await sendText(bad, "hi"), "skipped", bad);
+  }
   assert.equal(requests.length, 0);
 });
 
