@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { runDueOffboardings } from "@/lib/staffing/execute";
 import { inactiveIdsAmong } from "@/lib/inactiveShifts";
+import { withoutPlaceholders } from "@/lib/placeholderAccounts";
 
 export const dynamic = "force-dynamic";
 // force-dynamic alone does not stop Next caching the fetches this route makes
@@ -125,8 +126,9 @@ export async function GET(request: Request) {
   // A shift still assigned to someone who is no longer on the schedule is
   // effectively open: nobody is told they missed it (lib/inactiveShifts.ts).
   // If the lookup fails nothing is dropped, so a bad read never silences a
-  // real person's alert.
-  const shifts = await withoutInactive(supabase, shiftRows ?? []);
+  // real person's alert. A placeholder account never clocks in, so its shifts
+  // are left out too (lib/placeholderAccounts.ts).
+  const shifts = await withoutInactive(supabase, withoutPlaceholders(shiftRows ?? []));
 
   const flaggedEmp: number[] = [];
   const flaggedMgr: number[] = [];
@@ -205,7 +207,7 @@ export async function GET(request: Request) {
     .not("employee_id", "is", null)
     .gte("starts_at", new Date(now).toISOString())
     .lte("starts_at", new Date(now + settings.shift_reminder_lead_min * 60000).toISOString());
-  const soon = await withoutInactive(supabase, soonRows ?? []);
+  const soon = await withoutInactive(supabase, withoutPlaceholders(soonRows ?? []));
   for (const s of soon) {
     if (await alreadySent(supabase, "shift_reminder", s.employee_id as string, s.id as number, sinceISO)) continue;
     const prof = (s as any).profiles;
