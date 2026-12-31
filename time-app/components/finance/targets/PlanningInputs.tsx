@@ -8,7 +8,8 @@
 //   Store-hours seasons   the store's hours from a first day on, one set of
 //                         hours for every day; "Repeat next year" copies a
 //                         season a year forward. Owners.
-//   Concession events     events at outside venues, with expected net sales.
+//   Concession events     events at outside venues, with their net sales:
+//                         expected, then the actual (isConcessionActual).
 //                         A change is a new dated revision. Past events sit
 //                         in a collapsed list. Owners.
 //   Closed days           store_hours_exceptions, which the Team page edits
@@ -22,7 +23,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { money, shortDate } from "@/lib/controlBoard/format";
-import { addMonthsTo } from "@/lib/controlBoard/settings";
+import { addMonthsTo, parseField } from "@/lib/controlBoard/settings";
 import {
   eventList,
   quickHolidays,
@@ -36,6 +37,7 @@ import {
   type Season,
 } from "@/lib/controlBoard/planningInputs";
 import type { PlanningInputsData } from "@/lib/controlBoard/planningInputsLoad";
+import { isConcessionActual } from "@/lib/metrics/laborPlanning";
 import { fmtStoreTime, toTimeInput } from "@/lib/storeHours";
 import ReviewChip from "./ReviewChip";
 
@@ -394,7 +396,7 @@ function span(start: string, end: string): string {
   return start === end ? shortDate(start) : `${shortDate(start)} to ${shortDate(end)}`;
 }
 const concessionWords = (e: ConcessionEventRow) =>
-  `${span(e.start_date, e.end_date)}, ${money(Number(e.expected_net_sales))} expected net sales${e.provisional ? ", placeholder" : ""}`;
+  `${span(e.start_date, e.end_date)}, ${money(Number(e.expected_net_sales))} ${isConcessionActual(e) ? "actual" : "expected"} net sales${e.provisional ? ", placeholder" : ""}`;
 
 function Concessions({ rows, today, owner, send }: { rows: ConcessionEventRow[]; today: string; owner: boolean; send: Send }) {
   const list = useMemo(() => eventList(rows, today), [rows, today]);
@@ -424,7 +426,7 @@ function Concessions({ rows, today, owner, send }: { rows: ConcessionEventRow[];
   return (
     <Block
       title="Concession events"
-      intro="Events at outside venues. Their expected net sales are spread evenly over the event's days and add affordable hours; last year's catering hours leave out their days. A change adds a dated revision; the old one stays in the history."
+      intro="Events at outside venues. Their expected net sales are spread evenly over the event's days and add affordable hours; last year's catering hours leave out their days. After the event, change the figure to what we kept after the venue's share: Labor vs target counts the expected figure until then. A change adds a dated revision; the old one stays in the history."
       action={owner && <button type="button" onClick={() => toggle("new")} className={smallBtn}>Add an event</button>}
     >
       {open === "new" && <Panel><ConcessionForm entry={null} today={today} send={send} onDone={() => setOpen(null)} /></Panel>}
@@ -464,11 +466,23 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
   const [start, setStart] = useState(c?.start_date ?? "");
   const [end, setEnd] = useState(c?.end_date ?? "");
   const [sales, setSales] = useState(c ? String(c.expected_net_sales) : "");
-  const [provisional, setProvisional] = useState(c?.provisional ?? false);
+  // Over, with no actual yet: a save dated today would read as the actual
+  // (isConcessionActual), so the estimate stays marked as one until a new
+  // figure is typed or an owner unticks it. A change to the notes alone never
+  // turns the estimate into the actual.
+  const awaiting = !!c && c.end_date < today && !isConcessionActual(c);
+  const [provisional, setProvisional] = useState(awaiting || (c?.provisional ?? false));
   const [cancelled, setCancelled] = useState(c?.cancelled ?? false);
   const [asOf, setAsOf] = useState(today);
   const [note, setNote] = useState(noteDraft(c ?? null, today));
   const { busy, err, run } = useSave(send, onDone);
+  const typeSales = (v: string) => {
+    setSales(v);
+    if (!awaiting) return;
+    // Read as the route reads it, so "3,000" is the 3,000 on file.
+    const typed = parseField({ name: "value", kind: "money", digits: 2, label: "Net sales" }, v);
+    setProvisional(!typed.ok || typed.value === Number(c.expected_net_sales));
+  };
   return (
     <div>
       <div className="mb-2 text-slate-500">{entry ? "Change it (adds a revision)" : "New event"}</div>
@@ -476,10 +490,10 @@ function ConcessionForm({ entry, today, send, onDone }: { entry: EventEntry<Conc
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
         <Field label="First day"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls} /></Field>
         <Field label="Last day"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} /></Field>
-        <Field label="Expected net sales ($)"><input inputMode="decimal" value={sales} onChange={(e) => setSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
+        <Field label="Net sales ($): expected, then actual"><input inputMode="decimal" value={sales} onChange={(e) => typeSales(e.target.value)} className={`${inputCls} font-mono`} /></Field>
         <label className="flex items-center gap-1.5 self-end text-slate-700 dark:text-slate-300">
           <input type="checkbox" checked={provisional} onChange={(e) => setProvisional(e.target.checked)} />
-          Placeholder (still to confirm)
+          {awaiting ? "Still the estimate (untick if this is the actual)" : "Placeholder (still to confirm)"}
         </label>
         <RevisionFields asOf={asOf} setAsOf={setAsOf} cancelled={cancelled} setCancelled={setCancelled} existing={!!entry} />
         <NoteFields v={note} set={setNote} />

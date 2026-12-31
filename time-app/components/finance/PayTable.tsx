@@ -3,7 +3,6 @@
 import { Fragment, useState } from "react";
 import { fmtTime } from "@/lib/format";
 import {
-  PAY_TABLE_COLUMNS,
   SHEET_VERSION,
   hoursText,
   money,
@@ -21,6 +20,7 @@ import {
   type PaySheetState,
   type SheetRow,
 } from "@/lib/payroll/paySheet";
+import { dayText, payTableColumns } from "@/lib/payroll/pageView";
 
 // The pay table (bj-finance #519, Alina 2026-10-05): "Who is getting paid
 // what? How do I know the hourly rates match hours worked? That solo close was
@@ -31,7 +31,8 @@ import {
 // number below is a field of that JSON, formatted. One row per person, in the
 // order the lines are keyed into QBO's Run Payroll grid, then the rate and the
 // wages those hours come to; each row opens onto the punches, weeks, tips and
-// solo-close nights behind it.
+// solo-close nights behind it. A column nobody has a figure in is named under
+// the table instead of taking a column (lib/payroll/pageView.ts).
 
 const TONE: Record<string, string> = {
   busy: "text-sky-700 dark:text-sky-400",
@@ -39,16 +40,6 @@ const TONE: Record<string, string> = {
   error: "text-rose-600 dark:text-rose-400",
   none: "text-slate-500",
 };
-
-/** "2026-09-21" → "Mon, Sep 21", read as a calendar day, never shifted by a zone. */
-function dayText(day: string): string {
-  return new Date(`${day.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export default function PayTable({
   state,
@@ -76,8 +67,8 @@ export default function PayTable({
           <div className="min-w-0">
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Pay table</div>
             <div className="text-xs text-slate-500 mt-0.5 max-w-prose">
-              What each person is paid, line by line as QBO&rsquo;s Run Payroll grid takes it. Built on the Mac from
-              the timesheets, tips and solo closes; this page only shows it.
+              What each person is paid, line by line as QuickBooks takes it. Click a name to see the punches and tips
+              behind it.
             </div>
           </div>
           <button
@@ -86,7 +77,7 @@ export default function PayTable({
             disabled={busy || building || !state?.available}
             className="ml-auto rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm font-medium px-3 py-1.5 disabled:opacity-50"
           >
-            {building ? "Building…" : "Rebuild pay table"}
+            {building ? "Building…" : built ? "Rebuild pay table" : "Build pay table"}
           </button>
         </div>
         {showView && view.text && <div className={`text-xs mt-2 ${TONE[view.tone]}`}>{view.text}</div>}
@@ -105,7 +96,7 @@ export default function PayTable({
             blocker ? "text-amber-700 dark:text-amber-500" : "text-emerald-700 dark:text-emerald-400"
           }`}
         >
-          {blocker ?? "The pay table is current: built after the last change to this period's punches, shifts and choices, with no open items."}
+          {blocker ?? "Up to date: nothing has changed since this table was built."}
         </div>
       )}
     </section>
@@ -125,15 +116,12 @@ function BuiltTable({ state }: { state: Extract<PaySheetState, { available: true
     });
   const unpriced = sheet.totals.wages_unpriced ?? [];
   const separateOt = separatePremiumOtNote(sheet.totals);
-  const columns = PAY_TABLE_COLUMNS.length + 3;
+  const { shown, empty } = payTableColumns(sheet);
+  const columns = shown.length + 3;
 
   return (
     <div>
-      <div className="px-4 py-2 text-[11px] text-slate-500 break-words">
-        Built {whenText(built.built_at ?? built.started_at)} from the data as of {whenText(built.started_at)} ·{" "}
-        {sheet.window.start} → {sheet.window.end}, pay date {sheet.window.pay_date} · {built.built_by ?? "built on the Mac"} ·{" "}
-        {state.builds} build{state.builds === 1 ? "" : "s"} kept · fingerprint {(built.source_fingerprint ?? "").slice(0, 10)}
-      </div>
+      <Items sheet={sheet} />
       {(sheet.sheet_version ?? 1) < SHEET_VERSION && (
         <div className="px-4 pb-2 text-xs text-amber-700 dark:text-amber-500">
           This build is from an older version of the sheet, without punches or wages. Rebuild it.
@@ -145,7 +133,7 @@ function BuiltTable({ state }: { state: Extract<PaySheetState, { available: true
           <thead>
             <tr className="text-[11px] uppercase tracking-wide text-slate-500 border-y border-slate-200 dark:border-slate-800">
               <th className="sticky left-0 z-10 bg-white dark:bg-slate-900 text-left font-medium px-3 py-2">Employee</th>
-              {PAY_TABLE_COLUMNS.map((c) => (
+              {shown.map((c) => (
                 <th key={c.key} className="text-right font-medium px-3 py-2 whitespace-nowrap">
                   {c.label}
                 </th>
@@ -176,7 +164,7 @@ function BuiltTable({ state }: { state: Extract<PaySheetState, { available: true
                       </button>
                       {!row.qbo_employee_id && <div className="text-[11px] text-rose-600 ml-4">no QBO id</div>}
                     </td>
-                    {PAY_TABLE_COLUMNS.map((c) => (
+                    {shown.map((c) => (
                       <td key={c.key} className="text-right px-3 py-2 whitespace-nowrap text-slate-800 dark:text-slate-200">
                         {qboCell(row, c.key)}
                       </td>
@@ -198,7 +186,7 @@ function BuiltTable({ state }: { state: Extract<PaySheetState, { available: true
           <tfoot>
             <tr className="border-t-2 border-slate-300 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100">
               <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2">Total</td>
-              {PAY_TABLE_COLUMNS.map((c) => (
+              {shown.map((c) => (
                 <td key={c.key} className="text-right px-3 py-2 whitespace-nowrap">
                   {qboTotal(sheet.totals, c.key)}
                 </td>
@@ -216,8 +204,24 @@ function BuiltTable({ state }: { state: Extract<PaySheetState, { available: true
       )}
       {separateOt && <div className="px-4 pt-2 text-xs text-amber-700 dark:text-amber-500">{separateOt}</div>}
 
+      {sheet.rows.some((row) => row.salaried) && (
+        <div className="px-4 pt-2 text-xs text-slate-500">
+          The hours total counts salaried staff. The wages total leaves their salaries out.
+        </div>
+      )}
+      {empty.length > 0 && (
+        <div className="px-4 pt-2 text-xs text-slate-500">Nobody has any this period: {empty.join(", ").toLowerCase()}.</div>
+      )}
+
       <SoloNights sheet={sheet} />
-      <Items sheet={sheet} />
+
+      <details className="px-4 pt-2 pb-3 text-xs text-slate-500">
+        <summary className="cursor-pointer select-none">Built {whenText(built.built_at ?? built.started_at)}</summary>
+        <div className="mt-1 break-words">
+          From the data as of {whenText(built.started_at)} · {built.built_by ?? "built on the Mac"} · {state.builds} build
+          {state.builds === 1 ? "" : "s"} kept · fingerprint {(built.source_fingerprint ?? "").slice(0, 10)}
+        </div>
+      </details>
     </div>
   );
 }
@@ -349,9 +353,15 @@ function Punches({ row }: { row: SheetRow }) {
 }
 
 function SoloNights({ sheet }: { sheet: PaySheetJson }) {
+  const paid = sheet.solo_close_nights.filter((n) => n.awarded).length;
   return (
-    <div className="px-4 pt-4">
-      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Solo-close nights</div>
+    <details className="px-4 pt-3">
+      <summary className="cursor-pointer select-none text-sm text-slate-900 dark:text-slate-100">
+        <span className="font-semibold">Solo-close nights</span>{" "}
+        <span className="text-slate-500">
+          {paid} of {sheet.solo_close_nights.length} paid the $30
+        </span>
+      </summary>
       <div className="text-xs text-slate-500 mt-0.5 max-w-prose">
         Every night with an in-store close: who closed, when they clocked out, how long they were alone, and whether the
         $30 was paid.
@@ -386,43 +396,33 @@ function SoloNights({ sheet }: { sheet: PaySheetJson }) {
           </table>
         </div>
       )}
-    </div>
+    </details>
   );
 }
 
+/** What holds the table or needs a look, above the figures. Nothing at all when there is neither. */
 function Items({ sheet }: { sheet: PaySheetJson }) {
+  if (sheet.open_items.length + sheet.flags.length === 0) return null;
   return (
-    <div className="px-4 py-4 grid gap-3 sm:grid-cols-2 text-xs">
-      <div>
-        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Open items · {sheet.open_items.length}
-        </div>
-        {sheet.open_items.length === 0 ? (
-          <div className="text-slate-500 mt-1">None. Every cell is computed by rule or by a recorded choice.</div>
-        ) : (
-          <ul className="mt-1 space-y-1">
-            {sheet.open_items.map((item, i) => (
-              <li key={i} className="text-rose-600 dark:text-rose-400">
-                <span className="font-medium">{item.clause}</span> {item.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div>
-        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Flags · {sheet.flags.length}</div>
-        {sheet.flags.length === 0 ? (
-          <div className="text-slate-500 mt-1">None. No manager is paid by a choice they made.</div>
-        ) : (
-          <ul className="mt-1 space-y-1">
-            {sheet.flags.map((item, i) => (
-              <li key={i} className="text-amber-700 dark:text-amber-500">
-                ⚑ <span className="font-medium">{item.clause}</span> {item.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <ul className="px-4 py-3 space-y-1 text-sm">
+      {sheet.open_items.map((item, i) => (
+        <li key={`open-${i}`} className="text-rose-600 dark:text-rose-400">
+          <span className="font-medium">Fix:</span> {item.message}
+        </li>
+      ))}
+      {sheet.flags.map((item, i) => (
+        <li key={`flag-${i}`} className="text-amber-700 dark:text-amber-500">
+          <span className="font-medium">Check:</span> {item.message}
+          {item.code === "travel.waiting" && (
+            <>
+              {" "}
+              <a href="/payroll/reimbursements" className="underline">
+                Open Reimbursements
+              </a>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

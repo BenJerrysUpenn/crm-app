@@ -141,8 +141,10 @@ re-aimed at another destination, and nothing unverified gets a `Location`.
 
 ## Reading the numbers
 
-Both counts are inflated, and the user agent is recorded so they can be
-filtered:
+Both raw counts are inflated. Catering-Manager marks a machine's open or click by
+writing the reason to the row's `detail.machine`. Count only the rows without it, as
+`lib/emailCampaignsPrototype/load.ts` does; a row not yet marked counts as a person's.
+The rows are kept, and the user agent stays on each. What inflates the raw counts:
 
 - **Opens.** Apple Mail Privacy Protection fetches every pixel on delivery,
   whether or not anyone reads the message, and Gmail fetches images through its

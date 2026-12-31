@@ -116,11 +116,11 @@ function pgReminderStore(sql: postgres.TransactionSql): ReminderStore {
     },
 
     // Everyone with a login; lib/coverageReminder.ts selectRecipients picks
-    // the owners.
+    // the owners and the managers who are opted in.
     async recipientRows() {
       return jsonRows<RecipientRow>(sql`
         select to_json(r) as row from (
-          select u.email, p.role, p.archived_at, u.banned_until
+          select u.email, p.role, p.active, p.archived_at, u.banned_until, p.notif_prefs
           from public.profiles p
           join auth.users u on u.id = p.id
         ) r`);

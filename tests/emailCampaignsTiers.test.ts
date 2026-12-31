@@ -84,3 +84,22 @@ describe("Email campaigns tier routing: Offer needs a recent booking or an expli
     expect(r.tier).toBe("warm");
   });
 });
+
+describe("Email campaigns cold cards for the public lists", () => {
+  const cold = (people: ProspectRow[]) =>
+    compute(data(people), NOW).tiers.find((t) => t.key === "cold")!.categories;
+
+  const names = { office: "Offices", school: "Schools", property: "Apartments & property",
+    community: "Community groups", wedding: "Wedding venues", party: "Party planners" };
+
+  it("names each list market once somebody is in it", () => {
+    const cards = cold(Object.keys(names).map((category) => prospect({ engine: "cold", category })));
+    for (const [key, label] of Object.entries(names)) {
+      expect(cards.find((c) => c.key === key)).toMatchObject({ label, total: 1 });
+    }
+  });
+
+  it("shows no card for a list market nobody is in", () => {
+    expect(cold([]).filter((c) => c.key in names)).toEqual([]);
+  });
+});

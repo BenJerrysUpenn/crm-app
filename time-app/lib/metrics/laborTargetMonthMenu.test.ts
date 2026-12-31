@@ -45,8 +45,8 @@ after(async () => {
 /** A week on offer whose numbers are not in yet: the card names it and draws no chart. */
 function pending(start: string, end: string): LaborTargetWeek {
   return {
-    start, end, available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null,
-    hours: null, hourlyHours: null, hourly: null, salaried: null, cateringHours: null, cateringCost: null, marketingHours: null, marketingOffset: null, trainingHours: null, trainingOffset: null,
+    start, end, available: false, why: ["the week is not over yet"], sales: null, inStoreSales: null, deliverySales: null, cateringSales: null, concessionSales: null,
+    hours: null, hourlyHours: null, hourly: null, salaried: null, cateringHours: null, cateringCost: null, marketingHours: null, marketingOffset: null, trainingHours: null, trainingOffset: null, concessionHours: null, concessionCost: null,
     actual: null, actualPct: null, goalPct: { value: 0.25, needs: [] }, targetPct: { value: 0.25, needs: [] }, targetDollars: null, varianceDollars: null, varianceHours: null,
   };
 }

@@ -1561,7 +1561,7 @@ function StepBody(p: PanelProps & { l: LaneFact; s: StepFact }) {
         <Row k="Opens">
           {s.engagement ? (
             <span className="text-slate-400">
-              {s.engagement.opened} of {s.engagement.tracked} tracked · clicks {s.engagement.clicked} <span className="text-slate-500">(includes machine opens)</span>
+              {s.engagement.opened} of {s.engagement.tracked} tracked · clicks {s.engagement.clicked} <span className="text-slate-500">(known machines left out)</span>
             </span>
           ) : (
             <NoData>none tracked</NoData>

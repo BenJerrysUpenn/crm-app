@@ -525,7 +525,7 @@ test("a past week worked exactly as scheduled: the line's in-store side is the L
     const mon = day === MON;
     return {
       day, hours: 10.5 + (mon ? 7 : 0), wages: 160 + (mon ? 110 : 0), catering_premium: mon ? 4 : 0, solo_close: 30,
-      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0, training_hours: 0, training_wages: 0,
+      catering_hours: mon ? 4 : 0, catering_wages: mon ? 80 : 0, marketing_hours: mon ? 3 : 0, marketing_wages: mon ? 30 : 0, training_hours: 0, training_wages: 0, concession_hours: 0, concession_wages: 0,
     };
   });
   const [card] = laborVsTarget([WEEK], {
@@ -705,4 +705,25 @@ test("a person with no pay type set is named, and never draws on the training bu
   const people = new Map<string, LaborPerson>([["mgr", { id: "mgr", name: "A Manager", hourly_rate: 12, pay_type: null, active: true }]]);
   const t = trainingMonth("2030-10", [shift("mgr", MON, "10:00", "14:00", "Training"), shift("mgr", MON, "15:00", "16:00", "Training")], people, []);
   assert.deepEqual(t, { month: "2030-10", hours: 0, dollars: 0, budget: null, notCounted: ["A Manager: pay type not set on the Team page (5.0h)"], offBudget: [] });
+});
+
+// ---------------------------------------------------------------------------
+// Concessions (the owner, 2026-12-26): its own shift type, read against the
+// event's own sales on Labor vs target, so out of the labor line.
+// ---------------------------------------------------------------------------
+
+test("a Concessions shift is concessions work even on a marketing deal", () => {
+  assert.equal(workKind({ ...shift("ten", MON, "10:00", "12:00", " concessions "), deal_id: 9 }, new Set([9])), "concessions");
+});
+
+test("Concessions shifts leave the labor line and stay in total hours", () => {
+  const l = scheduleLabor(input({ shifts: [shift("ten", MON, "10:00", "17:00"), shift("twenty", MON, "10:00", "14:00", "Concessions")] }));
+  close(l.hourlyHours, 7);
+  close(l.labor.total, 70);
+  close(l.totalHours, 11);
+});
+
+test("a closer is still closing alone while someone else works a Concessions shift", () => {
+  const l = scheduleLabor(input({ shifts: [shift("ten", MON, "16:00", "23:00"), shift("twenty", MON, "17:00", "23:30", "Concessions")] }));
+  close(l.labor.total, 100); // 7h x 10, and the $30 for closing alone
 });

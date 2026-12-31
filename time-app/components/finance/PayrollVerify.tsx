@@ -1,53 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CheckGroup, Finding, Person } from "@/lib/payroll/verify";
 import type { LoadedVerify } from "@/lib/payroll/loadVerify";
 import { submittalBlocker, paysSubmitter } from "@/lib/payroll/choices";
 import { inFlight, payTableBlocker, type PaySheetState } from "@/lib/payroll/paySheet";
+import {
+  checkWords,
+  countFindings,
+  dayText,
+  pageGroups,
+  payrollSteps,
+  periodOptions,
+  periodText,
+  submitWarning,
+  submittedView,
+  type PageGroups,
+  type Step,
+} from "@/lib/payroll/pageView";
+import { addDays, PERIOD_DAYS } from "@/lib/payroll/window";
 import { recordChoice, resetChoice } from "./choiceApi";
 import SoloCloseNights from "@/components/SoloCloseNights";
 import PunchFixForm from "./PunchFixForm";
 import PayTable from "./PayTable";
 
-// The Verify timesheets screen (bj-finance #519, payroll spec §1).
+// The payroll page (bj-finance #519, payroll spec §1).
 //
-// The whole rulebook lives in lib/payroll/verify.ts and runs on the server.
-// This component does four things and nothing else: press the button, render
-// what came back grouped by check, record a per-case choice, and submit the
-// run. It computes no findings and decides nothing — if it did, the rules would
-// have two homes and the tests would only cover one of them.
+// Read top to bottom: the pay period and three steps, what holds the run, the
+// pay table, Submit, then the notes nobody has to act on, closed. The checks run
+// when the page opens and when the period changes.
 //
-// Ruled 2026-09-22: every judgement call is a per-case choice with a
-// PRESELECTED DEFAULT, and there is ONE submittal for the whole run, which any
-// manager may give. The §1.9 solo-close dropdowns are in the solo-close card
-// above the checks (components/SoloCloseNights.tsx); the 1.9 check shows what
-// was chosen and links up to it.
+// The whole rulebook lives in lib/payroll/verify.ts and runs on the server, and
+// the page's order and words in lib/payroll/pageView.ts. This component renders
+// what came back, records a per-case choice, and submits the run. It computes no
+// findings and decides nothing — if it did, the rules would have two homes and
+// the tests would only cover one of them.
 //
-// Follow-up ruling, same day: the submittal is FINAL. It is only offered once
-// the pay period has ended, it cannot be undone, and it locks every choice in
-// the period. The button asks for a plain confirmation first, and a locked
-// case is shown read-only. The QBO staging script (§6) is not built, so the
-// screen says what does happen: the run is submitted and locked, and the pay
-// run is then keyed in QBO by hand (ruled 2026-09-27).
+// Ruled 2026-09-22: every judgement call is a per-case choice with a PRESELECTED
+// DEFAULT, and there is ONE submittal for the whole run, which any manager may
+// give. The submittal is FINAL: offered only once the pay period has ended, never
+// undone, and it locks every choice in the period. It also starts the payroll in
+// QuickBooks: bj-finance's submit chain picks the row up within a minute, so the
+// confirmation says so, and says not to run it there as well.
 //
-// A finding a punch can fix (1.1, 1.4, 1.5 edit a punch; 1.8, 1.12 add one)
-// carries a fix form (PunchFixForm, 2026-10-05). From the period starting
-// 2026-10-05 a catering event whose crew did not punch is one card (3.5,
-// "Catering crew didn't punch") with a form per missing person, or one that
-// adds the event's Catering shift with the punch; and there is no 1.9, so the
-// solo-close card stays empty. Forms write through the Timesheets routes (or
-// /api/payroll/event-punch) and then verify again, so the page never patches
-// a finding itself. From the period starting 2026-10-19 the 3.7 card is about
-// whether baking happened, not who gets the Olo tips, and a marketing event gets
-// no 3.5 card (ruled 2026-11-02).
+// A finding a punch can fix carries a fix form (PunchFixForm, 2026-10-05). Forms
+// write through the Timesheets routes (or /api/payroll/event-punch) and the
+// checks then run again, so the page never patches a finding itself.
 //
-// The pay table (2026-10-05) sits above Submit: the sheet bj-finance built on
-// the Mac, per person, as QBO takes it (components/finance/PayTable.tsx). It is
-// read with every Verify, rebuilt on request, and looked at again every few
-// seconds while a build is queued or running. Submit stays disabled until the
-// pay table is built, has no open items, and is newer than the latest change
-// to the period (lib/payroll/paySheet.ts payTableBlocker).
+// The pay table (PayTable.tsx) is read with every check, rebuilt on request, and
+// looked at again every few seconds while a build is queued or running. Submit
+// stays disabled until it is built, has no open items, and is newer than the
+// latest change to the period (lib/payroll/paySheet.ts payTableBlocker).
 
 type ApiResult = LoadedVerify;
 
@@ -66,28 +69,61 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<PaySheetState | null>(null);
+  // The period on screen. An answer about any other one arrived late and is dropped.
+  const showing = useRef(defaultWindowEnd);
 
-  async function loadSheet(end: string) {
+  const loadSheet = useCallback(async (end: string) => {
     const res = await fetch(`/api/payroll/sheet?window_end=${encodeURIComponent(end)}`);
     const body = await res.json().catch(() => ({}));
+    if (showing.current !== end) return;
     setSheet(res.ok ? (body as PaySheetState) : { available: false, reason: body.error ?? `it could not be read (${res.status}).` });
+  }, []);
+
+  const verify = useCallback(
+    async (end: string) => {
+      // A save about another period has come back: that period is checked when it is next picked.
+      if (showing.current !== end) return;
+      setBusy(true);
+      setError(null);
+      const [res] = await Promise.all([
+        fetch(`/api/payroll/verify?window_end=${encodeURIComponent(end)}`),
+        loadSheet(end),
+      ]);
+      const body = await res.json().catch(() => ({}));
+      if (showing.current !== end) return;
+      setBusy(false);
+      if (!res.ok) {
+        setError(body.error ?? `The timesheets could not be checked (${res.status}).`);
+        setResult(null);
+        return;
+      }
+      setResult(body as ApiResult);
+    },
+    [loadSheet],
+  );
+
+  useEffect(() => {
+    void verify(defaultWindowEnd);
+  }, [verify, defaultWindowEnd]);
+
+  function pickPeriod(end: string) {
+    showing.current = end;
+    setWindowEnd(end);
+    setResult(null);
+    setSheet(null);
+    void verify(end);
   }
 
-  async function verify(end = windowEnd) {
-    setBusy(true);
-    setError(null);
-    const [res] = await Promise.all([
-      fetch(`/api/payroll/verify?window_end=${encodeURIComponent(end)}`),
-      loadSheet(end),
-    ]);
-    const body = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setError(body.error ?? `Verify failed (${res.status}).`);
-      setResult(null);
-      return;
-    }
-    setResult(body as ApiResult);
+  /** Say why a request was turned down, naming its period when another is on screen by now. */
+  function refused(end: string, reason: string) {
+    const period = periodText({ start: addDays(end, 1 - PERIOD_DAYS), end });
+    setError(showing.current === end ? reason : `${period}: ${reason}`);
+  }
+
+  /** The same for a request that held the page: hand the page back, unless another period has it. */
+  function saveRefused(end: string, reason: string) {
+    if (showing.current === end) setBusy(false);
+    refused(end, reason);
   }
 
   async function rebuild() {
@@ -100,9 +136,10 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setError(body.error ?? `Could not ask for a rebuild (${res.status}).`);
+      refused(end, body.error ?? `Could not ask for a rebuild (${res.status}).`);
       return;
     }
+    if (showing.current !== end) return;
     setSheet(body as PaySheetState);
   }
 
@@ -112,11 +149,11 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     if (!sheet || !sheetEnd || !inFlight(sheet)) return;
     const timer = setTimeout(() => void loadSheet(sheetEnd), BUILD_POLL_MS);
     return () => clearTimeout(timer);
-  }, [sheet, sheetEnd]);
+  }, [sheet, sheetEnd, loadSheet]);
 
   // A choice is recorded server-side and the whole window is then re-verified,
   // rather than the answer being patched into the findings here. Re-running is
-  // the only way the button means what it says: it is the same rulebook, over
+  // what keeps the page true: it is the same rulebook, over
   // the same data, with the answer now in it.
   async function rule(finding: Finding, choice: string, payeeId: string | null, note: string) {
     const end = result?.window.end ?? windowEnd;
@@ -124,8 +161,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     setError(null);
     const err = await recordChoice(end, finding, choice, payeeId, note);
     if (err) {
-      setBusy(false);
-      setError(err);
+      saveRefused(end, err);
       return;
     }
     await verify(end);
@@ -137,8 +173,7 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     setError(null);
     const err = await resetChoice(end, finding);
     if (err) {
-      setBusy(false);
-      setError(err);
+      saveRefused(end, err);
       return;
     }
     await verify(end);
@@ -155,120 +190,149 @@ export default function PayrollVerify({ defaultWindowEnd, meId }: { defaultWindo
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      setBusy(false);
-      setError(body.error ?? `Could not submit (${res.status}).`);
+      saveRefused(end, body.error ?? `Could not submit (${res.status}).`);
       return;
     }
     await verify(end);
   }
 
+  const groups = result ? pageGroups(result.groups) : null;
+  // (a) Nothing left to fix, and the calendar allows it; then (b)-(d), the pay
+  // table. The first unmet condition is the one shown.
+  const blocker = result
+    ? submittalBlocker(result, result.migrations.submittals, result.today, result.otherSubmittals) ??
+      (sheet ? payTableBlocker(sheet) : "Loading the pay table…")
+    : null;
+  const submitted = result?.submittalState === "submitted";
+
+  const cards = (part: keyof PageGroups) =>
+    result &&
+    groups?.[part].map((group) => (
+      <GroupCard
+        key={group.check}
+        part={part}
+        group={group}
+        busy={busy}
+        staff={result.staff}
+        onRule={rule}
+        onClear={unrule}
+        onFixed={() => verify(result.window.end)}
+      />
+    ));
+
   return (
     <div className="space-y-5">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+      <section className={`${CARD} p-4`}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
-            <span className="block text-xs text-slate-500 mb-1">Pay period ends (a Sunday)</span>
-            <input
-              type="date"
+            <span className="block text-xs text-slate-500 mb-1">Pay period</span>
+            <select
               value={windowEnd}
-              onChange={(e) => setWindowEnd(e.target.value)}
+              onChange={(e) => pickPeriod(e.target.value)}
               className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 text-slate-900 dark:text-slate-100"
-            />
+            >
+              {periodOptions(defaultWindowEnd).map((p) => (
+                <option key={p.end} value={p.end}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
           </label>
+          {result && (
+            <div className="text-sm py-1.5 text-slate-700 dark:text-slate-300">
+              Pay date <span className="font-medium text-slate-900 dark:text-slate-100">{dayText(result.window.payDate)}</span>
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => verify()}
+            onClick={() => verify(windowEnd)}
             disabled={busy}
-            className="rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-sm font-medium px-4 py-2 disabled:opacity-50"
+            className="ml-auto rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm px-3 py-1.5 disabled:opacity-50"
           >
-            {busy ? "Checking…" : "Verify timesheets"}
+            {busy ? "Checking…" : "Check again"}
           </button>
-          {result && <ReadyBadge result={result} />}
         </div>
-
-        <p className="text-xs text-slate-500 mt-3 max-w-prose">
-          A period is 14 days ending on a period-end Sunday. Periods end every
-          other Sunday (2026-09-20, 10-04, 10-18 and so on), the default is the
-          last one that has ended, and the pay date is the Wednesday three days
-          after it. Nothing here reads
-          QuickBooks&rsquo; own period list, which is misaligned with the periods
-          this business runs.
-        </p>
-
+        {result && groups && (
+          <Steps
+            steps={payrollSteps({ toFix: countFindings(groups.fix), sheet, submitBlocker: blocker, submitted })}
+          />
+        )}
         {error && <div className="text-sm text-rose-500 mt-3">{error}</div>}
       </section>
 
-      {result && (
+      {result && groups && (
         <>
-          <Summary result={result} />
-          <PayTable state={sheet} busy={busy} onRebuild={rebuild} />
-          <SubmitPanel result={result} sheet={sheet} meId={meId} busy={busy} onSubmit={submit} />
+          <Setup result={result} />
+          <div id="fix" className="space-y-5">
+            {cards("fix")}
+          </div>
           <SoloCloseNights
             from={result.window.start}
             to={result.window.end}
             onSaved={() => verify(result.window.end)}
           />
-          {result.groups.map((group) => (
-            <GroupCard
-              key={group.check}
-              group={group}
-              busy={busy}
-              staff={result.staff}
-              onRule={rule}
-              onClear={unrule}
-              onFixed={() => verify(result.window.end)}
-            />
-          ))}
+          {cards("choices")}
+          <PayTable state={sheet} busy={busy} onRebuild={rebuild} />
+          <SubmitPanel result={result} blocker={blocker} meId={meId} busy={busy} onSubmit={submit} />
+          {groups.notes.length > 0 && (
+            <section>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Nothing to do here</h2>
+              <p className="text-xs text-slate-500 mt-0.5 mb-2">
+                What the checks noticed or handled by themselves. None of it holds payroll.
+              </p>
+              <div className="space-y-2">
+                {cards("notes")}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>
   );
 }
 
-function ReadyBadge({ result }: { result: ApiResult }) {
-  if (result.ready) {
-    return (
-      <span className="rounded-md bg-emerald-500 text-slate-950 text-sm font-medium px-3 py-2">
-        Timesheets verified
-      </span>
-    );
-  }
-  const unanswered = result.counts.needsRuling - result.counts.ruled - result.counts.defaulted;
-  const waiting =
-    result.counts.needsFix > 0
-      ? `${result.counts.needsFix} to fix`
-      : unanswered > 0
-        ? `${unanswered} to answer`
-        : "the period has not ended";
+const CARD = "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg";
+
+const STEP_TONE: Record<Step["state"], string> = {
+  done: "border-emerald-500/50 text-emerald-700 dark:text-emerald-400",
+  now: "border-amber-500 text-amber-700 dark:text-amber-400",
+  waiting: "border-slate-300 dark:border-slate-700 text-slate-500",
+};
+
+/** Where the run is, in three steps. Each goes to its part of the page. */
+function Steps({ steps }: { steps: Step[] }) {
   return (
-    <span className="rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm px-3 py-2">
-      Not verified — {waiting}
-    </span>
+    <ol className="mt-4 grid gap-2 sm:grid-cols-3">
+      {steps.map((step, i) => (
+        <li key={step.label}>
+          <a href={step.href} className={`block rounded-md border px-3 py-2 ${STEP_TONE[step.state]}`}>
+            <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">
+              {i + 1}. {step.label}
+            </span>
+            <span className="block text-xs">{step.text}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-function Summary({ result }: { result: ApiResult }) {
+/** What a missing migration switches off. Nothing on a database that is up to date. */
+function Setup({ result }: { result: ApiResult }) {
+  const missing = [
+    ...(result.migrations.storeHours
+      ? []
+      : ["Store hours are unavailable, so gaps during opening hours were not checked. Run migration 24."]),
+    ...(result.migrations.rulings && result.migrations.submittals
+      ? []
+      : ["Choices and the run submittal cannot be read or recorded. Run migration 27."]),
+  ];
+  if (missing.length === 0) return null;
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 text-sm">
-      <div className="text-slate-900 dark:text-slate-100 font-medium">
-        {result.window.start} → {result.window.end} · pay date {result.window.payDate}
-      </div>
-      <div className="text-slate-600 dark:text-slate-400 mt-1">
-        {result.counts.total} finding{result.counts.total === 1 ? "" : "s"}:{" "}
-        {result.counts.autoResolved} resolved by rule, {result.counts.needsRuling} case
-        {result.counts.needsRuling === 1 ? "" : "s"} to choose ({result.counts.ruled} changed or answered,{" "}
-        {result.counts.defaulted} on their default), {result.counts.needsFix} needing a fix in the app.
-      </div>
-      {!result.migrations.storeHours && (
-        <div className="text-amber-600 dark:text-amber-500 mt-2">
-          Store hours are unavailable, so the mid-day gap check (1.8) judged nothing. Run migration 24.
-        </div>
-      )}
-      {(!result.migrations.rulings || !result.migrations.submittals) && (
-        <div className="text-amber-600 dark:text-amber-500 mt-2">
-          Choices and the run submittal cannot be read or recorded. Run migration 27.
-        </div>
-      )}
+    <section className={`${CARD} p-4 text-sm text-amber-600 dark:text-amber-500 space-y-1`}>
+      {missing.map((text) => (
+        <div key={text}>{text}</div>
+      ))}
     </section>
   );
 }
@@ -285,59 +349,46 @@ function Summary({ result }: { result: ApiResult }) {
  */
 function SubmitPanel({
   result,
-  sheet,
+  blocker,
   meId,
   busy,
   onSubmit,
 }: {
   result: ApiResult;
-  sheet: PaySheetState | null;
+  blocker: string | null;
   meId: string;
   busy: boolean;
   onSubmit: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  // (a) Verify has nothing to fix, and the calendar allows it; then (b)-(d),
-  // the pay table. The first unmet condition is the one shown.
-  const blocker =
-    submittalBlocker(result, result.migrations.submittals, result.today, result.otherSubmittals) ??
-    (sheet ? payTableBlocker(sheet) : "Loading the pay table…");
   const wouldPayMe = paysSubmitter(result.findings, meId);
-  const submitted = result.submittalState === "submitted";
+  if (result.submittalState === "submitted") return <SubmittedPanel result={result} />;
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 text-sm">
+    <section id="submit" className={`${CARD} p-4 text-sm`}>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="font-medium text-slate-900 dark:text-slate-100">
-          {submitted ? "Pay run submitted and locked. Key the pay run in QBO." : "Pay run not submitted"}
-        </div>
-        {result.submittal && (
-          <div className="text-xs text-slate-500">
-            submitted {new Date(result.submittal.submitted_at).toLocaleString("en-US", { timeZone: "America/New_York" })}
+        <div>
+          <div className="font-semibold text-slate-900 dark:text-slate-100">Submit payroll</div>
+          <div className={`text-xs mt-0.5 ${blocker ? "text-amber-700 dark:text-amber-500" : "text-slate-500"}`}>
+            {blocker ?? `Pays everyone in the table above on ${dayText(result.window.payDate)}.`}
           </div>
-        )}
-        {!submitted && !confirming && (
+        </div>
+        {!confirming && (
           <button
             type="button"
             onClick={() => setConfirming(true)}
             disabled={busy || !!blocker}
-            title={blocker ?? "Submit every case as it stands, defaults included. Submitting is final and cannot be undone."}
             className="ml-auto rounded-md bg-emerald-600 text-white text-sm font-medium px-4 py-2 disabled:opacity-40"
           >
-            Submit pay run
+            Submit payroll
           </button>
         )}
       </div>
-      {!submitted && blocker && <div className="text-xs text-slate-500 mt-2">{blocker}</div>}
-      {!submitted && confirming && !blocker && (
+      {confirming && !blocker && (
         <div role="alertdialog" aria-labelledby="submit-confirm-title" className="mt-3 rounded-md border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-3">
           <div id="submit-confirm-title" className="font-semibold text-rose-800 dark:text-rose-300">
             Submitting is final and cannot be undone.
           </div>
-          <p className="text-xs text-rose-800 dark:text-rose-300 mt-1 max-w-prose">
-            Submitting the run for {result.window.start} → {result.window.end} (pay date {result.window.payDate}) locks
-            it: every choice for this period is fixed from now on. Nothing is sent to QuickBooks from here. After
-            submitting, key the pay run in QBO.
-          </p>
+          <p className="text-xs text-rose-800 dark:text-rose-300 mt-1 max-w-prose">{submitWarning(result.window)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             <button
               type="button"
@@ -348,7 +399,7 @@ function SubmitPanel({
               }}
               className="rounded-md bg-rose-600 text-white text-sm font-medium px-4 py-2 disabled:opacity-40"
             >
-              Submit pay run
+              Submit and pay
             </button>
             <button
               type="button"
@@ -361,111 +412,132 @@ function SubmitPanel({
           </div>
         </div>
       )}
-      {result.flags.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {result.flags.map((flag) => (
-            <li key={`${flag.key}|${flag.message}`} className="text-xs text-amber-600 dark:text-amber-500">
-              ⚑ {flag.message}
-            </li>
-          ))}
-        </ul>
-      )}
-      {wouldPayMe.length > 0 && !submitted && (
+      <Flags result={result} />
+      {wouldPayMe.length > 0 && (
         <div className="text-xs text-amber-600 dark:text-amber-500 mt-2">
           ⚑ Submitting pays you {wouldPayMe.length === 1 ? "one tip" : `${wouldPayMe.length} tips`} chosen here (
           {wouldPayMe.map((f) => f.key).join(", ")}). That is allowed, and it is flagged on the payroll sheet.
         </div>
       )}
-      <p className="text-xs text-slate-500 mt-2 max-w-prose">
-        One submittal covers the whole run, and it is final. It can be given once the pay period has ended. Every case
-        stands on its default unless a manager changed it; once the run is submitted, every choice for the period is
-        locked.
-      </p>
     </section>
   );
 }
 
-function GroupCard({
-  group,
-  busy,
-  staff,
-  onRule,
-  onClear,
-  onFixed,
-}: {
-  group: CheckGroup;
+const SUBMITTED_TONE = {
+  busy: "text-sky-700 dark:text-sky-400",
+  ok: "text-emerald-700 dark:text-emerald-400",
+  warn: "text-amber-700 dark:text-amber-500",
+};
+
+/** After Submit: where the run is, as the submit chain on the Mac last said. */
+function SubmittedPanel({ result }: { result: ApiResult }) {
+  const view = submittedView(result.submittal?.status);
+  return (
+    <section id="submit" className={`${CARD} p-4 text-sm`}>
+      <div className={`font-semibold ${SUBMITTED_TONE[view.tone]}`}>{view.title}</div>
+      <p className="text-slate-700 dark:text-slate-300 mt-1">{view.text}</p>
+      <div className="text-xs text-slate-500 mt-2">
+        {periodText(result.window)}
+        {result.submittal &&
+          `, submitted ${new Date(result.submittal.submitted_at).toLocaleString("en-US", { timeZone: "America/New_York" })}`}
+      </div>
+      <Flags result={result} />
+    </section>
+  );
+}
+
+/** Flags never block; the person submitting sees them. */
+function Flags({ result }: { result: ApiResult }) {
+  if (result.flags.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-1">
+      {result.flags.map((flag) => (
+        <li key={`${flag.key}|${flag.message}`} className="text-xs text-amber-600 dark:text-amber-500">
+          ⚑ {flag.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type RowProps = {
   busy: boolean;
   staff: Person[];
   onRule: (finding: Finding, choice: string, payeeId: string | null, note: string) => void;
   onClear: (finding: Finding) => void;
   onFixed: () => Promise<void>;
-}) {
-  return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-      <header className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
-        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {group.check} · {group.title}{" "}
-          <span className="font-normal text-slate-500">({group.findings.length})</span>
-        </div>
-        {/* The spec's own words. This is the standard the finding below is held
-            to, so it is on the screen rather than in a document elsewhere. */}
-        <div className="text-xs text-slate-500 mt-1 max-w-prose">{group.rule}</div>
-      </header>
-      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+};
+
+/** One check's findings. A note starts closed, with its name and count showing. */
+function GroupCard({ part, group, ...row }: { part: keyof PageGroups; group: CheckGroup } & RowProps) {
+  const words = checkWords(group, part);
+  const body = (
+    <>
+      {words.help && <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-prose">{words.help}</p>}
+      <ul className="divide-y divide-slate-200 dark:divide-slate-800 mt-1">
         {group.findings.map((f) => (
-          <li key={f.key} className="px-4 py-3">
-            <FindingRow finding={f} busy={busy} staff={staff} onRule={onRule} onClear={onClear} onFixed={onFixed} />
+          <li key={f.key} className="py-3">
+            <FindingRow part={part} finding={f} hideResolution={!!words.helpReplacesResolution} {...row} />
           </li>
         ))}
       </ul>
+      {/* The spec's own words: the standard the findings above are held to. */}
+      <details className="text-xs text-slate-500">
+        <summary className="cursor-pointer select-none">The exact rule ({group.check})</summary>
+        <p className="mt-1 max-w-prose">{group.rule}</p>
+      </details>
+    </>
+  );
+  const title = (
+    <>
+      <span className="font-semibold text-slate-900 dark:text-slate-100">{words.title}</span>{" "}
+      <span className="text-slate-500">({group.findings.length})</span>
+    </>
+  );
+  if (part === "notes") {
+    return (
+      <details className={`${CARD} px-4 py-3`}>
+        <summary className="cursor-pointer select-none text-sm">{title}</summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <section className={`${CARD} px-4 py-3 ${part === "fix" ? "border-l-4 border-l-rose-500 dark:border-l-rose-500" : ""}`}>
+      <h2 className="text-sm">{title}</h2>
+      {body}
     </section>
   );
 }
 
 function FindingRow({
+  part,
   finding,
+  hideResolution,
   busy,
   staff,
   onRule,
   onClear,
   onFixed,
-}: {
-  finding: Finding;
-  busy: boolean;
-  staff: Person[];
-  onRule: (finding: Finding, choice: string, payeeId: string | null, note: string) => void;
-  onClear: (finding: Finding) => void;
-  onFixed: () => Promise<void>;
-}) {
-  const hasDefault = !!finding.defaultChoice;
-
+}: { part: keyof PageGroups; finding: Finding; hideResolution: boolean } & RowProps) {
+  // A fix says what to do above the list; the rulebook's own line goes in Details.
+  const resolutionInline = part !== "fix" && !hideResolution;
   return (
     <div className="flex gap-3">
       <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${SEVERITY_DOT[finding.severity]}`} />
       <div className="min-w-0 flex-1">
         <div className="text-sm text-slate-900 dark:text-slate-100">{finding.summary}</div>
 
-        {finding.resolution && (
+        {resolutionInline && finding.resolution && (
           <div className="text-xs text-slate-600 dark:text-slate-400 mt-1">{finding.resolution}</div>
         )}
+        {finding.status === "needs_fix" && finding.fixNote && (
+          <div className="text-xs text-slate-600 dark:text-slate-400 mt-1">{finding.fixNote}</div>
+        )}
 
-        <Evidence finding={finding} />
-
-        {hasDefault && <ChoiceRow finding={finding} busy={busy} onRule={onRule} onClear={onClear} />}
+        {finding.defaultChoice && <ChoiceRow finding={finding} busy={busy} onRule={onRule} onClear={onClear} />}
 
         {finding.status === "needs_ruling" && finding.lockedBy && <Locked windowEnd={finding.lockedBy} />}
-
-        {finding.status === "needs_fix" && (
-          <div className="mt-1 text-xs text-rose-500">
-            {finding.check === "1.4" || finding.check === "1.5"
-              ? "Correct this punch below or on the Timesheets page. There is no default, and the run cannot be submitted until it is fixed."
-              : finding.check === "1.12" || finding.check === "3.5"
-                ? "Everyone punches: add the missing punch below. Once it is in, the tip splits by punches. There is no default, and the run cannot be submitted until it is fixed."
-                : finding.check === "3.7"
-                  ? finding.fixNote ?? "Add the Pastry Opener punch below or on the Timesheets page. Once it is in, the Olo tips split by bake shifts. There is no default, and the run cannot be submitted until it is fixed."
-                  : "Fix this in the app, then verify again. No ruling can stand in for it."}
-          </div>
-        )}
 
         {finding.fix && (
           <PunchFixForm key={finding.key} fix={finding.fix} staff={staff} busy={busy} onFixed={onFixed} />
@@ -478,9 +550,7 @@ function FindingRow({
           </div>
         )}
 
-        {finding.check === "3.4" && (
-          <div className="mt-1 text-xs text-amber-600 dark:text-amber-500">⚑ A flag for the submitter. It does not block the run.</div>
-        )}
+        <Evidence finding={finding} resolution={resolutionInline ? undefined : finding.resolution} />
       </div>
     </div>
   );
@@ -489,20 +559,10 @@ function FindingRow({
 /**
  * A case with a preselected default (§1.9, §3.5, §3.7). The default is shown as
  * already standing; changing it records a choice, and "reset" puts the default
- * back. §1.9 is changed in the solo-close card above the checks, so here it is
- * shown with a link up to it.
+ * back. §1.9 is changed in the solo-close card, so here it is shown with a link
+ * up to it.
  */
-function ChoiceRow({
-  finding,
-  busy,
-  onRule,
-  onClear,
-}: {
-  finding: Finding;
-  busy: boolean;
-  onRule: (finding: Finding, choice: string, payeeId: string | null, note: string) => void;
-  onClear: (finding: Finding) => void;
-}) {
+function ChoiceRow({ finding, busy, onRule, onClear }: { finding: Finding } & Pick<RowProps, "busy" | "onRule" | "onClear">) {
   const effective = finding.effective;
   const recorded = effective?.source === "recorded";
   const payeeName = effective?.payee?.name;
@@ -571,11 +631,10 @@ function labelFor(finding: Finding, choice: string): string {
 }
 
 /**
- * The evidence line. Every finding carries what it was built from — punch ids,
- * shift ids, the interval — because a person asked to rule on somebody's pay
- * should be able to go and look at the rows themselves.
+ * What a finding was built from (punch ids, shift ids, the rows before and
+ * after a change), closed until somebody asked to rule on pay wants to look.
  */
-function Evidence({ finding }: { finding: Finding }) {
+function Evidence({ finding, resolution }: { finding: Finding; resolution?: string }) {
   const e = finding.evidence;
   const parts: string[] = [];
   if (e.punch_ids?.length) parts.push(`punch ${e.punch_ids.join(", ")}`);
@@ -585,6 +644,12 @@ function Evidence({ finding }: { finding: Finding }) {
   if (e.date && !e.interval) parts.push(e.date);
   if (typeof e.hours === "number") parts.push(`${e.hours}h`);
   if (e.notes?.length) parts.push(...e.notes);
-  if (parts.length === 0) return null;
-  return <div className="text-[11px] text-slate-500 mt-1 break-words">{parts.join(" · ")}</div>;
+  if (parts.length === 0 && !resolution) return null;
+  return (
+    <details className="text-[11px] text-slate-500 mt-1.5">
+      <summary className="cursor-pointer select-none">Details</summary>
+      {resolution && <div className="mt-1">{resolution}</div>}
+      {parts.length > 0 && <div className="mt-1 break-words">{parts.join(" · ")}</div>}
+    </details>
+  );
 }

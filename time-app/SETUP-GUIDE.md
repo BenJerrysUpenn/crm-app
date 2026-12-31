@@ -153,7 +153,7 @@ How the two hosts split (the rules are in `lib/hosts.ts`, enforced by `middlewar
 
 - On `finance.`: only `/payroll`, `/metrics`, sign-in (`/login`, `/auth/*`) and the APIs those use (`/api/payroll/*`, `/api/metrics/*`, `/api/time-entries/*` for the payroll page's punch forms, `/api/auth/*`, `/api/logout`). A staff page such as `/schedule` redirects to the same path on `time.`; a staff API answers 404.
 - On `time.`: `/finance` is a permanent redirect to `https://finance.withers-ventures.com/payroll` (`/finance?tab=metrics` goes to `/metrics`). The time app has no menu entry for it; open the finance site by its address.
-- Sign-in is per host. The session cookie belongs to the host that set it, so signing in on `time.` does not sign you in on `finance.`, and a staff session is never sent to the finance host. Only managers and owners see any finance page or API (`active` is not checked: `lib/financeAccess.ts`); anyone else signed in gets a "managers only" page or a 403.
+- Sign-in is per host. The session cookie belongs to the host that set it, so signing in on `time.` does not sign you in on `finance.`, and a staff session is never sent to the finance host. Opening a page signed out goes to `/login?next=<page>`, and signing in with a password returns there (`lib/nextPath.ts`). Only managers and owners see any finance page or API (`active` is not checked: `lib/financeAccess.ts`); anyone else signed in gets a "managers only" page or a 403.
 
 Testing without the real domain: every other host serves both sites, so on `localhost:3000` or a Vercel preview URL open `/payroll` and `/metrics` directly (`/finance` redirects to `/payroll`). To try the host split itself locally, run `npm run dev` and open `http://finance.localhost:3000` and `http://time.localhost:3000`; those two names behave like the production hosts.
 
@@ -166,12 +166,14 @@ A few things you do once, from the app itself, as a manager.
 ### 6a. Add your employees
 
 1. In the app, open the **Team** page and click **+ Add employee**.
-2. Fill in their email (required), name, phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Send invite**.
+2. Fill in their email and full name (both required; the name is what shows on the schedule, timesheets and alerts), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Send invite**.
 3. They get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
 4. Links work once and expire after about an hour. If someone's link expired, click **Resend invite** on their row.
 5. Anyone who forgets their password can use the **Forgot password?** link on the sign-in page.
 
-Manual fallback: Supabase **Authentication → Users → Add user → Create new user** with a password (tick **Auto Confirm User**) still works if you'd rather set the password yourself.
+Adding someone from the Team page stores their name. If you create them in the Supabase dashboard instead (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked), that account has no name. Open the **Team** page right away: their row shows a **Name missing** badge next to their email. Type their full name in the Name box. Until you do, they show as "No name set" on the schedule and timesheets (in lists and totals it is followed by the first 8 characters of their id, so two unnamed people stay apart), and as "An employee" in alerts — never a blank and never their login email.
+
+One-time setup for this: in Supabase, **SQL Editor**, run `supabase/migration_21.sql` (after `migration_20.sql`). It stops new accounts from getting their login email as their name, and fixes the one old account whose real name is known. Safe to re-run.
 
 #### Supabase URL configuration
 
@@ -245,7 +247,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing, Training and Concessions.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -266,6 +268,12 @@ on the Targets tab instead (salaried and overhead staff never do; the training
 line names them). Set each
 trainee's and trainer's pay type on the Team page: the training line leaves out
 anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
+
+**Concessions** is for the crew of an outside event, such as a convention show,
+the salaried manager included. It does not count as running the store, shares no
+in-store tips and carries no catering premium. Labor vs target reads each
+event's hourly crew against that event's own sales; the salaried manager's pay
+stays with the store. `supabase/migration_65.sql` adds the type.
 
 
 ---
@@ -311,6 +319,8 @@ message the person yourself.
    lines, the schedulers' availability email and weekly repeat-until dates
    below. Its availability claim fails on every run until
    `supabase/migration_55.sql` (after `migration_54.sql`) is also run.
+   `supabase/migration_64.sql` (after `migration_63.sql`) adds a weekly block's
+   first date; weekly availability can't be saved until it is run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
    (Part 8). It goes out on that check's first run at or after 8pm, once per
    person per day. If the check does not run between 8pm and midnight (the Mac
@@ -338,12 +348,15 @@ Switching off *When someone changes their availability* (or email) in
 
 ### Weekly availability repeats until a date
 
-Ticking **Repeats every …** on the Availability calendar now asks for an
-**Until** date, filled in three months from today; it can't be saved without
-one. After that date the weekly block stops counting everywhere: the schedule's
+Ticking **Repeats every …** on the Availability calendar asks for an
+**Until** date, filled in three months from the day clicked; it can't be saved
+without one. The block starts on the day clicked (`migration_64.sql`), not
+before. After its last date the weekly block stops counting everywhere: the schedule's
 availability warnings and cells, auto-fill, the Team availability view and the
 person's own calendar. Weekly blocks saved before `migration_48.sql` have no end
-date and keep repeating until the person saves them again.
+date and keep repeating until the person saves them again; ones saved before
+`migration_64.sql` count in the schedule checks and team view from the day they
+were saved; the person's own calendar shows them on earlier dates too.
 
 ### Cash count reminders in Slack #cash-count
 
@@ -403,18 +416,15 @@ switch on bj-box.
 
 ---
 
-## Part 8: The missed-clock-in checker (one note about your Vercel plan)
+## Part 8: The missed-clock-in checker
 
-The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. How that runs depends on your Vercel plan:
+The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
-- **Vercel Pro:** it already works. The `vercel.json` file in the app schedules the check every 5 minutes automatically. Nothing to do.
-- **Vercel Hobby (free):** the free plan only allows the check to run **once a day**, which isn't useful for shift alerts. Two options: upgrade the time project to Pro, **or** use a free outside scheduler. Make a free account at [cron-job.org](https://cron-job.org), and have it call this URL every 5 minutes:
+The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. Any other scheduler, such as [cron-job.org](https://cron-job.org), can call it with the secret in the URL instead:
 
   `https://time.withers-ventures.com/api/cron/missed-clockins?secret=YOUR_CRON_SECRET`
 
-  (swap in the `CRON_SECRET` you set in Part 4). That does the same job without Pro.
-
-Not sure which plan you're on? Vercel → your account → **Settings → Billing** shows it. If you never paid Vercel anything, you're on Hobby.
+(swap in the `CRON_SECRET` you set in Part 4). On Vercel Pro you could instead add a 5-minute cron for that path to `vercel.json`.
 
 ---
 
@@ -425,7 +435,7 @@ Not sure which plan you're on? Vercel → your account → **Settings → Billin
 3. New Vercel project off the same repo, **Root Directory = `time-app`**, add the env vars, deploy, test on the `.vercel.app` address. (Part 4)
 4. Add the `time` and `finance` subdomains in Vercel and your DNS. (Part 5)
 5. In the app: add employees, set their details, set the store geofence. (Part 6)
-6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker matches your plan (Part 8).
+6. Later, when you want them: text/email keys (Part 7) and confirm the missed-clock-in checker is running (Part 8).
 
 Roughly free at your scale, plus a few dollars a month if you add Twilio texts.
 

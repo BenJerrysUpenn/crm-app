@@ -49,6 +49,7 @@ const SHIFT_TYPES = [
   { name: "Marketing", in_store: false },
   { name: "Staff Meeting", in_store: false },
   { name: "Training", in_store: false },
+  { name: "Concessions", in_store: false },
 ];
 
 /** Every weekday open 09:00–17:00. */

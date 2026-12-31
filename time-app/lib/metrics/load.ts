@@ -29,7 +29,8 @@ import { defaultLaborRange, laborWeekStarts, type WeekRange } from "./weekRange.
 import type { ClosedDateRange, StoreHoursException } from "@/lib/coverage";
 import { loadBoard } from "@/lib/controlBoard/load";
 import { isMarketingDeal } from "@/lib/controlBoard/schedule";
-import { laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import { eventsInForce, laborHoursPlanning, type LaborPlanning } from "./laborPlanning";
+import type { ConcessionEventRow } from "@/lib/controlBoard/planningInputs";
 import { nyMidnight, paged } from "./supabaseReads";
 import { loadLaborPlanningRows, planningInputsFrom, type LaborPlanningRows } from "./laborPlanningLoad";
 import { PASS_RUN_COLUMNS, parsePassRun, type PassRun } from "./passHistory.ts";
@@ -236,21 +237,24 @@ export async function loadMetricsInputs(supabase: SupabaseClient, now: Date = ne
  * Labor vs target (bj-finance #696): public.labor_daily_actuals (migration
  * 46) and public.sales_daily_in_store (migration 41, with its delivery
  * column, migration 61) over the weeks on offer, with each day's catering
- * split (migration 59), marketing split (migration 60) and training split
- * (migration 62), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
+ * split (migration 59), marketing split (migration 60), training split
+ * (migration 62) and concessions split (migration 65), and the control board's settings, salaries and fixed-payroll people (loadBoard, the same
  * reads the Targets tab makes). Any of them failing fails the card: a target
  * without its actuals, or the reverse, is not shown. Catering sales come
  * from the deals the page already reads (buildMetricsData). The days the shop
  * was shut (closed store_hours_exceptions and "Business closed" notes) put
  * their salaried pay beside each week's bar, not in it (Alina, 2026-12-09).
+ * Concession events (migration 47; none before it) are read beside the store,
+ * their net sales on their days, as each stands today: the actual once
+ * entered, else the estimate (Alina, 2026-12-26).
  */
 async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise<Omit<LaborTargetInputs, "today" | "catering">> {
   const { from, to } = laborWindow(today);
-  const [labor, sales, board, exceptions, notes] = await Promise.all([
+  const [labor, sales, board, exceptions, notes, events] = await Promise.all([
     paged<Record<string, unknown>>(() =>
       supabase
         .from("labor_daily_actuals")
-        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages, training_hours, training_wages")
+        .select("day, hours, wages, catering_premium, solo_close, catering_hours, catering_wages, marketing_hours, marketing_wages, training_hours, training_wages, concession_hours, concession_wages")
         .gte("day", from)
         .lte("day", to)
         .order("day"),
@@ -259,11 +263,14 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
     loadBoard(supabase, today),
     supabase.from("store_hours_exceptions").select("date, label, is_closed").eq("is_closed", true).gte("date", from).lte("date", to),
     supabase.from("annotations").select("title, start_date, end_date").eq("business_closed", true).lte("start_date", to).gte("end_date", from),
+    supabase.from("concession_events").select("*"),
   ]);
   if (!board.ready) throw new Error(board.reason);
   if (exceptions.error) throw new Error(`store-hours exceptions: ${exceptions.error.message}`);
   if (notes.error) throw new Error(`"Business closed" notes: ${notes.error.message}`);
+  if (events.error && !isMissingTable(events.error)) throw new Error(`concession events: ${events.error.message}`);
   return {
+    concessions: eventsInForce((events.data ?? []) as ConcessionEventRow[], today),
     labor: labor.map(
       (r): LaborDayRow => ({
         day: String(r.day),
@@ -277,6 +284,8 @@ async function loadLaborTarget(supabase: SupabaseClient, today: string): Promise
         marketing_wages: r.marketing_wages == null ? null : Number(r.marketing_wages),
         training_hours: r.training_hours == null ? null : Number(r.training_hours),
         training_wages: r.training_wages == null ? null : Number(r.training_wages),
+        concession_hours: r.concession_hours == null ? null : Number(r.concession_hours),
+        concession_wages: r.concession_wages == null ? null : Number(r.concession_wages),
       }),
     ),
     sales: sales.map((r): SalesDayRow => ({ day: String(r.day), in_store: Number(r.in_store), delivery: r.delivery == null ? null : Number(r.delivery) })),

@@ -1,9 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
+import { alertName } from "@/lib/profileName";
 import { notifyManagers } from "@/lib/notify";
 import { fmtDate } from "@/lib/format";
 import { blockChange, queueAvailabilityChange } from "@/lib/availabilityNotice";
-import { missingRepeatUntilColumn, parseRepeatUntil, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
+import { missingRepeatColumn, parseRepeatDates, REPEAT_UNTIL_NOT_READY } from "@/lib/repeatUntil";
 import { isManager } from "@/lib/roles";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
 
     // Notify managers of a new time-off request.
     if ((body.is_available ?? false) === false) {
-      const who = profile.full_name ?? "An employee";
+      const who = alertName(profile.full_name);
       const when =
         start === end
           ? fmtDate(start + "T12:00:00")
@@ -106,14 +107,14 @@ export async function POST(request: Request) {
       );
     }
   }
-  // A weekly block repeats until a date (lib/repeatUntil.ts, migration 48);
-  // a dated one carries none.
+  // A weekly block repeats from the day it was added to until a date
+  // (lib/repeatUntil.ts, migrations 48 and 64); a dated one carries neither.
   const weekly = body.weekday !== null && body.weekday !== undefined;
-  let repeatUntil: string | null = null;
+  let repeats: { repeat_from?: string; repeat_until?: string } = {};
   if (weekly) {
-    const parsed = parseRepeatUntil(body.repeat_until, todayEastern());
+    const parsed = parseRepeatDates(body, todayEastern());
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    repeatUntil = parsed.value;
+    repeats = parsed.value;
   }
   const { data, error } = await supabase
     .from("availability")
@@ -129,12 +130,12 @@ export async function POST(request: Request) {
         ? body.preference
         : "available",
       status: body.status ?? (body.is_available === false ? "pending" : "approved"),
-      ...(weekly ? { repeat_until: repeatUntil } : {}),
+      ...repeats,
     })
     .select()
     .single();
   if (error) {
-    if (missingRepeatUntilColumn(error)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
+    if (missingRepeatColumn(error)) return NextResponse.json({ error: REPEAT_UNTIL_NOT_READY }, { status: 503 });
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
   // The schedulers hear of it on their bell now and by email at 8pm

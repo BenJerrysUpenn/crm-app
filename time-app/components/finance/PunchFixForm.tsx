@@ -7,7 +7,7 @@ import type { Person, PunchFix } from "@/lib/payroll/verify";
 // Fix a punch in place on the payroll page (2026-10-05). The finding says what
 // to fix (lib/payroll/verify.ts, `fix` / `fixes`); this writes it through the
 // same routes the Timesheets page uses, under the same manager check and the
-// same row_audit triggers, then hands back so the page runs Verify again.
+// same row_audit triggers, then hands back so the page runs the checks again.
 // Times are New York wall clock, like every finding on the page.
 //
 // Three kinds: edit a punch, add one (optionally on a shift), and, for a
@@ -18,7 +18,7 @@ const INPUT =
   "mt-1 w-full min-w-0 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-slate-900 dark:text-slate-100";
 
 function buttonLabel(fix: PunchFix): string {
-  if (fix.kind === "edit") return `Fix punch ${fix.punch.id}`;
+  if (fix.kind === "edit") return `Fix ${fix.punch.employee_name}'s punch`;
   if (fix.kind === "event_shift") return "Add a punch (and the event's Catering shift)";
   return fix.label ?? "Add the missing punch";
 }
@@ -163,7 +163,7 @@ export default function PunchFixForm({
           onClick={save}
           className="rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-medium px-3 py-1.5 disabled:opacity-50"
         >
-          {saving ? "Saving…" : "Save and verify again"}
+          {saving ? "Saving…" : "Save"}
         </button>
         <button
           type="button"

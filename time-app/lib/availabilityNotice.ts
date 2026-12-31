@@ -31,6 +31,7 @@ import { notify, sendOnChannels, wants, type NotifPrefs } from "@/lib/notify";
 import { digestDayAt } from "@/lib/shiftNotice";
 import { shortDate } from "@/lib/repeatUntil";
 import { isManagerRole, isOwnerRole, MANAGER_ROLES } from "@/lib/roles";
+import { alertName, usableName } from "@/lib/profileName";
 
 export const AVAILABILITY_TYPE = "availability_change";
 export const AVAILABILITY_BELL_TITLE = "Availability updated";
@@ -69,12 +70,13 @@ type Block = {
   preference?: string | null;
   is_available?: boolean | null;
   repeat_until?: string | null;
+  repeat_from?: string | null;
 };
 
 function signature(blocks: Block[]): string {
   return blocks
     // "09:00" and "09:00:00" are the same time.
-    .map((b) => [(b.start_time ?? "").slice(0, 5), (b.end_time ?? "").slice(0, 5), b.preference ?? "available", b.is_available === false ? 0 : 1, (b.repeat_until ?? "").slice(0, 10)].join("|"))
+    .map((b) => [(b.start_time ?? "").slice(0, 5), (b.end_time ?? "").slice(0, 5), b.preference ?? "available", b.is_available === false ? 0 : 1, (b.repeat_until ?? "").slice(0, 10), b.repeat_from ?? ""].join("|"))
     .sort()
     .join(";");
 }
@@ -120,7 +122,9 @@ export async function queueAvailabilityChange(
   // The bell goes to the same schedulers as the 8pm email, less the person
   // who made the change.
   const found = await loadSchedulers(supabase).catch(() => ({ people: [] as Scheduler[], error: "unreadable" }));
-  const body = `${employee.full_name ?? "An employee"} changed their availability: ${describeChange(change).join(", ")}.`;
+  // Never greet by a login email a pre-migration_21 row holds as its name
+  // (bj-finance #468): alertName renders that, and a missing name, as "An employee".
+  const body = `${alertName(employee.full_name)} changed their availability: ${describeChange(change).join(", ")}.`;
   for (const s of found.people) {
     if (s.id === employee.id) continue;
     await notify({ userId: s.id, type: AVAILABILITY_TYPE, title: AVAILABILITY_BELL_TITLE, body, inAppOnly: true }).catch(() => {});
@@ -143,8 +147,8 @@ type Scheduler = Person & { email: string };
 /**
  * Is this person a scheduler: an owner, or a manager on the schedule, not
  * archived? (Banned is read from their login, in loadSchedulers.) Not the
- * coverage reminder's rule: that email goes to owners only (selectRecipients in
- * the repo root's lib/coverageReminder.ts).
+ * coverage reminder's rule: that email goes to owners and only the managers
+ * opted in to it (selectRecipients in the repo root's lib/coverageReminder.ts).
  */
 function schedulerByProfile(p: Person): boolean {
   if (p.archived_at) return false;
@@ -193,7 +197,8 @@ export function availabilityDigestLines(claimed: Claimed[], names: Map<string, s
     byPerson.set(c.employee_id, change);
   }
   return [...byPerson]
-    .map(([id, change]) => ({ name: names.get(id)?.trim() || "Someone with no name on file", parts: describeChange(change) }))
+    // usableName drops a blank or email-like name to the fallback (bj-finance #468).
+    .map(([id, change]) => ({ name: usableName(names.get(id)) ?? "Someone with no name on file", parts: describeChange(change) }))
     .filter((x) => x.parts.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((x) => `${x.name}: ${x.parts.join(" · ")}`);
