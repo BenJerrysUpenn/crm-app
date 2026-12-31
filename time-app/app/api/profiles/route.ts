@@ -6,12 +6,12 @@ import { isManager } from "@/lib/roles";
 
 // POST /api/profiles
 //
-// Manager-only. Creates a new team member by inviting them to sign up via
-// their email address. The app emails the invite link itself via Resend and
-// the link lands on /auth/confirm (falls back to a Supabase-sent invite when
-// RESEND_API_KEY is unset). When they set a password and log in for the first
-// time, the `handle_new_user` trigger on the auth.users table creates the
-// corresponding profiles row.
+// Manager-only. Creates a new team member from their email address. With
+// STARTER_PASSWORD set, a new person's account starts with that password and no
+// email goes out. Otherwise, and for an existing account, they are emailed a
+// sign-in link: by the app via Resend, landing on /auth/confirm, or by Supabase
+// when RESEND_API_KEY is unset. The `handle_new_user` trigger on auth.users
+// creates the profiles row.
 //
 // Body:
 //   { email: string, full_name: string, role?: 'employee'|'manager'|'owner',

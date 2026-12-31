@@ -40,8 +40,8 @@ import {
   type StepSpec,
 } from "./catalogue";
 
-// How many times the five-minute check tries a failing step before it is left
-// for a manager to retry from the Team page.
+// Once a step has failed this many times, a manager's tries included, the
+// five-minute check leaves it for a manager to retry from the Team page.
 const MAX_ATTEMPTS = 3;
 
 // A century. Supabase's ban_duration is a Go duration string.
@@ -368,8 +368,8 @@ export async function releaseStep(id: number, key: string, actor: Actor): Promis
 /**
  * The five-minute check's part (app/api/cron/missed-clockins): on every open
  * offboarding, run the steps whose night has come. The owner rule was checked
- * when the record was made. A step that keeps failing is tried MAX_ATTEMPTS
- * times, each named in `errors`, then waits for a manager's Try again.
+ * when the record was made. Each failure is named in `errors`; a step that has
+ * failed MAX_ATTEMPTS times waits for a manager's Try again.
  */
 export async function runDueOffboardings(now: Date): Promise<{ errors: string[] }> {
   const admin = createAdminClient();

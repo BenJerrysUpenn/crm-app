@@ -1,5 +1,6 @@
 // Inviting a person to Withers-time: create the auth user (which fires
-// handle_new_user), email the sign-in link, and upsert the profile fields.
+// handle_new_user), with the starter password or an emailed sign-in link, and
+// upsert the profile fields.
 //
 // Shared by POST /api/profiles and the Team page's Add employee / Re-invite
 // steps (lib/staffing/execute.ts, withers_time_invite), so both do exactly

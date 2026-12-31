@@ -18,9 +18,9 @@ instant it may run from, `hold` waits for a manager to say go. An `auto` step ru
 for another cannot be ticked; one waiting for its time can, by hand.
 
 A record closes itself once it has steps and every one is done or skipped. A Supabase error
-while loading, listing or writing a record or its steps fails the request (a 500); inside an
-`auto` step it fails that step, with the message as its result. If the checklists cannot be
-read, the Team page still loads and says so.
+while loading, listing or writing a record or its steps fails the request (a 500, or a 400
+while creating them); inside an `auto` step it fails that step, with the message as its result.
+If the checklists cannot be read, the Team page still loads and says so.
 
 ## The hard rules
 
@@ -80,7 +80,7 @@ already archived can be offboarded too, and keeps their archived date.
 | `sign_in_block` | auto, 3am after the last day, at once, or when a manager presses Block now | Bans the login for 100 years, ends their sessions (`revoke_user_sessions`), role to employee |
 | `handover` | manual | Before they go: work files in their own accounts, ride receipts, the company card off their ride apps |
 | `papers` | manual | Offer letter, resignation or termination note, I-9, certificates |
-| `square_deactivate` | worker, from 3am after the last day | Deactivate |
+| `square_deactivate` | worker, from 3am after the last day (at once when the block is now) | Deactivate |
 | `slack_deactivate` | manual | Search by name; one person can have two accounts |
 | `google_group_remove` | manual | Out of the group |
 | `google_data_save` | manual, for a manager or a company address | Mail copied and counted, files and calendar transferred, new mail redirected |
@@ -92,11 +92,11 @@ already archived can be offboarded too, and keeps their archived date.
 | `qbo_terminate` | manual, after final pay | Status Terminated with the last day |
 | `mark_inactive` | auto, after the sign-in block and final pay | Inactive and archived; any shift given to them since is opened |
 
-3am, because someone closing on their last day still has to clock out. The steps that wait for
-it are run by the five-minute check (`runDueOffboardings`, called by
-`/api/cron/missed-clockins`). A step that fails there is tried three times, each failure named
-in the check's `offboardingError`, which fails that run; after that it waits for **Try again**
-on the Team page.
+3am, because someone closing on their last day still has to clock out. The five-minute check
+(`runDueOffboardings`, called by `/api/cron/missed-clockins`) runs the `auto` steps of open
+offboardings that are ready. Each failure there is named in the check's `offboardingError`,
+which fails that run. Once a step has failed three times, a manager's tries included, the check
+leaves it for **Try again** on the Team page.
 
 **Stop offboarding** cancels the checklist. A login already blocked stays blocked until the
 person is added again.

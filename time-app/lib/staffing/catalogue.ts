@@ -303,9 +303,9 @@ export type OffboardingForm = {
   systems: WorkerSystem[];
 };
 
-// Everything is switched off, never deleted: a ban in Withers Time (deleting
-// the person would delete their hours), Deactivate in Square and Slack,
-// Terminated in QuickBooks. The order is the point: they can clock out of their
+// Everything but a Google account is switched off, never deleted: a ban in
+// Withers Time (deleting the person would delete their hours), Deactivate in
+// Square and Slack, Terminated in QuickBooks. The order is the point: they can clock out of their
 // last shift, their mail and files are saved before the Google account goes, and
 // they stay on payroll until the final pay is in.
 export function offboardingSteps(f: OffboardingForm): StepSpec[] {
