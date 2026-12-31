@@ -181,6 +181,7 @@ export function inviteSteps(f: InviteForm, kind: "onboarding" | "reinvite"): Ste
             `Payroll, Employees, Add an employee. Search for ${f.email} first, in case they are already there.`,
             `${name}, first day worked ${f.start_date ? longDate(f.start_date) : "not entered on the form"}, ${payLine(f)}, paid every other Monday.`,
             `Turn on these pay types: ${COMP_TYPES_DEFAULT.join(", ")}.`,
+            "Do this before a pay run is keyed: editing an employee mid-run wipes the Solo close cells already keyed.",
           ],
         },
       },

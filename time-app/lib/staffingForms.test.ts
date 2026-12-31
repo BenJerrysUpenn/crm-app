@@ -171,6 +171,12 @@ test("the QuickBooks step spells out the pay from the form", () => {
   assert.match(pay({}), /not entered on the form/);
 });
 
+test("the QuickBooks step warns that editing an employee mid-run wipes keyed Solo close cells", () => {
+  const record = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test" }), "onboarding")
+    .find((s) => s.key === "qbo_create_employee")!;
+  assert.match(record.detail.lines!.join(" "), /mid-run wipes the Solo close cells/);
+});
+
 test("a salary adds a step that records it once the account exists", () => {
   const steps = inviteSteps(
     invite({ legal_name: "Riley Test", email: "r@example.test", pay_type: "salaried", annual_salary: 50000, systems: [] }),
