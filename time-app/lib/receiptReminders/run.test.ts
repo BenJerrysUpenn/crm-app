@@ -87,7 +87,7 @@ async function slackHttp(input: string | URL | Request, init?: RequestInit): Pro
 const stamp = () => `${Math.floor(clock / 1000)}.${String(++seq).padStart(6, "0")}`;
 const posts = () => msgs.filter((m) => m.bot_id);
 
-async function tick(day: string, hhmm: string, argv: string[] = [], env: Record<string, string> = {}): Promise<number> {
+async function tick(day: string, hhmm: string, argv: string[] = [], env: Record<string, string | undefined> = {}): Promise<number> {
   clock = Date.parse(est(day, hhmm));
   return runReceiptReminderCli(argv, {
     env: { DATABASE_URL: "postgres://x", RECEIPT_REMINDERS_SINCE: "2027-01-01", RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-01", RECEIPT_REMINDERS_FROM: "bot@example.test", ...env },
@@ -343,18 +343,39 @@ test("a charge made before the start day is not asked about", async () => {
   assert.match(posts()[0].text, /this card charge:\n• Fri, Jan 1: Big Store,/);
 });
 
-test("card charges wait for their own start day; mileage does not", async () => {
+test("with no card start day, no charge is asked about; mileage still is", async () => {
   db.crew = [crew()];
   db.charges = [charge("a")];
-  assert.equal(await tick("2027-01-17", "18:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "" }), 0);
+  assert.equal(await tick("2027-01-17", "18:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: undefined }), 0);
   assert.deepEqual(posts().map((p) => p.channel), [EVENT_PREP]);
-  await tick("2027-01-18", "10:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-18" });
-  assert.equal(posts().filter((p) => p.channel === MANAGERS).length, 0);
-  await tick("2027-01-18", "10:05", [], { RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-17" });
-  assert.equal(posts().filter((p) => p.channel === MANAGERS).length, 1);
 });
 
-test("a card start day that is not a day stops the run", async () => {
+test("charges go by the card start day and events by theirs, whichever is first", async () => {
+  db.crew = [crew()];
+  db.charges = [charge("a")];
+  await tick("2027-01-18", "10:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-18" });
+  assert.deepEqual(posts().map((p) => p.channel), [EVENT_PREP]);
+
+  db.crew = [crew({ profile_id: BEN })];
+  await tick("2027-01-18", "10:05", [], { RECEIPT_REMINDERS_SINCE: "2027-01-18", RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-17" });
+  assert.deepEqual(posts().map((p) => p.channel), [EVENT_PREP, MANAGERS]);
+});
+
+test("a card ask already out is still followed up and settled with no card start day", async () => {
+  const noCards = { RECEIPT_REMINDERS_CARDS_SINCE: undefined };
+  db.charges = [charge("a")];
+  await tick("2027-01-20", "09:00");
+  await tick("2027-01-21", "10:00", [], noCards);
+  assert.equal(posts().length, 2);
+  assert.equal(posts()[1].thread_ts, posts()[0].ts);
+  assert.match(posts()[1].text, /Sun, Jan 17: Corner Grocer/);
+  db.charges[0].resolved_at = "2027-01-21T16:00:00Z";
+  await tick("2027-01-21", "12:00", [], noCards);
+  assert.equal(db.rows[0].closed_how, "settled");
+});
+
+test("a card start day that is not a day stops the run, mileage included", async () => {
+  db.crew = [crew()];
   assert.equal(await tick("2027-01-18", "10:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "soon" }), 2);
   assert.match(err.join("\n"), /RECEIPT_REMINDERS_CARDS_SINCE is not a day/);
   assert.equal(posts().length, 0);
