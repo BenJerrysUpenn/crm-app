@@ -2,13 +2,16 @@
 // A send the provider refused reads differently from one that is switched off,
 // because only the first needs someone to look at the Resend or Quo account.
 
+import type { Channel } from "./notify.ts";
+
+/** The part of the route's answer that this message is made from. */
 export type TestNotifyResult = {
   hasEmail: boolean;
   hasPhone: boolean;
   sent_email: boolean;
   sent_sms: boolean;
-  /** Channels where the send was tried and refused ("email", "sms"). */
-  failed: string[];
+  /** Channels where the send was tried and refused. */
+  failed: Channel[];
 };
 
 export function testNotifyMessage(r: TestNotifyResult): string {

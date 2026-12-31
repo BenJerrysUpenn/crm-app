@@ -33,7 +33,7 @@ export function wants(prefs: NotifPrefs, key: string): boolean {
 }
 
 // The outbound channels a send can go out on, and fail on.
-type Channel = "email" | "sms";
+export type Channel = "email" | "sms";
 
 // Email and text one message, on the channels this person has left on.
 export async function sendOnChannels(args: {
