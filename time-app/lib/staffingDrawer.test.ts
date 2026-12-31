@@ -213,6 +213,16 @@ test("a held block says they can still sign in, and Block now lets it go", async
   assert.deepEqual(page.sent[0].body, { release: "sign_in_block" });
 });
 
+test("a refused Block now shows why, and the button is still there", async () => {
+  const page = await open(RECORD, {
+    records: [leaving([step("sign_in_block", { mode: "auto", payload: { hold: true } })])],
+    answer: () => Response.json({ error: "Only an owner can do that." }, { status: 400 }),
+  });
+  await page.click("Block now");
+  assert.match(page.text(), /Only an owner can do that\./);
+  assert.ok(page.button("Block now"));
+});
+
 test("a finished step says who did it, and unticking asks first", async () => {
   const records = [leaving([step("slack_deactivate", { status: "done", completed_by: "m1" }), step("final_pay")])];
   const page = await open(RECORD, { records });

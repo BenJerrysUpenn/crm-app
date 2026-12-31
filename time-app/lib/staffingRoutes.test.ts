@@ -513,15 +513,49 @@ test("adding someone back before their last day stops the offboarding, so nobody
 test("adding someone back after the block but before final pay keeps them on the list when final pay is ticked", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   const gone = await offboardSam({ block_when: "now" });
-  const kit = await submit({ kind: "offboarding", employee_id: KIT, last_day: "2026-09-15", reason: "Quit", block_when: "hold" });
-  const back = await addSamBack();
+  await addSamBack();
   await tick(gone.json.record!.id, "final_pay");
   assert.equal(profile(SAM).active, true);
   assert.equal(profile(SAM).archived_at, null);
-  // Only Sam's offboarding stops.
+});
+
+test("adding someone back stops only their open offboarding: a finished one stays done, and other checklists stay open", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
   const status = (id: number) => db.rows("staff_lifecycle").find((r) => r.id === id)!.status;
+  const finished = (await offboardSam({ block_when: "now" })).json.record!;
+  for (const s of finished.steps.filter((x) => x.mode !== "auto")) await tick(finished.id, s.key);
+  assert.equal(status(finished.id), "done");
+  const kit = await submit({ kind: "offboarding", employee_id: KIT, last_day: "2026-09-15", reason: "Quit", block_when: "hold" });
+  const firstReturn = await addSamBack();
+  const secondReturn = await addSamBack();
+  assert.equal(status(finished.id), "done");
   assert.equal(status(kit.json.record!.id), "open");
-  assert.notEqual(status(back.json.record!.id), "cancelled");
+  assert.equal(status(firstReturn.json.record!.id), "open");
+  assert.equal(status(secondReturn.json.record!.id), "open");
+});
+
+test("adding someone back whose offboarding cannot be stopped fails, says so and leaves them blocked; Try again finishes it", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  const gone = await offboardSam({ block_when: "now" });
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/rest/v1/staff_lifecycle" && req.method === "PATCH")
+      return new Response(JSON.stringify({ message: "timeout" }), { status: 500, headers: { "content-type": "application/json" } });
+    return real(input, init);
+  }) as typeof fetch;
+  const back = (await addSamBack()).json.record!;
+  globalThis.fetch = real;
+  assert.equal(step(back, "withers_time_invite").status, "failed");
+  assert.equal(step(back, "withers_time_invite").result, "Their open offboarding could not be stopped: timeout");
+  assert.ok(authUser(SAM).banned_until);
+  assert.equal(profile(SAM).last_day, "2026-09-15");
+
+  const retried = (await runRecord(back.id)).json.record!;
+  assert.equal(step(retried, "withers_time_invite").status, "done");
+  assert.equal(authUser(SAM).banned_until, null);
+  await tick(gone.json.record!.id, "final_pay");
+  assert.equal(profile(SAM).active, true);
 });
 
 test("an owner's salary for a new hire is recorded from their first day; a manager is refused", async () => {
@@ -1048,4 +1082,20 @@ test("a re-invite whose owner check cannot read the person's role is refused bef
   assert.equal(json.error, "canceling statement due to statement timeout");
   assert.deepEqual(db.rows("staff_lifecycle"), []);
   assert.deepEqual(db.outbox, []);
+});
+
+test("Block now whose owner check cannot read the person's role says why, and the block stays held", async () => {
+  const id = (await offboardSam({ block_when: "hold" })).json.record!.id;
+  const real = globalThis.fetch;
+  failRoleReads();
+  const release = () =>
+    run.POST(new Request(`http://time.test/api/staffing/${id}/run`, { method: "POST", body: JSON.stringify({ release: "sign_in_block" }) }), { params: { id: String(id) } });
+  const res = await release();
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "canceling statement due to statement timeout");
+  globalThis.fetch = real;
+  await runDueOffboardings(new Date("2999-01-01T00:00:00Z"));
+  assert.equal(authUser(SAM).ban_duration, undefined);
+  assert.equal((await release()).status, 200);
+  assert.equal(authUser(SAM).ban_duration, "876000h");
 });

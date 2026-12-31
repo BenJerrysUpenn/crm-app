@@ -85,9 +85,10 @@ test("pay is an hourly rate or a yearly salary, never both", () => {
   assert.equal(parseInvite({ ...base, pay_type: "weekly" }, null).ok, false);
 });
 
-test("a start date that is not YYYY-MM-DD is dropped rather than stored", () => {
+test("a start date that is not a real YYYY-MM-DD day is dropped rather than stored", () => {
   assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", start_date: "2026-09-01" }).start_date, "2026-09-01");
   assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", start_date: "9/1/2026" }).start_date, null);
+  assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", start_date: "2026-02-30" }).start_date, null);
 });
 
 test("no systems list means every system; unknown system names are ignored", () => {
