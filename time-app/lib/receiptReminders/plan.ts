@@ -49,7 +49,7 @@ export type CrewRow = EventRow & {
  * manager placed by hand on a Catering shift that covers it
  * (lib/handPlacedCrew.ts, the rule the schedule uses).
  */
-export function crewsOf(events: EventRow[], shifts: CrewShift[]): CrewRow[] {
+function crewsOf(events: EventRow[], shifts: CrewShift[]): CrewRow[] {
   return events.flatMap((e) => {
     const span = eventSpan({ event_date: e.event_date, event_start_time: e.start_time, event_end_time: e.end_time });
     return shifts
@@ -83,22 +83,22 @@ function joinNames(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** One ask per person per event day, in the order they fall due. */
-export function mileageAsks(crews: CrewRow[]): MileageAsk[] {
+/** One ask per person who worked these events, per event day, in the order they fall due. */
+export function mileageAsks(events: EventRow[], shifts: CrewShift[]): MileageAsk[] {
   const byPersonDay = new Map<string, CrewRow[]>();
-  for (const c of crews) {
+  for (const c of crewsOf(events, shifts)) {
     const key = `mileage:${c.profile_id}:${c.event_date}`;
     byPersonDay.set(key, [...(byPersonDay.get(key) ?? []), c]);
   }
   return [...byPersonDay]
     .map(([subjectKey, rows]) => {
-      const events = [...new Map([...rows].sort((a, b) => eventEnd(a) - eventEnd(b)).map((r) => [r.deal_id, r])).values()];
+      const worked = [...new Map([...rows].sort((a, b) => eventEnd(a) - eventEnd(b)).map((r) => [r.deal_id, r])).values()];
       return {
         subjectKey,
         profileId: rows[0].profile_id,
         eventDate: rows[0].event_date,
-        dealIds: events.map((e) => e.deal_id),
-        label: joinNames([...new Set(events.map((e) => e.name?.trim() || "the catering event"))]),
+        dealIds: worked.map((e) => e.deal_id),
+        label: joinNames([...new Set(worked.map((e) => e.name?.trim() || "the catering event"))]),
         dueAt: inWakingHours(Math.max(...rows.map(eventEnd)) + AFTER_EVENT_MIN * MIN),
       };
     })

@@ -26,7 +26,7 @@ import { isHumanPostAfter } from "../cashCount/slack";
 import { eventReadRange } from "../handPlacedCrew";
 import { PeopleResolver } from "../slackPeople";
 import { PHOTO_SENT, PHOTO_UNREADABLE, cardFollowup, cardPost, mileageFollowup, mileagePost } from "./message";
-import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, askHours, cardAsks, cardHours, crewsOf, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
+import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, askHours, cardAsks, cardHours, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
 import type { ReceiptSlack, SlackFile, ThreadMessage } from "./slack";
 import type { ChargeRow, NewReminder, ReceiptReminderStore, ReminderRow } from "./store";
 
@@ -207,7 +207,7 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
       const from = oldest > deps.since ? oldest : deps.since;
       const events = await store.events(from, wall.date);
       const shifts = await store.carShifts(eventReadRange(from).fromISO, eventReadRange(wall.date).toISO);
-      const due = mileageAsks(crewsOf(events, shifts)).filter((a) => a.dueAt <= now);
+      const due = mileageAsks(events, shifts).filter((a) => a.dueAt <= now);
       const asked = new Set(await store.asked(due.map((a) => a.subjectKey)));
       const fresh = due.filter((a) => !asked.has(a.subjectKey));
       const forms = await store.forms(fresh.flatMap((a) => a.dealIds));
