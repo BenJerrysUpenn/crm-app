@@ -55,7 +55,7 @@ export async function sendOnChannels(args: {
   // A channel "failed" when a send was attempted on a configured provider and
   // it was refused or errored. A channel that is unconfigured, switched off by
   // the person, or has no address is not a failure: nothing was meant to go.
-  // Nor is a text held back because the trial list does not name the number.
+  // Nor is a text held back because QUO_TEXT_TO does not list the number.
   const failed: Channel[] = [];
   if (toEmail && emailConfigured() && !sent_email) failed.push("email");
   if (texted === "failed") failed.push("sms");

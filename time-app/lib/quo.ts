@@ -5,9 +5,14 @@
 // Nothing is sent until three variables are set:
 //   QUO_API_KEY          Workspace Settings -> API in Quo
 //   QUO_PHONE_NUMBER_ID  the sending number's id (PN...), not the number itself
-//   QUO_TEXT_TO          who may be texted: "everyone", or a comma-separated
-//                        list of phone numbers for a trial. A number off the
-//                        list is skipped, which is not a failure.
+//   QUO_TEXT_TO          who may be texted: a comma-separated list of phone
+//                        numbers. A number off the list is skipped, which is
+//                        not a failure.
+//
+// There is no "text everyone" setting on purpose. /texts and /privacy promise
+// that we only text people who agreed, and a manager can type a number on the
+// Team page without its owner seeing the consent line. So list only people who
+// agreed; texting all staff needs each person's agreement on record first.
 //
 // Quo refuses every text to a US number until its carrier registration is
 // approved (400 "A2P Registration Not Approved"), and when the prepaid credits
@@ -17,7 +22,7 @@
 const API_VERSION = "2026-03-30";
 const MAX_CONTENT = 1600;
 
-/** "skipped": texts are off, or this number is not on the trial list. */
+/** "skipped": texts are off, or this number is not on the list. */
 export type TextResult = "sent" | "failed" | "skipped";
 
 /** A phone number as staff type it, in the form Quo takes (+12155550101), or
@@ -30,19 +35,13 @@ function toE164(input: string): string | null {
   return null;
 }
 
-function mayText(number: string | null, allowed: string): boolean {
-  if (allowed.trim().toLowerCase() === "everyone") return true;
-  return number !== null && allowed.split(",").some((entry) => toE164(entry) === number);
-}
-
 export async function sendText(to: string, body: string): Promise<TextResult> {
   const key = process.env.QUO_API_KEY;
   const from = process.env.QUO_PHONE_NUMBER_ID;
   const allowed = process.env.QUO_TEXT_TO;
   if (!key || !from || !allowed) return "skipped";
   const number = toE164(to);
-  if (!mayText(number, allowed)) return "skipped";
-  if (number === null) return "failed";
+  if (number === null || !allowed.split(",").some((entry) => toE164(entry) === number)) return "skipped";
   try {
     const res = await fetch("https://api.quo.com/messages", {
       method: "POST",
@@ -54,8 +53,12 @@ export async function sendText(to: string, body: string): Promise<TextResult> {
       // "done" files the alert away in Quo; a reply reopens the conversation.
       body: JSON.stringify({ content: body.slice(0, MAX_CONTENT), from, to: [number], inboxStatus: "done" }),
     });
-    return res.ok ? "sent" : "failed";
-  } catch {
+    if (res.ok) return "sent";
+    // The status and Quo's own words tell a bad key from spent credits.
+    console.error(`Quo refused a text: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    return "failed";
+  } catch (error) {
+    console.error("Could not reach Quo to send a text:", error);
     return "failed";
   }
 }

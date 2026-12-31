@@ -10,7 +10,7 @@ let reply: () => Response;
 beforeEach(() => {
   process.env.QUO_API_KEY = "quo_test";
   process.env.QUO_PHONE_NUMBER_ID = "PNtest";
-  process.env.QUO_TEXT_TO = "everyone";
+  process.env.QUO_TEXT_TO = "+12155550101, +442071838750";
   requests = [];
   reply = () => new Response("{}", { status: 202 });
   globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -43,7 +43,7 @@ test("a phone number is read however it was typed", async () => {
 
 test("what is not a phone number never reaches Quo", async () => {
   for (const bad of ["", "555-0101", "22155550101", "+123", "ask Sam"])
-    assert.equal(await sendText(bad, "hi"), "failed", bad);
+    assert.equal(await sendText(bad, "hi"), "skipped", bad);
   assert.equal(requests.length, 0);
 });
 
@@ -66,7 +66,7 @@ test("a long text is cut to what Quo accepts", async () => {
   assert.equal((requests[0].body.content as string).length, 1600);
 });
 
-test("in a trial only the listed numbers are texted", async () => {
+test("only the listed numbers are texted", async () => {
   process.env.QUO_TEXT_TO = "(215) 555-0101, +12155550102";
   assert.equal(await sendText("2155550101", "hi"), "sent");
   assert.equal(await sendText("2155550102", "hi"), "sent");
@@ -75,15 +75,16 @@ test("in a trial only the listed numbers are texted", async () => {
   assert.equal(requests.length, 2);
 });
 
-test("a stray comma in the trial list matches nobody", async () => {
+test("a stray comma in the list matches nobody", async () => {
   process.env.QUO_TEXT_TO = "+12155550101,";
   assert.equal(await sendText("ask Sam", "hi"), "skipped");
   assert.equal(requests.length, 0);
 });
 
-test("everyone is read whatever its case and spacing", async () => {
-  process.env.QUO_TEXT_TO = " Everyone ";
-  assert.equal(await sendText("2155550103", "hi"), "sent");
+test("there is no setting that texts everyone", async () => {
+  process.env.QUO_TEXT_TO = "everyone";
+  assert.equal(await sendText("2155550103", "hi"), "skipped");
+  assert.equal(requests.length, 0);
 });
 
 test("nothing is sent until all three variables are set", async () => {
@@ -96,14 +97,14 @@ test("nothing is sent until all three variables are set", async () => {
   assert.equal(requests.length, 0);
 });
 
-test("a refusal, a dead network and an unusable number are failed sends", async () => {
+test("a refusal and a dead network are failed sends, with the reason logged", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
   reply = () => new Response('{"message":"A2P Registration Not Approved"}', { status: 400 });
   assert.equal(await sendText("2155550101", "hi"), "failed");
+  assert.match(String(log.mock.calls[0].arguments[0]), /400 .*A2P Registration Not Approved/);
   reply = () => {
     throw new Error("network down");
   };
   assert.equal(await sendText("2155550101", "hi"), "failed");
-  const before = requests.length;
-  assert.equal(await sendText("ask Sam", "hi"), "failed");
-  assert.equal(requests.length, before);
+  assert.match(String(log.mock.calls[1].arguments[1]), /network down/);
 });

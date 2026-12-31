@@ -72,7 +72,7 @@ beforeEach(() => {
   process.env.RESEND_API_KEY = "re_test";
   process.env.QUO_API_KEY = "quo_test";
   process.env.QUO_PHONE_NUMBER_ID = "PNtest";
-  process.env.QUO_TEXT_TO = "everyone";
+  process.env.QUO_TEXT_TO = `${SAM_PHONE},${JO_PHONE}`;
   sent = [];
   db.external = async (request) => {
     const url = new URL(request.url);

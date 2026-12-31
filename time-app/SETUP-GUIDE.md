@@ -290,7 +290,7 @@ Texts go out from the shop's Quo number, and replies land in the Quo inbox.
 2. In Quo, **Plans & Billing**, buy API credits (1 cent per 160 characters). Texts fail when they run out.
 3. In Quo, **Workspace Settings → API**, make a key for this app. Save it in Supabase Vault as `quo_api_key`.
 4. In the Vercel **time** project, **Settings → Environment Variables**, add `QUO_API_KEY`, `QUO_PHONE_NUMBER_ID` (the number's id, `PN...`, from Quo's API), and `QUO_TEXT_TO`. Redeploy (Vercel → Deployments → Redeploy, or just push any change).
-5. `QUO_TEXT_TO` says who may be texted. For a trial, list the phone numbers separated by commas; nobody else is texted. Set it to `everyone` to text all staff.
+5. `QUO_TEXT_TO` says who may be texted. List the phone numbers of people who agreed to texts, separated by commas. Nobody else is texted, and there is no setting for all staff yet: the app first has to record that each person agreed.
 6. Make sure each employee's phone number is filled in on the Team page. To check your own, press **Send test notification** on My account.
 
 If Quo or Resend refuses a message (a bad key, a closed account), the `missed-clockins` check still answers 200 but names the failed alerts in an `alertError` key, which marks that run as failed in the checker's log (Part 8). Unset keys are not failures.

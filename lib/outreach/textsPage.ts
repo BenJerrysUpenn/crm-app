@@ -5,6 +5,8 @@
 // wording on 2026-12-31; it makes promises to the people we text, so do not
 // reword it without them.
 
+import { STAFF_TEXT_CONSENT } from "../../time-app/lib/textConsent";
+
 export const TEXTS_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -31,7 +33,7 @@ export const TEXTS_HTML = `<!doctype html>
 <p><b>Customers:</b> you agree when you text us first, or when you give us your number for a catering event and tell us we can text you. What you agree to:</p>
 <blockquote>By giving us your phone number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your catering event. How many depends on your event. Message and data rates may apply. Reply STOP to stop. You don't have to agree to texts to buy from us.</blockquote>
 <p><b>Staff:</b> you agree when you save your number in our staff app. What you agree to:</p>
-<blockquote>By saving your number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your shifts. How many depends on your schedule. Message and data rates may apply. Reply STOP to stop.</blockquote>
+<blockquote>${STAFF_TEXT_CONSENT.replace("&", "&amp;")}</blockquote>
 <p><b>To stop:</b> reply STOP to any text. Reply START to get them again.</p>
 <p><b>Your number:</b> we don't sell it, and we don't share it, or the fact that you agreed to texts, with anyone for their marketing. More in our <a href="/privacy">privacy page</a>.</p>
 <p><b>Questions:</b> call or text <a href="tel:+14452855019">(445) 285-5019</a> or write to <a href="mailto:catering@benjerryphilly.com">catering@benjerryphilly.com</a>.</p>

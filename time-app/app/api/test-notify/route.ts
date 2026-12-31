@@ -25,7 +25,8 @@ export async function POST() {
     hasPhone: !!profile.phone,
     sent_email: result.sent_email,
     sent_sms: result.sent_sms,
+    failed: result.failed,
     note:
-      "sent_email/sent_sms=false can mean the channel isn't configured (Resend/Quo), you have it toggled off, or Quo refused the text. The bell entry is always written.",
+      "A channel in `failed` was refused by Resend or Quo. Otherwise sent_email/sent_sms=false means it isn't configured or you have it toggled off. The bell entry is always written.",
   });
 }

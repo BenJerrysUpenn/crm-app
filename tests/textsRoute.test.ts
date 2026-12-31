@@ -14,7 +14,7 @@ describe("GET /texts", () => {
       "218 S 40th St, Philadelphia, PA 19104",
       "(445) 285-5019",
       "about your catering event. How many depends on your event.",
-      "about your shifts. How many depends on your schedule.",
+      "By saving your number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your shifts.",
       "Message and data rates may apply. Reply STOP to stop.",
       'href="/privacy"',
     ])

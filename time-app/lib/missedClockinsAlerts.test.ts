@@ -49,7 +49,7 @@ beforeEach(() => {
   process.env.RESEND_API_KEY = "re_test";
   process.env.QUO_API_KEY = "quo_test";
   process.env.QUO_PHONE_NUMBER_ID = "PNtest";
-  process.env.QUO_TEXT_TO = "everyone";
+  process.env.QUO_TEXT_TO = SAM_PHONE;
   providerStatus = { resend: 200, quo: 200 };
   calls = [];
   db.external = async (request) => {
@@ -127,7 +127,7 @@ test("notify does not name a text when Quo is not set up or the person turned te
   assert.deepEqual(calls, []);
 });
 
-test("notify does not name a text held back because the trial list leaves the number out", async () => {
+test("notify does not name a text held back because the list leaves the number out", async () => {
   process.env.QUO_TEXT_TO = "+12155550199";
   const held = await notify({ userId: SAM, type: "missed_clockin", title: "t", body: "b", phone: SAM_PHONE });
   assert.equal(held.sent_sms, false);
