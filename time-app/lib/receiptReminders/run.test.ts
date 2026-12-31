@@ -36,7 +36,7 @@ const USERS = [
 ];
 
 const est = (day: string, hhmm: string) => `${day}T${hhmm}:00-05:00`;
-type Msg = { ts: string; user?: string; bot_id?: string; text: string; thread_ts?: string; files?: Slack.SlackFile[]; channel: string };
+type Msg = { ts: string; user?: string; bot_id?: string; subtype?: string; text: string; thread_ts?: string; files?: Slack.SlackFile[]; channel: string };
 
 let clock = 0;
 let db: MemoryReceiptReminderStore;
@@ -103,7 +103,7 @@ async function tick(day: string, hhmm: string, argv: string[] = [], env: Record<
 
 function reply(user: string, text: string, files?: Slack.SlackFile[]) {
   const parent = msgs.find((m) => m.bot_id && !m.thread_ts)!;
-  msgs.push({ ts: stamp(), user, text, files, channel: parent.channel, thread_ts: parent.ts });
+  msgs.push({ ts: stamp(), user, text, files, subtype: files && "file_share", channel: parent.channel, thread_ts: parent.ts });
 }
 
 const crew = (over: Partial<CrewRow> = {}): CrewRow => ({
@@ -188,6 +188,24 @@ test("a form already in means no ask, and only that person's form counts", async
   assert.match(posts()[0].text, /^<@U0ANA>/);
 });
 
+test("an ask that lands at 9pm still goes out that night; one at 9:30pm waits", async () => {
+  db.crew = [crew({ end_time: "20:00" }), crew({ profile_id: BEN, deal_id: 2, end_time: "20:30" })];
+  await tick("2027-01-17", "21:00");
+  await tick("2027-01-17", "21:30");
+  assert.deepEqual(posts().map((p) => p.text.split(" ")[0]), ["<@U0ANA>"]);
+  await tick("2027-01-18", "10:00");
+  assert.ok(posts().some((p) => p.text.startsWith("<@U0BEN> thanks for working")));
+});
+
+test("someone else's form, or a form for another event, does not settle an ask", async () => {
+  db.crew = [crew()];
+  await tick("2027-01-17", "18:00");
+  db.filed = [{ deal_id: 1, profile_id: BEN }, { deal_id: 7, profile_id: ANA }];
+  await tick("2027-01-18", "10:00");
+  assert.equal(db.rows[0].closed_how, null);
+  assert.match(posts()[1].text, /I don't see your mileage/);
+});
+
 test("a form that arrives later settles the ask with nothing said", async () => {
   db.crew = [crew()];
   await tick("2027-01-17", "18:00");
@@ -196,6 +214,15 @@ test("a form that arrives later settles the ask with nothing said", async () => 
   assert.equal(posts().length, 1);
   assert.equal(db.rows[0].closed_how, "settled");
   assert.equal(db.rows[0].followup_outcome, "not_needed");
+});
+
+test("each day's ask is settled by its own form", async () => {
+  db.crew = [crew(), crew({ deal_id: 2, event_date: "2027-01-18" })];
+  await tick("2027-01-17", "18:00");
+  await tick("2027-01-18", "18:00");
+  db.filed = [{ deal_id: 2, profile_id: ANA }];
+  await tick("2027-01-18", "18:05");
+  assert.deepEqual(db.rows.map((r) => [r.event_date, r.closed_how]), [["2027-01-17", null], ["2027-01-18", "settled"]]);
 });
 
 test("one follow-up in the thread at 10am the next day", async () => {
@@ -254,6 +281,28 @@ test("a new charge is asked about in the managers' channel, by day only", async 
   );
 });
 
+test("a charge that appears at 9pm is asked about at 9am", async () => {
+  db.charges = [charge("a")];
+  await tick("2027-01-20", "21:00");
+  assert.equal(posts().length, 0);
+  await tick("2027-01-21", "09:00");
+  assert.equal(posts().length, 1);
+});
+
+test("a charge made before the start day is not asked about", async () => {
+  db.charges = [charge("a", { charged_on: "2026-12-31" }), charge("b", { charged_on: "2027-01-01", merchant: "Big Store" })];
+  await tick("2027-01-03", "09:00");
+  assert.equal(posts().length, 1);
+  assert.match(posts()[0].text, /this card charge:\n• Fri, Jan 1: Big Store,/);
+});
+
+test("a card holder who is not a manager is not asked about a card in nobody's name", async () => {
+  db.holders = [{ id: ANA, company_card4: null, manager: true }, { id: BEN, company_card4: "0002", manager: false }];
+  db.charges = [charge("a")];
+  await tick("2027-01-20", "09:00");
+  assert.match(posts()[0].text, /^<@U0ANA> we need/);
+});
+
 test("a charge on someone's own card asks only them", async () => {
   db.holders[0].company_card4 = "0002";
   db.charges = [charge("a", { card4: "0002" }), charge("b")];
@@ -289,9 +338,18 @@ test("a photo in the thread goes to receipts@ once, and stops the follow-up", as
   await tick("2027-01-20", "09:05");
   await tick("2027-01-21", "10:00");
   assert.equal(mail.length, 1);
-  assert.deepEqual([mail[0].to, mail[0].from, mail[0].body, [...mail[0].attachment.bytes]], [["receipts@withers-ventures.com"], "bot@example.test", "Receipt photo from Ben Baker.\n", [1, 2, 3]]);
+  assert.deepEqual([mail[0].to, mail[0].from, mail[0].subject, mail[0].body], [["receipts@withers-ventures.com"], "bot@example.test", "Receipt photo", "Receipt photo from Ben Baker.\n"]);
+  assert.deepEqual(mail[0].attachment, { filename: "slip.jpg", mimetype: "image/jpeg", bytes: new Uint8Array([1, 2, 3]) });
   assert.deepEqual(posts().slice(1).map((p) => p.text), ["Got it, thanks! I sent that on to the receipts inbox."]);
   assert.equal(db.rows[0].reply_text, "(a photo)");
+});
+
+test("a PDF receipt is sent on like a photo", async () => {
+  db.charges = [charge("a")];
+  await tick("2027-01-20", "09:00");
+  reply("U0BEN", "", [photo({ name: "ride.pdf", mimetype: "application/pdf" })]);
+  await tick("2027-01-20", "09:05");
+  assert.deepEqual(mail.map((m) => [m.attachment.filename, m.attachment.mimetype]), [["ride.pdf", "application/pdf"]]);
 });
 
 test("a photo the email could not carry is sent on the next tick", async () => {
@@ -320,10 +378,13 @@ for (const [why, file, answer] of [
     await tick("2027-01-20", "09:05");
     await tick("2027-01-20", "09:10");
     assert.equal(mail.length, 0);
-    assert.deepEqual(posts().slice(1).map((p) => p.text), ["I couldn't open that file. Please email it to receipts@withers-ventures.com instead."]);
+    assert.deepEqual(
+      posts().slice(1).map((p) => [p.thread_ts, p.text]),
+      [[posts()[0].ts, "I couldn't open that file. Please email it to receipts@withers-ventures.com instead."]],
+    );
   });
 
-test("Slack's sign-in page instead of the photo is a failure, tried again", async () => {
+test("Slack's sign-in page or no answer instead of the photo is a failure, tried again", async () => {
   db.charges = [charge("a")];
   await tick("2027-01-20", "09:00");
   reply("U0BEN", "", [photo()]);
@@ -333,8 +394,11 @@ test("Slack's sign-in page instead of the photo is a failure, tried again", asyn
   assert.match(err[0], /files:read/);
   fileAnswer = () => { throw new Error("reset"); };
   assert.equal(await tick("2027-01-20", "09:10"), 1);
+  fileAnswer = () => new Response("down", { status: 503 });
+  assert.equal(await tick("2027-01-20", "09:15"), 1);
+  assert.equal(mail.length, 0);
   fileAnswer = good;
-  await tick("2027-01-20", "09:15");
+  await tick("2027-01-20", "09:20");
   assert.equal(mail.length, 1);
 });
 
@@ -354,6 +418,19 @@ test("a refused post is tried again; one Slack never answered is not", async () 
   assert.equal(posts().length, 1);
   await tick("2027-03-10", "09:00"); // 45 days on, both are closed
   assert.deepEqual(db.rows.map((r) => r.closed_how), ["expired", "expired"]);
+});
+
+test("two runs at the same moment post, follow up and send a photo on once", async () => {
+  const both = async (day: string, hhmm: string) => assert.deepEqual(await Promise.all([tick(day, hhmm), tick(day, hhmm)]), [0, 0]);
+  db.crew = [crew()];
+  await both("2027-01-17", "18:00");
+  assert.equal(posts().length, 1);
+  await both("2027-01-18", "10:00");
+  assert.equal(posts().length, 2);
+  reply("U0ANA", "", [photo()]);
+  await both("2027-01-18", "10:05");
+  assert.equal(mail.length, 1);
+  assert.equal(posts().length, 3); // the photo's thanks
 });
 
 test("a refused follow-up is tried again; one Slack never answered is not", async () => {
@@ -410,9 +487,17 @@ test("a dry run at another moment prints the posts and changes nothing", async (
   assert.equal(mail.length, 0);
 });
 
+test("either channel can be moved", async () => {
+  db.crew = [crew()];
+  db.charges = [charge("a")];
+  await tick("2027-01-17", "18:00", [], { RECEIPT_REMINDERS_EVENT_CHANNEL: "C0TESTEVENT", RECEIPT_REMINDERS_MANAGERS_CHANNEL: "C0TESTMGRS" });
+  assert.deepEqual(posts().map((p) => p.channel), ["C0TESTEVENT", "C0TESTMGRS"]);
+});
+
 test("the command says what is missing", async () => {
   assert.equal(await tick("2027-01-17", "12:00", ["--now"]), 2);
   assert.equal(await tick("2027-01-17", "12:00", ["--dry-run", "--at", "soon"]), 2);
+  assert.equal(await tick("2027-01-17", "12:00", ["--at", est("2027-01-17", "18:00")]), 2);
   assert.equal(await tick("2027-01-17", "12:00", [], { DATABASE_URL: "" }), 2);
   assert.equal(await tick("2027-01-17", "12:00", [], { RECEIPT_REMINDERS_SINCE: "January" }), 2);
   db.migrated_ = false;
