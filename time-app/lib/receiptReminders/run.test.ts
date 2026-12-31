@@ -166,6 +166,7 @@ test("an ask that would land after 9pm waits for 10am", async () => {
 
 test("an event ending past midnight is asked about at 10am that morning", async () => {
   db.crew = [crew({ start_time: "22:00", end_time: "00:30" })];
+  await tick("2027-01-17", "12:00"); // the event is still to come
   await tick("2027-01-18", "09:00");
   assert.equal(posts().length, 0);
   await tick("2027-01-18", "10:00");
