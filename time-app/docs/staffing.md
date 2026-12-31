@@ -26,6 +26,11 @@ read, the Team page still loads and says so.
 
 - **Never delete a Withers Time user.** `time_entries.employee_id` cascades from `profiles`,
   so deleting a person deletes the hours they worked. Offboarding blocks the login instead.
+- **Save, then switch off.** Everything is deactivated rather than deleted, which keeps Slack
+  messages, Square sales and QuickBooks payroll history. A Google account is the one thing
+  deleted, so its step is locked until its mail, files and calendar are saved. Google's own
+  transfer moves files and calendar and leaves the mail; the mail copy leaves spam, deleted
+  mail and Google Chat.
 - **Never ask for a Social Security number, date of birth, home address or bank details.** The
   person enters those in QuickBooks Workforce.
 - **Final pay comes before Terminated in QuickBooks and before leaving the team list.** Terminated
@@ -45,7 +50,7 @@ name; `preferred_name` ("goes by") is what the schedule shows.
 | `qbo_create_employee` | worker | The payroll record, pay and pay types. The QuickBooks employee id goes to `profiles.qbo_employee_id`, which the payroll sheet matches on |
 | `qbo_invite_workforce` | worker, after the record | The Workforce self-setup invite |
 | `square_invite` | worker | Their own team member, with the Shift Leader permissions, or General Manager for a manager |
-| `slack_invite` | manual | #all-staff-updates; managers also #managers-chat |
+| `slack_invite` | manual | #all-staff-updates and #attendance-chat; managers also #managers-chat |
 | `google_group_add` | manual | upennscoops@withers-ventures.com |
 | `google_account_add` | manual, managers | A @withers-ventures.com account |
 | `yolink_share` | manual | From the phone app |
@@ -69,10 +74,13 @@ Last day, reason, note, and "Block their sign-in now" for someone let go on the 
 |---|---|---|
 | `shifts_release` | auto, at once | Records `last_day`; their shifts after it become open shifts |
 | `sign_in_block` | auto, 3am after the last day, or at once with "Block now" | Bans the login for 100 years, ends their sessions (`revoke_user_sessions`), role to employee |
+| `handover` | manual | Before they go: work files in their own accounts, ride receipts, the company card off their ride apps |
+| `papers` | manual | Offer letter, resignation or termination note, I-9, certificates |
 | `square_deactivate` | worker, from 3am after the last day | Deactivate |
 | `slack_deactivate` | manual | Search by name; one person can have two accounts |
 | `google_group_remove` | manual | Out of the group |
-| `google_account_close` | manual, for a manager or a company address | Move their Gmail first, then delete the account |
+| `google_data_save` | manual, for a manager or a company address | Mail copied and counted, files and calendar transferred, new mail redirected |
+| `google_account_delete` | manual, after the save | Google can restore it for 20 days |
 | `yolink_remove` | manual | From the phone app |
 | `emails_check` | manual | No automatic email still goes to their address |
 | `permits_check` | manual | No permit or license still names them |

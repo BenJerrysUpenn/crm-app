@@ -712,7 +712,7 @@ test("the Team page lists records newest first, each with its own steps in check
   assert.deepEqual(listed[0].steps.map((s) => s.key), ["withers_time_invite", "yolink_share"]);
   assert.deepEqual(
     listed[1].steps.map((s) => s.key).slice(0, 4),
-    ["shifts_release", "sign_in_block", "square_deactivate", "slack_deactivate"],
+    ["shifts_release", "sign_in_block", "handover", "papers"],
   );
   assert.deepEqual((await listLifecycles(createClient(), { limit: 1 })).map((r) => r.id), [newer.id]);
 });

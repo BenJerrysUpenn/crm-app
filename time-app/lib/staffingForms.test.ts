@@ -148,7 +148,7 @@ test("a manager also gets a Google account, #managers-chat and the General Manag
   const text = (role: string, key: string) => steps(role).find((s) => s.key === key)?.detail.lines?.join(" ") ?? "";
   assert.ok(keys(steps("manager")).includes("google_account_add"));
   assert.equal(keys(steps("employee")).includes("google_account_add"), false);
-  assert.match(text("manager", "slack_invite"), /#all-staff-updates and #managers-chat/);
+  assert.match(text("manager", "slack_invite"), /#all-staff-updates, #attendance-chat, #managers-chat/);
   assert.doesNotMatch(text("employee", "slack_invite"), /#managers-chat/);
   assert.match(text("manager", "square_invite"), /General Manager/);
   assert.match(text("employee", "square_invite"), /Shift Leader/);
@@ -204,6 +204,8 @@ test("offboarding: access first, then loose ends, then final pay, QuickBooks and
     [
       ["shifts_release", "auto"],
       ["sign_in_block", "auto"],
+      ["handover", "manual"],
+      ["papers", "manual"],
       ["square_deactivate", "worker"],
       ["slack_deactivate", "manual"],
       ["google_group_remove", "manual"],
@@ -217,12 +219,16 @@ test("offboarding: access first, then loose ends, then final pay, QuickBooks and
   );
 });
 
-test("someone with a company Google account gets the step that moves their Gmail before deleting it", () => {
-  const closes = (who: Parameters<typeof offboard>[1]) =>
-    offboardingSteps(offboard(LEAVING, who)).find((s) => s.key === "google_account_close")?.detail.lines?.[0];
-  assert.match(closes({ role: "manager" }) ?? "", /Move their Gmail to a manager first/);
-  assert.match(closes({ email: "riley@withers-ventures.com" }) ?? "", /Move their Gmail/);
-  assert.equal(closes({}), undefined);
+test("a company Google account cannot be ticked deleted until its mail, files and calendar are saved", () => {
+  const google = (who: Parameters<typeof offboard>[1]) =>
+    offboardingSteps(offboard(LEAVING, who)).filter((s) => s.key.startsWith("google_"));
+  for (const who of [{ role: "manager" as const }, { email: "riley@withers-ventures.com" }]) {
+    assert.deepEqual(google(who).map((s) => s.key), ["google_group_remove", "google_data_save", "google_account_delete"]);
+    assert.deepEqual(google(who)[2].payload, { after: ["google_data_save"] });
+  }
+  // Nobody's account is known for the rest, so the group step says to look for one.
+  assert.deepEqual(google({}).map((s) => s.key), ["google_group_remove"]);
+  assert.match(google({})[0].detail.lines!.join(" "), /copy its mail and files to a manager before deleting it/);
 });
 
 // What each step still waits for, given the keys already done.

@@ -217,7 +217,7 @@ export function inviteSteps(f: InviteForm, kind: "onboarding" | "reinvite"): Ste
   }
 
   if (has("slack")) {
-    const channels = ["#all-staff-updates", ...(manager ? ["#managers-chat"] : [])];
+    const channels = ["#all-staff-updates", "#attendance-chat", ...(manager ? ["#managers-chat"] : [])];
     steps.push({
       key: "slack_invite",
       mode: "manual",
@@ -225,7 +225,7 @@ export function inviteSteps(f: InviteForm, kind: "onboarding" | "reinvite"): Ste
       detail: {
         recipient: f.email,
         link: SLACK_ADMIN_URL,
-        lines: [`Invite ${f.email} and add them to ${channels.join(" and ")}.`],
+        lines: [`Invite ${f.email} and add them to ${channels.join(", ")}.`],
       },
     });
   }
@@ -292,8 +292,8 @@ export type OffboardingForm = {
 // Everything is switched off, never deleted: a ban in Withers Time (deleting
 // the person would delete their hours), Deactivate in Square and Slack,
 // Terminated in QuickBooks. The order is the point: they can clock out of their
-// last shift, their mail is moved before the Google account goes, and they stay
-// on payroll until the final pay is in.
+// last shift, their mail and files are saved before the Google account goes, and
+// they stay on payroll until the final pay is in.
 export function offboardingSteps(f: OffboardingForm): StepSpec[] {
   const name = f.employee_name;
   const has = (s: WorkerSystem) => f.systems.includes(s);
@@ -301,6 +301,23 @@ export function offboardingSteps(f: OffboardingForm): StepSpec[] {
   const steps: StepSpec[] = [
     { key: "shifts_release", mode: "auto", label: "Shifts after the last day opened up", detail: {} },
     { key: "sign_in_block", mode: "auto", label: "Withers Time sign-in blocked", detail: {}, payload: { ...night } },
+    {
+      key: "handover",
+      mode: "manual",
+      label: "Work files and ride receipts collected",
+      detail: {
+        lines: [
+          "Before the last day, ask for anything they keep in their own Gmail, Drive or phone: training notes, spreadsheets, photos. We can't get to those once they leave.",
+          "Get their Lyft or Uber ride report, and have them take the company card off those accounts.",
+        ],
+      },
+    },
+    {
+      key: "papers",
+      mode: "manual",
+      label: "Paperwork saved",
+      detail: { lines: ["Offer letter, resignation or termination note, I-9 and any food safety certificate, in their personnel file."] },
+    },
   ];
   if (has("square")) {
     steps.push({
@@ -323,30 +340,50 @@ export function offboardingSteps(f: OffboardingForm): StepSpec[] {
       label: "Slack deactivated",
       detail: {
         link: SLACK_ADMIN_URL,
-        lines: [`Search for ${name} by name and deactivate every account you find. One person can have two.`],
+        lines: [
+          `Search for ${name} by name and deactivate every account you find. One person can have two.`,
+          "Deactivate keeps their messages and files. A direct message stays visible only to the people in it, so save anything you need from theirs first.",
+        ],
       },
     });
   }
   if (has("google")) {
+    const account = isManagerRole(f.employee_role) || f.employee_email?.endsWith("@withers-ventures.com");
     steps.push({
       key: "google_group_remove",
       mode: "manual",
       label: "Google group",
-      detail: { link: GOOGLE_GROUP_URL, lines: [`Remove ${name} from ${GOOGLE_GROUP}.`] },
+      detail: {
+        link: GOOGLE_GROUP_URL,
+        lines: [
+          `Remove ${name} from ${GOOGLE_GROUP}.`,
+          ...(account ? [] : ["If they also had a @withers-ventures.com account, copy its mail and files to a manager before deleting it."]),
+        ],
+      },
     });
-    if (isManagerRole(f.employee_role) || f.employee_email?.endsWith("@withers-ventures.com")) {
-      steps.push({
-        key: "google_account_close",
-        mode: "manual",
-        label: "Google: Gmail moved, then account deleted",
-        detail: {
-          link: GOOGLE_ADMIN_URL,
-          lines: [
-            "Move their Gmail to a manager first: Data, Data import, Business Gmail. The transfer Google offers when you delete an account moves Drive and Calendar only.",
-            "Then delete the account. Skip this if they never had one.",
-          ],
+    if (account) {
+      steps.push(
+        {
+          key: "google_data_save",
+          mode: "manual",
+          label: "Google mail, files and calendar saved",
+          detail: {
+            link: GOOGLE_ADMIN_URL,
+            lines: [
+              "Mail: copy it to a manager with Data, Data import, Business Gmail. Check the number copied against the number in their mailbox. Spam, deleted mail and Google Chat are not copied.",
+              "Files and calendar: transfer both to the same manager, and check that they arrived.",
+              "Send new mail for their address to that manager.",
+            ],
+          },
         },
-      });
+        {
+          key: "google_account_delete",
+          mode: "manual",
+          payload: { after: ["google_data_save"] },
+          label: "Google account deleted",
+          detail: { link: GOOGLE_ADMIN_URL, lines: ["Google can bring it back for 20 days. After that it is gone for good."] },
+        },
+      );
     }
   }
   steps.push(
