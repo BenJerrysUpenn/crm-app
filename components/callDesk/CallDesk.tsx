@@ -201,8 +201,8 @@ export default function CallDesk({ callerEmail }: { callerEmail: string }) {
   }, []);
 
   // The queue is not polled: the whole list is over 1 MB, and every 30 seconds that eats
-  // the database's monthly transfer. It loads on open, on return to the tab, after a change made
-  // here, and on Refresh.
+  // the database's monthly transfer. It loads on open, on return to the tab, on Refresh, and
+  // after a saved or removed outcome, a reopen, a new deal or a recording made here.
   useEffect(() => {
     load();
   }, [load]);
