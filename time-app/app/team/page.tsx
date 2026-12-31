@@ -18,8 +18,10 @@ import type {
   StoreHours,
   StoreHoursException,
   StoreHoursSeason,
+  LifecycleWithSteps,
 } from "@/lib/types";
 import { isManager } from "@/lib/roles";
+import { listLifecycles } from "@/lib/staffing/execute";
 
 export const dynamic = "force-dynamic";
 
@@ -103,6 +105,15 @@ export default async function TeamPage() {
     // no service role key available; emails stay blank
   }
 
+  // A failed read leaves the rest of the Team page working; the page says the
+  // checklists did not load.
+  let staffing: LifecycleWithSteps[] | null = null;
+  try {
+    staffing = await listLifecycles(supabase);
+  } catch (e) {
+    console.error(e);
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <TopBar role={profile.role} name={profile.full_name} />
@@ -124,6 +135,7 @@ export default async function TeamPage() {
             storeSeasons={storeSeasons}
             storeHoursReady={storeHoursReady}
             holidays={holidays}
+            staffing={staffing}
           />
         </div>
       </main>

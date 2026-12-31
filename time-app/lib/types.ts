@@ -235,11 +235,13 @@ export type ClockinReminderAck = {
 // ordered checklist. See lib/staffing/ and supabase/migration_44.sql.
 export type LifecycleKind = "onboarding" | "reinvite" | "offboarding";
 export type LifecycleStatus = "open" | "done" | "cancelled";
-// auto = the app does it in the request; worker = queued for the bj-finance
-// onboarding worker (browser automation as the manager); manual = checklist.
+// auto = the app does it, in the request or from the five-minute check; worker =
+// a system whose sign-in the agent Chrome holds, done and ticked by a manager
+// while nothing runs these; manual = checklist.
 export type StepMode = "auto" | "worker" | "manual";
 export type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
-// The systems the onboarding worker drives (a worker step's `system`).
+// The outside systems a staffing request can be limited to (a worker step's
+// `system` is one of them).
 export type WorkerSystem = "square" | "slack" | "qbo" | "google";
 
 export type StepDetail = {

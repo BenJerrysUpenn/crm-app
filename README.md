@@ -749,10 +749,10 @@ the Labor vs target read fails, and until bj-finance has written a day's deliver
 
 ## Staffing forms (Withers Time, Team page)
 Apply `time-app/supabase/migration_44.sql` by hand in the Supabase SQL editor, after migration 42.
-It adds the `staff_lifecycle` records and steps behind the Team page's Add employee, Re-invite and
-Offboard forms, five `profiles` columns, and `revoke_user_sessions`. Until it is applied those
-actions fail. Never delete a Withers-time user: `time_entries` cascades from `profiles`. Steps,
-API and worker contract: `time-app/docs/staffing.md`.
+It adds the `staff_lifecycle` records and steps behind the Team page's Add employee and Offboard
+forms, five `profiles` columns, and `revoke_user_sessions`. Until it is applied those
+actions fail. Never delete a Withers-time user: `time_entries` cascades from `profiles`. Steps
+and API: `time-app/docs/staffing.md`.
 
 Deactivating someone (Team page On schedule box, Archive, or the offboarding step `mark_inactive`)
 turns their upcoming shifts into open shifts and tells the manager which days (`time-app/lib/inactiveShifts.ts`,

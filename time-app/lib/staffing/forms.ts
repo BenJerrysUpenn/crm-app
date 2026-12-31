@@ -1,18 +1,12 @@
 // Parsing and validation of the invite / re-invite / offboard forms. Pure
 // functions: a request body in, a typed form or an error string out.
 import { normaliseRole, validEmail, validName } from "@/lib/team";
-import {
-  FINAL_PAY_NOTE_DEFAULT,
-  SYSTEMS,
-  SYSTEMS_DEFAULT,
-  type InviteForm,
-  type OffboardingForm,
-  type System,
-} from "./catalogue";
+import { isDay } from "@/lib/controlBoard/settings";
+import { parsePayType } from "@/lib/payroll/payType";
+import type { Role, WorkerSystem } from "@/lib/types";
+import { BLOCK_WHEN, SYSTEMS, type InviteForm, type OffboardingForm } from "./catalogue";
 
 type Body = Record<string, unknown>;
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function str(b: Body, k: string): string {
   const v = b[k];
@@ -30,18 +24,17 @@ function num(b: Body, k: string): number | null {
 }
 function date(b: Body, k: string): string | null {
   const s = str(b, k);
-  return DATE_RE.test(s) ? s : null;
+  return isDay(s) ? s : null;
 }
 function uuid(b: Body, k: string): string | null {
   const s = str(b, k);
   return /^[0-9a-f-]{36}$/i.test(s) ? s : null;
 }
 // Unknown keys are dropped; a missing list means "every system".
-function systems(b: Body): System[] {
+function systems(b: Body): WorkerSystem[] {
   const v = b.systems;
-  if (!Array.isArray(v)) return SYSTEMS_DEFAULT;
-  const known = new Set(SYSTEMS.map((s) => s.key));
-  return v.filter((x): x is System => typeof x === "string" && known.has(x as System));
+  if (!Array.isArray(v)) return SYSTEMS;
+  return SYSTEMS.filter((s) => v.includes(s));
 }
 
 export type Parsed<T> = { ok: true; form: T } | { ok: false; error: string };
@@ -58,6 +51,12 @@ export function parseInvite(
   const role = normaliseRole(str(b, "role"));
   const pay_rate = num(b, "pay_rate");
   if (pay_rate !== null && pay_rate < 0) return { ok: false, error: "Pay rate cannot be negative." };
+  const pay = parsePayType(b.pay_type);
+  if (!pay.ok) return { ok: false, error: pay.error };
+  const annual_salary = num(b, "annual_salary");
+  if (annual_salary !== null && annual_salary <= 0) return { ok: false, error: "Salary must be more than zero." };
+  if (annual_salary !== null && pay.value !== "salaried")
+    return { ok: false, error: "Set pay to Salary to enter a yearly amount." };
   return {
     ok: true,
     form: {
@@ -67,8 +66,9 @@ export function parseInvite(
       phone: optStr(b, "phone"),
       role,
       start_date,
-      pay_rate,
-      fob_card_id: optStr(b, "fob_card_id"),
+      pay_type: pay.value,
+      pay_rate: pay.value === "salaried" ? null : pay_rate,
+      annual_salary,
       systems: systems(b),
       employee_id: existing?.id ?? null,
     },
@@ -77,7 +77,7 @@ export function parseInvite(
 
 export function parseOffboarding(
   b: Body,
-  lookup: { name: string; email: string | null } | null,
+  lookup: { name: string; email: string | null; role: Role } | null,
 ): Parsed<OffboardingForm> {
   const employee_id = uuid(b, "employee_id");
   if (!employee_id) return { ok: false, error: "Pick the person." };
@@ -92,10 +92,11 @@ export function parseOffboarding(
       employee_id,
       employee_name: lookup.name,
       employee_email: lookup.email,
+      employee_role: lookup.role,
       last_day,
       reason,
       reason_note: optStr(b, "reason_note"),
-      final_pay_note: str(b, "final_pay_note") || FINAL_PAY_NOTE_DEFAULT,
+      block_when: BLOCK_WHEN.find((w) => w === b.block_when) ?? "last_day",
       systems: systems(b),
     },
   };

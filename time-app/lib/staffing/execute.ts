@@ -1,18 +1,16 @@
-// Runs staffing records: creates them from a parsed form, executes the
-// automatic steps in order, applies the side effects of marking a manual
-// step done, and closes the record when every step is done or skipped.
+// Runs staffing records: creates them from a parsed form, runs the automatic
+// steps whose time has come, applies the side effects of ticking a step, and
+// closes the record when every step is done or skipped. What a step waits for
+// is stepWait in ./catalogue.
 //
-// Worker steps (Square, Slack, QuickBooks, Google) are not run here: the app
-// queues them and the bj-finance onboarding worker performs them as the
-// manager and writes the result back. A manager can also do one by hand and
-// mark it done here.
-//
-// Every write goes through the service-role client after the route has
-// already checked the caller is a manager. The database's owner guard
-// (migration 42) trusts the service role, so the owner rule is checked here
-// too: a record about an owner is run only by an owner (canEditProfile in
-// lib/roles.ts), whoever created it. Reads through that client are no-store
-// (see lib/supabase/admin.ts), so a record never comes back stale.
+// Every write goes through the service-role client, after the route has
+// checked the caller is a manager (or, for the five-minute check, the cron
+// secret). The database's owner guard (migration 42) trusts the service role,
+// so the owner rule is checked here too: on a record about an owner, only an
+// owner may run, tick, untick, stop or reopen (canEditProfile in
+// lib/roles.ts), whoever created it. The five-minute check has no actor and
+// does not check it. Reads through that client are no-store (see
+// lib/supabase/admin.ts), so a record never comes back stale.
 //
 // No handler here deletes a profile or an auth user. Offboarding bans the
 // login and revokes sessions; time_entries cascade from profiles, so a
@@ -22,6 +20,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { inviteTeamMember } from "@/lib/team";
 import { canEditProfile, OWNER_ONLY_EDIT } from "@/lib/roles";
 import { releaseFutureShifts } from "@/lib/inactiveShifts";
+import { addMonthsTo } from "@/lib/controlBoard/settings";
+import { parseQboEmployeeId } from "@/lib/payroll/qboEmployee";
+import { todayInNewYork } from "@/lib/timeOff";
 import type {
   Lifecycle,
   LifecycleKind,
@@ -30,29 +31,41 @@ import type {
   Profile,
 } from "@/lib/types";
 import {
+  canSkip,
+  endOfWorkday,
   inviteSteps,
   offboardingSteps,
   stepFinished,
+  stepWait,
   type InviteForm,
   type OffboardingForm,
   type StepSpec,
 } from "./catalogue";
+
+// Once a step has failed this many times, a manager's tries included, the
+// five-minute check leaves it for a manager to retry from the Team page.
+const MAX_ATTEMPTS = 3;
 
 // A century. Supabase's ban_duration is a Go duration string.
 const BAN_FOREVER = "876000h";
 
 export type Actor = { me: Profile; origin: string };
 
+const SYSTEM_ONLY = "Only a manager can run this step from the Team page.";
+
+// Supabase's own link lands only on a redirect URL its Auth settings allow.
+const SUPABASE_SENT = " Sent by Supabase; needs the redirect URL allowed in Supabase Auth settings.";
+
 type Outcome = { ok: true; result: string } | { ok: false; result: string };
 
 // Supabase hands back { data, error }; the error is advisory, and every read
-// and write on the lifecycle, invite and fob chain must act on it. A swallowed
+// and write on the lifecycle and invite chain must act on it. A swallowed
 // read error is the dangerous one: the steps read returning no rows reads as
 // "every step is done" and closes an open record (#330). A swallowed write
 // error reports a change that never happened. Turn either into a thrown error.
 // The staffing routes wrap none of this in a try/catch, so the throw becomes a
 // 500 and the request stops without writing anything further; inside an
-// automatic step, runAutoSteps catches it and fails that step instead.
+// automatic step, runReadySteps catches it and fails that step instead.
 function orThrow<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`staffing ${what}: ${res.error.message}`);
   return res.data;
@@ -162,16 +175,24 @@ export async function createLifecycle(
 // Automatic steps
 // ---------------------------------------------------------------------------
 
-type Ctx = {
-  admin: SupabaseClient;
-  rec: LifecycleWithSteps;
-  step: LifecycleStep;
-  actor: Actor;
-};
+// `actor` is null when the five-minute check runs the step.
+type Ctx = { admin: SupabaseClient; rec: LifecycleWithSteps; actor: Actor | null; now: Date };
+type OnPerson = { admin: SupabaseClient; employee_id: string; form: OffboardingForm; now: Date };
+
+/** An offboarding step: it always has a person, because the form names one. */
+function offboarding(step: (c: OnPerson) => Promise<Outcome>): (c: Ctx) => Promise<Outcome> {
+  return async ({ admin, rec, now }) => {
+    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
+    return step({ admin, employee_id: rec.employee_id, form: rec.form as unknown as OffboardingForm, now });
+  };
+}
+
+const opened = (n: number) => `${n} upcoming shift${n === 1 ? "" : "s"} opened`;
 
 const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
-  // -- invite / re-invite ------------------------------------------------
+  // -- add / re-invite -----------------------------------------------------
   async withers_time_invite({ admin, rec, actor }) {
+    if (!actor) return { ok: false, result: SYSTEM_ONLY };
     const f = rec.form as unknown as InviteForm;
     const r = await inviteTeamMember({
       email: f.email,
@@ -179,6 +200,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
       role: f.role,
       phone: f.phone,
       hourly_rate: f.pay_rate,
+      pay_type: f.pay_type,
       preferred_name: f.preferred_name,
       start_date: f.start_date,
       me: actor.me,
@@ -192,100 +214,76 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
     rec.employee_id = r.user_id;
     return {
       ok: true,
-      result: `Invited ${r.email} (delivery: ${r.delivery}); profile ${r.user_id}`,
+      result:
+        r.delivery === "starter_password"
+          ? `Tell them to sign in at ${actor.origin} with ${r.email} and the starter password, then change it under Account.`
+          : `Sign-in link emailed to ${r.email}. It works once, for about an hour.${r.delivery === "supabase" ? SUPABASE_SENT : ""}`,
     };
   },
 
-  async fob_assign({ admin, rec }) {
+  async salary_record({ admin, rec, actor, now }) {
     const f = rec.form as unknown as InviteForm;
-    if (!rec.employee_id) return { ok: false, result: "No Withers-time profile yet" };
-    if (!f.fob_card_id) return { ok: false, result: "No fob card id on the form" };
-    return assignFob(admin, rec.employee_id, f.fob_card_id);
+    if (!actor) return { ok: false, result: SYSTEM_ONLY };
+    const from = f.start_date ?? todayInNewYork(now);
+    const { error } = await admin.from("profile_salaries").insert({
+      profile_id: rec.employee_id,
+      annual_salary: f.annual_salary,
+      effective_from: from,
+      review_by: addMonthsTo(from, 12),
+      source: "Add employee form",
+      recorded_by: actor.me.id,
+    });
+    if (error) return { ok: false, result: error.message };
+    return { ok: true, result: `In force from ${from}` };
   },
 
   // -- offboarding -------------------------------------------------------
-  async auth_ban({ admin, rec }) {
-    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
-    const { error } = await admin.auth.admin.updateUserById(rec.employee_id, {
-      ban_duration: BAN_FOREVER,
-    });
+  shifts_release: offboarding(async ({ admin, employee_id, form, now }) => {
+    const { error } = await admin.from("profiles").update({ last_day: form.last_day }).eq("id", employee_id);
     if (error) return { ok: false, result: error.message };
-    return { ok: true, result: "Login banned; account and time entries kept" };
-  },
+    const after = endOfWorkday(form.last_day);
+    const out = await releaseFutureShifts(admin, employee_id, after > now ? after : now);
+    if (!out.ok) return { ok: false, result: out.error };
+    return { ok: true, result: opened(out.released.length) };
+  }),
 
-  async sessions_revoke({ admin, rec }) {
-    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
-    const { data, error } = await admin.rpc("revoke_user_sessions", { uid: rec.employee_id });
-    if (error) return { ok: false, result: `revoke_user_sessions: ${error.message}` };
-    return { ok: true, result: `${Number(data ?? 0)} session(s) removed` };
-  },
+  // Each part can be repeated, so a failure half way is fixed by running it again.
+  sign_in_block: offboarding(async ({ admin, employee_id }) => {
+    const ban = await admin.auth.admin.updateUserById(employee_id, { ban_duration: BAN_FOREVER });
+    if (ban.error) return { ok: false, result: ban.error.message };
+    const sessions = await admin.rpc("revoke_user_sessions", { uid: employee_id });
+    if (sessions.error) return { ok: false, result: `revoke_user_sessions: ${sessions.error.message}` };
+    const role = await admin.from("profiles").update({ role: "employee" }).eq("id", employee_id);
+    if (role.error) return { ok: false, result: role.error.message };
+    return { ok: true, result: "Signed out everywhere. Their hours are kept." };
+  }),
 
-  async role_employee({ admin, rec }) {
-    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
-    const { error } = await admin
+  mark_inactive: offboarding(async ({ admin, employee_id, now }) => {
+    const { error } = await admin.from("profiles").update({ active: false }).eq("id", employee_id);
+    if (error) return { ok: false, result: error.message };
+    // Someone archived before they were offboarded keeps that date.
+    const archive = await admin
       .from("profiles")
-      .update({ role: "employee" })
-      .eq("id", rec.employee_id);
-    if (error) return { ok: false, result: error.message };
-    return { ok: true, result: "Role set to employee" };
-  },
-
-  async mark_inactive({ admin, rec }) {
-    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
-    const f = rec.form as unknown as OffboardingForm;
-    const { error } = await admin
-      .from("profiles")
-      .update({ active: false, last_day: f.last_day })
-      .eq("id", rec.employee_id);
-    if (error) return { ok: false, result: error.message };
-    // Their upcoming shifts become open shifts rather than hiding on the grid
-    // (lib/inactiveShifts.ts). Failing here fails the step, which can be re-run:
-    // the profile update above is idempotent.
-    const out = await releaseFutureShifts(admin, rec.employee_id);
-    if (!out.ok) return { ok: false, result: `Inactive, but their shifts could not be opened: ${out.error}` };
+      .update({ archived_at: now.toISOString() })
+      .eq("id", employee_id)
+      .is("archived_at", null);
+    if (archive.error) return { ok: false, result: archive.error.message };
+    // Anything put on them since the last day was recorded becomes an open
+    // shift too (lib/inactiveShifts.ts).
+    const out = await releaseFutureShifts(admin, employee_id, now);
+    if (!out.ok) return { ok: false, result: `Off the list, but their shifts could not be opened: ${out.error}` };
     const n = out.released.length;
-    return { ok: true, result: `Inactive; last day ${f.last_day}; ${n} upcoming shift${n === 1 ? "" : "s"} opened` };
-  },
-
-  async fob_unassign({ admin, rec }) {
-    if (!rec.employee_id) return { ok: false, result: "No employee on the record" };
-    const { data: cards, error: rErr } = await admin
-      .from("staff_cards")
-      .select("card_id")
-      .eq("employee_id", rec.employee_id);
-    if (rErr) return { ok: false, result: rErr.message };
-    const ids = (cards ?? []).map((c) => c.card_id as string);
-    if (!ids.length) return { ok: true, result: "No fob was assigned" };
-    const { error } = await admin.from("staff_cards").delete().eq("employee_id", rec.employee_id);
-    if (error) return { ok: false, result: error.message };
-    return { ok: true, result: `Unassigned fob ${ids.join(", ")}` };
-  },
+    return { ok: true, result: `Under Show archived.${n ? ` ${opened(n)}.` : ""}` };
+  }),
 };
 
-async function assignFob(
-  admin: SupabaseClient,
-  employee_id: string,
-  card_id: string,
-): Promise<Outcome> {
-  const existing = orThrow(
-    await admin.from("staff_cards").select("employee_id").eq("card_id", card_id).maybeSingle(),
-    "read card",
-  );
-  if (existing && existing.employee_id !== employee_id)
-    return { ok: false, result: `Card ${card_id} is already assigned to someone else` };
-  if (existing) return { ok: true, result: `Card ${card_id} was already assigned to this person` };
-  const { error } = await admin.from("staff_cards").insert({ card_id, employee_id });
-  if (error) return { ok: false, result: error.message };
-  return { ok: true, result: `Card ${card_id} assigned` };
-}
-
-// Why `actor` may not act on the person this record is about, or null. A
+// Why `me` may not act on the person this record is about, or null. A
 // record with no person yet (an invite before it is sent) has nobody to
 // protect; inviteTeamMember checks the email itself.
 export async function targetRefusal(
   admin: SupabaseClient,
   employee_id: string | null,
-  actor: Actor,
+  me: Profile,
 ): Promise<string | null> {
   if (!employee_id) return null;
   const { data: target, error } = await admin
@@ -294,7 +292,7 @@ export async function targetRefusal(
     .eq("id", employee_id)
     .maybeSingle();
   if (error) return error.message;
-  return canEditProfile(actor.me, target) ? null : OWNER_ONLY_EDIT;
+  return canEditProfile(me, target) ? null : OWNER_ONLY_EDIT;
 }
 
 async function setStep(
@@ -305,21 +303,23 @@ async function setStep(
   orThrow(await admin.from("staff_lifecycle_steps").update(patch).eq("id", step.id), "update step");
 }
 
-// Runs every pending automatic step in order and stops at the first failure,
-// so an offboarding never marks someone inactive while their login is still
-// open. Returns the reloaded record.
-export async function runAutoSteps(
-  id: number,
-  actor: Actor,
-): Promise<LifecycleWithSteps | null> {
-  const admin = createAdminClient();
-  const rec = await loadLifecycle(admin, id);
-  if (!rec || rec.status !== "open") return rec;
-  const refused = await targetRefusal(admin, rec.employee_id, actor);
-
+/**
+ * Runs, in order, every unfinished automatic step that waits for nothing (or
+ * for a step this run has just finished). A failure leaves the steps that wait
+ * for it waiting and does not hold up the others. Returns the messages of the
+ * steps that failed.
+ */
+async function runReadySteps(
+  admin: SupabaseClient,
+  rec: LifecycleWithSteps,
+  actor: Actor | null,
+  now: Date,
+): Promise<string[]> {
+  const refused = actor && (await targetRefusal(admin, rec.employee_id, actor.me));
+  const failures: string[] = [];
   for (const step of rec.steps) {
-    if (step.mode !== "auto") continue;
-    if (step.status !== "pending" && step.status !== "failed") continue;
+    if (step.mode !== "auto" || stepFinished(step) || stepWait(step, rec.steps, now)) continue;
+    if (!actor && step.attempts >= MAX_ATTEMPTS) continue;
     const handler = handlers[step.key];
     let out: Outcome;
     if (refused) {
@@ -328,21 +328,91 @@ export async function runAutoSteps(
       out = { ok: false, result: `No handler for step ${step.key}` };
     } else {
       try {
-        out = await handler({ admin, rec, step, actor });
+        out = await handler({ admin, rec, actor, now });
       } catch (e) {
         out = { ok: false, result: e instanceof Error ? e.message : String(e) };
       }
     }
-    await setStep(admin, step, {
+    const patch: Partial<LifecycleStep> = {
       status: out.ok ? "done" : "failed",
       result: out.result,
-      completed_by: out.ok ? actor.me.id : null,
-      completed_at: out.ok ? new Date().toISOString() : null,
-    });
-    if (!out.ok) break;
+      attempts: out.ok ? step.attempts : step.attempts + 1,
+      completed_by: out.ok ? (actor?.me.id ?? null) : null,
+      completed_at: out.ok ? now.toISOString() : null,
+    };
+    await setStep(admin, step, patch);
+    Object.assign(step, patch);
+    if (!out.ok) failures.push(`${step.key}: ${out.result}`);
   }
+  return failures;
+}
+
+/** Runs what is ready on one record, for the manager who asked. Returns the reloaded record. */
+export async function runAutoSteps(id: number, actor: Actor): Promise<LifecycleWithSteps | null> {
+  const admin = createAdminClient();
+  const rec = await loadLifecycle(admin, id);
+  if (!rec || rec.status !== "open") return rec;
+  await runReadySteps(admin, rec, actor, new Date());
   await closeIfComplete(admin, id);
   return loadLifecycle(admin, id);
+}
+
+/** Lets go of a step held for a manager, then runs what is ready. */
+export async function releaseStep(
+  id: number,
+  key: string,
+  actor: Actor,
+): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
+  const admin = createAdminClient();
+  const rec = await loadLifecycle(admin, id);
+  const step = rec?.steps.find((s) => s.key === key);
+  if (rec?.status === "open" && step?.payload.hold) {
+    const refused = await targetRefusal(admin, rec.employee_id, actor.me);
+    if (refused) return { rec, error: refused };
+    await setStep(admin, step, { payload: { ...step.payload, hold: false } });
+  }
+  return { rec: await runAutoSteps(id, actor) };
+}
+
+/**
+ * The five-minute check's part (app/api/cron/missed-clockins): on every open
+ * offboarding, run the steps whose night has come. The owner rule was checked
+ * when the record was made or reopened. Each failure is named in `errors`; a
+ * step that has failed MAX_ATTEMPTS times waits for a manager's Try again.
+ */
+export async function runDueOffboardings(now: Date): Promise<{ errors: string[] }> {
+  const admin = createAdminClient();
+  const open = orThrow(
+    await admin.from("staff_lifecycle").select("id").eq("kind", "offboarding").eq("status", "open"),
+    "list open offboardings",
+  );
+  const errors: string[] = [];
+  for (const { id } of open as { id: number }[]) {
+    try {
+      const rec = await loadLifecycle(admin, id);
+      if (!rec) continue;
+      for (const f of await runReadySteps(admin, rec, null, now)) errors.push(`offboarding #${id} ${f}`);
+      await closeIfComplete(admin, id);
+    } catch (e) {
+      errors.push(`offboarding #${id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { errors };
+}
+
+/** Is an offboarding already under way for this person? */
+export async function hasOpenOffboarding(admin: SupabaseClient, employee_id: string): Promise<boolean> {
+  const rows = orThrow(
+    await admin
+      .from("staff_lifecycle")
+      .select("id")
+      .eq("kind", "offboarding")
+      .eq("status", "open")
+      .eq("employee_id", employee_id)
+      .limit(1),
+    "find open offboarding",
+  );
+  return (rows as unknown[]).length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,7 +422,6 @@ export async function runAutoSteps(
 export type ManualInput = {
   note?: string | null;
   skipped?: boolean;
-  fob_card_id?: string | null;
   qbo_employee_id?: string | null;
 };
 
@@ -368,30 +437,28 @@ export async function completeManualStep(
   const step = rec.steps.find((s) => s.key === key);
   if (!step) return { rec, error: "No such step" };
   if (step.mode === "auto") return { rec, error: "That step runs automatically; use Run" };
-  const refused = await targetRefusal(admin, rec.employee_id, actor);
+  const refused = await targetRefusal(admin, rec.employee_id, actor.me);
   if (refused) return { rec, error: refused };
+  // Only another step holds up a tick; a manager may do a night step early by hand.
+  const wait = stepWait(step, rec.steps, new Date());
+  if (wait?.kind === "step") return { rec, error: `Do this first: ${wait.label}.` };
+  if (input.skipped && !canSkip(step))
+    return { rec, error: "Final pay can't be skipped. If nothing is owed, tick it and say so in the note." };
 
   let result = (input.note ?? "").trim() || null;
 
   if (!input.skipped) {
     // Side effects for the steps that carry data back into the app.
-    if (key === "fob_assign") {
-      const card = (input.fob_card_id ?? "").trim();
-      if (!card) return { rec, error: "Enter the fob card id first" };
-      if (!rec.employee_id) return { rec, error: "No Withers-time profile yet" };
-      const out = await assignFob(admin, rec.employee_id, card);
-      if (!out.ok) return { rec, error: out.result };
-      result = result ? `${out.result}. ${result}` : out.result;
-    }
     if (key === "qbo_create_employee" && rec.employee_id) {
-      const eeid = (input.qbo_employee_id ?? "").trim();
-      if (eeid) {
+      const eeid = parseQboEmployeeId(input.qbo_employee_id, "QuickBooks employee id");
+      if (!eeid.ok) return { rec, error: eeid.error };
+      if (eeid.value) {
         const { error } = await admin
           .from("profiles")
-          .update({ qbo_employee_id: eeid })
+          .update({ qbo_employee_id: eeid.value })
           .eq("id", rec.employee_id);
         if (error) return { rec, error: error.message };
-        result = result ? `eeid ${eeid}. ${result}` : `eeid ${eeid}`;
+        result = result ? `QuickBooks id ${eeid.value}. ${result}` : `QuickBooks id ${eeid.value}`;
       }
     }
     if (key === "workforce_completed" && rec.employee_id) {
@@ -409,17 +476,20 @@ export async function completeManualStep(
     completed_by: actor.me.id,
     completed_at: new Date().toISOString(),
   });
-  await closeIfComplete(admin, id);
-  return { rec: await loadLifecycle(admin, id) };
+  // A tick can be what an automatic step was waiting for.
+  return { rec: await runAutoSteps(id, actor) };
 }
 
 export async function reopenStep(
   id: number,
   key: string,
+  me: Profile,
 ): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
   const admin = createAdminClient();
   const rec = await loadLifecycle(admin, id);
   if (!rec) return { rec: null, error: "No such record" };
+  const refused = await targetRefusal(admin, rec.employee_id, me);
+  if (refused) return { rec, error: refused };
   const step = rec.steps.find((s) => s.key === key);
   if (!step) return { rec, error: "No such step" };
   if (step.mode === "auto") return { rec, error: "Automatic steps are re-run, not reopened" };
@@ -444,13 +514,19 @@ export async function reopenStep(
 export async function setLifecycleStatus(
   id: number,
   status: "open" | "cancelled",
-): Promise<LifecycleWithSteps | null> {
+  me: Profile,
+): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
   const admin = createAdminClient();
+  const rec = await loadLifecycle(admin, id);
+  if (!rec) return { rec: null, error: "No such record" };
+  // The five-minute check runs an open offboarding without asking who opened it.
+  const refused = await targetRefusal(admin, rec.employee_id, me);
+  if (refused) return { rec, error: refused };
   orThrow(
     await admin.from("staff_lifecycle").update({ status, completed_at: null }).eq("id", id),
     "set record status",
   );
-  return loadLifecycle(admin, id);
+  return { rec: await loadLifecycle(admin, id) };
 }
 
 async function closeIfComplete(admin: SupabaseClient, id: number) {

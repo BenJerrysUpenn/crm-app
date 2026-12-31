@@ -1,12 +1,10 @@
 // Inviting a person to Withers-time: create the auth user (which fires
-// handle_new_user), email the sign-in link, and upsert the profile fields.
+// handle_new_user), with the starter password or an emailed sign-in link, and
+// upsert the profile fields.
 //
-// Shared by POST /api/profiles and the Team page's Add employee / Re-invite
-// steps (lib/staffing/execute.ts, withers_time_invite), so both do exactly
-// the same thing. The bj-finance onboarding script
-// (modules/onboarding/adapters.py) automates Withers-time by POSTing to
-// /api/profiles; this function is what that call runs, which is why the
-// staffing steps call it directly instead of going round through HTTP.
+// Shared by POST /api/profiles and the staffing checklist's invite step
+// (lib/staffing/execute.ts, withers_time_invite), so both do exactly the same
+// thing. The step calls it directly instead of going round through HTTP.
 //
 // Every write below goes through the service role, which the database's
 // owner guard (migration 42) trusts, so the owner rules are checked here,
@@ -18,6 +16,7 @@ import { sendInvite } from "@/lib/authLinks";
 import type { Delivery } from "@/lib/authLinks";
 import { canAssignRole, canEditProfile, isRole, OWNER_ONLY_EDIT } from "@/lib/roles";
 import { validateFullName, normalizePhone } from "@/lib/profileName";
+import type { PayType } from "@/lib/payroll/payType";
 import type { Role } from "@/lib/types";
 
 // Who is sending the invite: their role decides what they may do, their
@@ -32,12 +31,13 @@ export type InviteInput = {
   hourly_rate?: number | null;
   preferred_name?: string | null;
   start_date?: string | null; // YYYY-MM-DD
+  pay_type?: PayType | null;
   me: Inviter;
   origin: string;
 };
 
 export type InviteResult =
-  | { ok: true; user_id: string; email: string; delivery: Delivery }
+  | { ok: true; user_id: string; email: string; delivery: Delivery | "starter_password" }
   | { ok: false; error: string; status: number };
 
 // Trimmed and lower-cased; null unless it contains an "@".
@@ -62,6 +62,25 @@ export function normaliseRole(raw: unknown): Role {
 function isBanned(user: { banned_until?: string | null } | undefined): boolean {
   const until = user?.banned_until;
   return !!until && new Date(until).getTime() > Date.now();
+}
+
+/**
+ * A new person's account, ready to use: confirmed, with the shop's starter
+ * password (STARTER_PASSWORD), which they change under Account.
+ */
+async function createWithStarterPassword(
+  email: string,
+  full_name: string,
+  password: string,
+): Promise<{ userId: string; delivery: "starter_password" } | { error: string }> {
+  const { data, error } = await createAdminClient().auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name },
+  });
+  if (error) return { error: error.message };
+  return { userId: data.user.id, delivery: "starter_password" };
 }
 
 export async function inviteTeamMember(input: InviteInput): Promise<InviteResult> {
@@ -104,13 +123,14 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
       return { ok: false, error: OWNER_ONLY_EDIT, status: 403 };
   }
 
-  // Creates the auth user (which fires handle_new_user) and emails the link.
-  const invite = await sendInvite({
-    email,
-    fullName: full_name,
-    invitedBy: input.me.full_name,
-    origin: input.origin,
-  });
+  // Creates the auth user, which fires handle_new_user. Without a starter
+  // password set, or for someone who already has an account, they get an
+  // emailed sign-in link instead.
+  const starter = process.env.STARTER_PASSWORD;
+  const invite =
+    starter && !existing
+      ? await createWithStarterPassword(email, full_name, starter)
+      : await sendInvite({ email, fullName: full_name, invitedBy: input.me.full_name, origin: input.origin });
   if ("error" in invite) return { ok: false, error: invite.error, status: 400 };
 
   // A re-invite goes out as a magic link, which doesn't always carry the
@@ -124,6 +144,19 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
     userId = created?.id ?? null;
   }
   if (!userId) return { ok: false, error: "No user id returned", status: 500 };
+
+  // Back on the team, so an offboarding still open for them stops here. Left
+  // open, its later steps would block their sign-in or archive them again.
+  if (existing) {
+    const { error: stopErr } = await admin
+      .from("staff_lifecycle")
+      .update({ status: "cancelled" })
+      .eq("employee_id", userId)
+      .eq("kind", "offboarding")
+      .eq("status", "open");
+    if (stopErr)
+      return { ok: false, error: `Their open offboarding could not be stopped: ${stopErr.message}`, status: 500 };
+  }
 
   // Upsert the profile fields. On brand-new invites the trigger may race
   // with our update, so use the service-role client (bypasses RLS) to make
@@ -139,6 +172,9 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   if (input.preferred_name !== undefined)
     patch.preferred_name = (input.preferred_name ?? "").trim() || null;
   if (input.start_date) patch.start_date = input.start_date;
+  if (input.pay_type) patch.pay_type = input.pay_type;
+  // Back on the team: off the archived list, and no longer leaving.
+  if (existing) Object.assign(patch, { archived_at: null, last_day: null });
 
   // Try admin-client upsert first (bypasses RLS); fall back to the server
   // client on any failure.
@@ -155,7 +191,7 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   }
   if (profErr) return { ok: false, error: profErr.message, status: 400 };
 
-  // Offboarding bans the login (staffing auth_ban) and the profile upsert
+  // Offboarding bans the login (staffing sign_in_block) and the profile upsert
   // above has just reactivated the person, so lift a ban still in force or
   // they would show as active yet be unable to sign in (#329). Done last, so
   // a failure earlier in the invite never reopens a login whose profile was

@@ -19,7 +19,7 @@ import {
 import { shortDate } from "@/lib/repeatUntil";
 import { availabilityCell, type CellAvailability, type CellLine } from "@/lib/availabilityCell";
 import { managerAssignsOnly } from "@/lib/managerAssigns";
-import { alertName, displayName, displayNameOrId, firstName } from "@/lib/profileName";
+import { alertName, displayName, firstName, scheduleName } from "@/lib/profileName";
 import type { Availability, Profile, Shift, ShiftWithEmployee, Location, ShiftRequest, ShiftType, Annotation } from "@/lib/types";
 import type { ScheduleLaborLoad } from "@/lib/controlBoard/scheduleLoad";
 import ScheduleLaborLine from "./ScheduleLaborLine";
@@ -261,7 +261,7 @@ export default function ScheduleBoard({
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const everyone = [...employees, ...inactiveEmployees];
   const rateById = new Map(everyone.map((e) => [e.id, e.hourly_rate ?? 0]));
-  const nameById = new Map(everyone.map((e) => [e.id, displayNameOrId(e.full_name, e.id)]));
+  const nameById = new Map(everyone.map((e) => [e.id, scheduleName(e)]));
   // Split pending requests by type so drop and pickup can render in their
   // own sections. `dropRequests` prop still carries both (schedule/page.tsx
   // pulls the full pending set); we partition here.
@@ -852,7 +852,7 @@ export default function ScheduleBoard({
                   <div className="font-medium">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
                   {isManager ? (
                     <div className={s.employee_id ? "text-slate-600 dark:text-slate-400" : "text-amber-400"}>
-                      {s.employee_id ? displayName(s.profiles?.full_name) : "Open shift"}
+                      {s.employee_id ? nameById.get(s.employee_id) ?? displayName(s.profiles?.full_name) : "Open shift"}
                     </div>
                   ) : (
                     !s.employee_id && <div className="text-amber-400">Open shift</div>
@@ -1009,7 +1009,7 @@ export default function ScheduleBoard({
             <label className="block text-xs text-slate-600 dark:text-slate-400">Employee
               <select value={draft.employee_id} onChange={(e) => setDraft({ ...draft, employee_id: e.target.value })} className="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-900 dark:text-slate-100">
                 <option value="">Open (unassigned)</option>
-                {employees.map((e) => <option key={e.id} value={e.id}>{displayNameOrId(e.full_name, e.id)}</option>)}
+                {employees.map((e) => <option key={e.id} value={e.id}>{scheduleName(e)}</option>)}
               </select>
             </label>
             {!draft.id && !draft.employee_id && (
@@ -1312,11 +1312,11 @@ function ManagerMatrix({
       <Row id={null} label="Open shifts" sub={`${weekHoursFor(null).toFixed(1)}h open`} tint />
       {/* Employee rows */}
       {employees.map((e) => (
-        <Row key={e.id} id={e.id} label={displayNameOrId(e.full_name, e.id)} sub={`${weekHoursFor(e.id).toFixed(1)}h`} />
+        <Row key={e.id} id={e.id} label={scheduleName(e)} sub={`${weekHoursFor(e.id).toFixed(1)}h`} />
       ))}
       {/* Inactive people who still hold a shift this week: the shift is never hidden. Open it and give it to someone. */}
       {inactiveEmployees.map((e) => (
-        <Row key={e.id} id={e.id} inactive label={`${displayNameOrId(e.full_name, e.id)} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
+        <Row key={e.id} id={e.id} inactive label={`${scheduleName(e)} (inactive)`} sub={`${weekHoursFor(e.id).toFixed(1)}h · not on the schedule, reassign`} />
       ))}
       </div>
     </div>

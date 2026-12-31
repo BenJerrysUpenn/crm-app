@@ -166,8 +166,8 @@ A few things you do once, from the app itself, as a manager.
 ### 6a. Add your employees
 
 1. In the app, open the **Team** page and click **+ Add employee**.
-2. Fill in their email and full name (both required; the name is what shows on the schedule, timesheets and alerts), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Send invite**.
-3. They get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
+2. Fill in their email and legal name (both required; the name shows on timesheets and alerts, and on the schedule unless you also fill in **Goes by**), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Add employee**. A checklist of the other systems opens; tick each as you do it ([docs/staffing.md](docs/staffing.md), which also covers **Offboard**).
+3. If `STARTER_PASSWORD` is set in the Vercel project, a new person can sign in at once with their email and that password, and changes it under **Account**. If it is unset, or they already have an account, they get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
 4. Links work once and expire after about an hour. If someone's link expired, click **Resend invite** on their row.
 5. Anyone who forgets their password can use the **Forgot password?** link on the sign-in page.
 
@@ -457,7 +457,7 @@ To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
 
 ## Part 8: The missed-clock-in checker
 
-The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. The one exception is **Event Temp**, the account that holds the shifts of temporary workers paid as contractors at concession events: they never clock in here, so its shifts get no missed clock-in alert and no pre-shift reminder (`lib/placeholderAccounts.ts`). Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
+The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. The one exception is **Event Temp**, the account that holds the shifts of temporary workers paid as contractors at concession events: they never clock in here, so its shifts get no missed clock-in alert and no pre-shift reminder (`lib/placeholderAccounts.ts`). The same check runs the offboarding steps that have come due, such as blocking a leaver's sign-in at 3am after their last day ([docs/staffing.md](docs/staffing.md)). Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
 The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. Any other scheduler, such as [cron-job.org](https://cron-job.org), can call it with the secret in the URL instead:
 

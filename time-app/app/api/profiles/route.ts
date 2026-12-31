@@ -6,12 +6,12 @@ import { isManager } from "@/lib/roles";
 
 // POST /api/profiles
 //
-// Manager-only. Creates a new team member by inviting them to sign up via
-// their email address. The app emails the invite link itself via Resend and
-// the link lands on /auth/confirm (falls back to a Supabase-sent invite when
-// RESEND_API_KEY is unset). When they set a password and log in for the first
-// time, the `handle_new_user` trigger on the auth.users table creates the
-// corresponding profiles row.
+// Manager-only. Creates a new team member from their email address. With
+// STARTER_PASSWORD set, a new person's account starts with that password and no
+// email goes out. Otherwise, and for an existing account, they are emailed a
+// sign-in link: by the app via Resend, landing on /auth/confirm, or by Supabase
+// when RESEND_API_KEY is unset. The `handle_new_user` trigger on auth.users
+// creates the profiles row.
 //
 // Body:
 //   { email: string, full_name: string, role?: 'employee'|'manager'|'owner',
@@ -20,10 +20,10 @@ import { isManager } from "@/lib/roles";
 // If the auth user already exists (someone re-invited), we still upsert
 // their profile fields so the manager's input isn't lost.
 //
-// The work itself lives in lib/team.ts (inviteTeamMember) so the Team page's
-// Add employee and Re-invite steps (lib/staffing/execute.ts) run the
-// identical path, owner checks included: only an owner may make someone an
-// owner or re-invite an owner's email (lib/roles.ts).
+// The work itself lives in lib/team.ts (inviteTeamMember) so the staffing
+// checklist's invite step (lib/staffing/execute.ts) runs the identical path,
+// owner checks included: only an owner may make someone an owner or re-invite
+// an owner's email (lib/roles.ts).
 //
 // Per Alina 2026-08-27: "Add a way to add new employees on the team page."
 export async function POST(request: Request) {

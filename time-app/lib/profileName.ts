@@ -51,6 +51,11 @@ export function displayNameOrId(fullName: string | null | undefined, id: string)
   return usableName(fullName) ?? `${NO_NAME_LABEL} (${id.slice(0, 8)})`;
 }
 
+// The name on the schedule: what the person goes by, else their full name.
+export function scheduleName(p: { id: string; full_name: string | null; preferred_name?: string | null }): string {
+  return usableName(p.preferred_name) ?? displayNameOrId(p.full_name, p.id);
+}
+
 // First word of a usable name, for greetings. Null when there is no usable name.
 export function firstName(fullName: string | null | undefined): string | null {
   const n = usableName(fullName);

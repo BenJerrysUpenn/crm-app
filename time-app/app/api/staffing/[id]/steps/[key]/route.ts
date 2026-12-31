@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 // PATCH /api/staffing/:id/steps/:key
-// Manager-only. Marks a worker or manual step done or skipped, with an optional note,
-// and applies the step's side effect (fob id -> staff_cards, QBO eeid ->
-// profile, Workforce finished -> has_workforce). Body { reopen: true } puts
+// Manager-only; a record about an owner, owners only. Marks a worker or manual
+// step done or skipped, with an optional note, and applies the step's side
+// effect (QuickBooks id -> profile, Workforce finished -> has_workforce). Body { reopen: true } puts
 // a worker or manual step back to pending. Automatic steps are refused
 // either way (Run re-runs them).
 export async function PATCH(
@@ -25,14 +25,13 @@ export async function PATCH(
   const body = await request.json().catch(() => ({}));
 
   const r = body.reopen === true
-    ? await reopenStep(id, params.key)
+    ? await reopenStep(id, params.key, me)
     : await completeManualStep(
         id,
         params.key,
         {
           note: typeof body.note === "string" ? body.note : null,
           skipped: body.skipped === true,
-          fob_card_id: typeof body.fob_card_id === "string" ? body.fob_card_id : null,
           qbo_employee_id: typeof body.qbo_employee_id === "string" ? body.qbo_employee_id : null,
         },
         { me, origin: siteOrigin(request) },

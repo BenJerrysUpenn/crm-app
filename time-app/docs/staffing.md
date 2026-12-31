@@ -1,149 +1,119 @@
-# Staffing: invite, re-invite, offboard from the Team page
+# Staffing: adding and offboarding someone from the Team page
 
-The Team page (managers and owners) is where people are added, re-invited and
-offboarded. Every one of those is a `staff_lifecycle` record with an ordered
-checklist, shown under the team table. Steps come in three kinds:
+Managers and owners add people with **+ Add employee** and end their access with **Offboard**
+on their row. Each opens the side panel (`components/StaffingDrawer.tsx`) and leaves a
+checklist, a `staff_lifecycle` record with ordered steps. **In progress** at the top of the
+page counts the open ones, and the person's row shows how far along theirs is. **Archive**
+only hides a person from the list and the schedule; they can still sign in.
 
-| Mode | Who does it | Examples |
-|---|---|---|
-| `auto` | the app, in the request | Withers-time invite, fob assignment, auth ban, role/active changes |
-| `worker` | the bj-finance onboarding worker (`scripts/onboard_worker.py`), which signs in to each system as the manager and performs the invite or deactivation, then writes the result back | Square, Slack, QuickBooks Payroll + Workforce, Google Group |
-| `manual` | a manager, by hand | a fob not yet tapped, "Workforce self-setup finished", final pay |
+| Mode | Who does it |
+|---|---|
+| `auto` | the app: in the request, or from the five-minute check once its time has come |
+| `worker` | a system whose sign-in the agent Chrome holds (Square, QuickBooks). Nothing runs these yet: a manager does them by hand and ticks them |
+| `manual` | a manager, by hand, then ticks it |
 
-A worker step carries the by-hand instructions too, so if the worker is down
-or hits a login wall (Cloudflare on Square, 2FA on Google) the step comes back
-`failed` with the wall named and a manager can do it and press "Done by hand".
-A record closes itself once it has at least one step and every step is done or
-skipped; a record with no steps never closes. A Supabase error while loading or
-listing records and steps, writing a step, or changing a record's status (close,
-cancel or reopen) fails the request (a 500) instead of being swallowed. Inside
-an automatic step (saving the invited person's id on the record, reading a fob
-card) the error fails that step with the message as its result, and the chain
-stops there. Marking a fob step done by hand reads the card outside that
-handling, so its error is a 500.
+What a step waits for is in its payload, read in one place (`stepWait` in
+`lib/staffing/catalogue.ts`): `after` names steps to finish first, `not_before` is the
+instant it may run from, `hold` waits for a manager to say go. An `auto` step runs only when it waits for nothing. A step waiting
+for another cannot be ticked; one waiting for its time can, by hand.
 
-The by-hand wording is ported from bj-finance `modules/onboarding/adapters.py`
-(PR #509, issue #510). Why each system needs a browser worker rather than an
-API is written once in bj-finance `docs/onboarding.md`.
+A record closes itself once it has steps and every one is done or skipped. A Supabase error
+while loading, listing or writing a record or its steps fails the request (a 500, or a 400
+while creating them); inside an `auto` step it fails that step, with the message as its result.
+If the checklists cannot be read, the Team page still loads and says so.
 
-## Apply first
+## The hard rules
 
-`supabase/migration_44.sql` in the Supabase SQL editor, after migration_42.
-Safe to re-run. It adds five columns to `profiles` (`preferred_name`,
-`start_date`, `last_day`, `has_workforce`, `qbo_employee_id`), two tables
-(`staff_lifecycle`, `staff_lifecycle_steps`, manager-only RLS), and
-`revoke_user_sessions(uuid)` (SECURITY DEFINER, service role only). Without
-it the Team page's add / re-invite / offboard actions fail.
+- **Never delete a Withers Time user.** `time_entries.employee_id` cascades from `profiles`,
+  so deleting a person deletes the hours they worked. Offboarding blocks the login instead.
+- **Save, then switch off.** Everything is deactivated rather than deleted, which keeps
+  Square sales and QuickBooks payroll history. Slack is on the free plan: messages and files
+  older than 90 days are hidden and those over a year old are deleted, whoever wrote them, so
+  anything needed is copied out first. A Google account is the one thing
+  deleted, so its step is locked until its mail, files and calendar are saved. Google's own
+  transfer moves files and calendar and leaves the mail; the mail copy leaves spam, deleted
+  mail and Google Chat.
+- **Never ask for a Social Security number, date of birth, home address or bank details.** The
+  person enters those in QuickBooks Workforce.
+- **Final pay comes before Terminated in QuickBooks and before leaving the team list.** Terminated
+  first can drop them from the run that pays them; inactive first stops a manager adding a
+  missed punch. Final pay cannot be skipped, only ticked, with a note if nothing is owed.
 
-The invite and re-invite emails need an email sender configured. With
-`RESEND_API_KEY` set the app generates the sign-in link itself (an invite link
-for a new person, a magic link for someone who already has an account) and
-sends it through Resend. With `RESEND_API_KEY` unset it falls back to
-Supabase-sent email via `inviteUserByEmail`, which delivers a first invite but
-is refused for an address that already has an account — so **Re-invite needs
-`RESEND_API_KEY` set** to reach an existing person (`lib/authLinks.ts`).
+## Add employee
 
-## The hard rule
-
-**Never delete a Withers-time user.** `time_entries.employee_id` cascades
-from `profiles`, so deleting a profile or auth user destroys the person's
-payroll hours. Offboarding bans the auth user and revokes their sessions
-instead. No code path here deletes a profile.
-
-**Archive over delete everywhere else** that it is possible and free:
-Terminated in QuickBooks, Deactivate in Slack and Square, remove group
-membership in Google. A `@withers-ventures.com` Workspace account (if the
-person had one) is the manager's call: suspending keeps paying the seat,
-deleting loses the mailbox.
-
-## Add employee (invite)
-
-Fields: email, full legal name, preferred name, phone, role, hourly rate,
-start date, fob card id, and the "Also set up on" checkboxes (Square, Slack,
-QuickBooks, Google Group, fob; all ticked by default). Withers-time is always
-included.
+Name and email are required. Also asked: goes by, phone, first day worked, role, and pay (an
+hourly rate, or a yearly salary, which only an owner may enter). `full_name` holds the legal
+name; `preferred_name` ("goes by") is what the schedule shows.
 
 | Step | Mode | What happens |
 |---|---|---|
-| `withers_time_invite` | auto | `inviteTeamMember` in `lib/team.ts`: creates the auth user, emails the link via Resend, upserts the profile (name, phone, role, rate, start date, preferred name, `active: true`). Same code as `POST /api/profiles`. |
-| `fob_assign` | auto if a card id was typed, else manual | Inserts into `staff_cards`. Manual: tap the fob on the Pi, read `unknown card: <id>` from the log, type it into the step. |
-| `square_invite` | worker | Search the team by email first; add a per-person team member, assign the location, send the Team App invite. The POS passcode is set in the dashboard. Never the shared `Shift Leader` login. |
-| `slack_invite` | worker | Invite by email; `#attendance-chat` for everyone, `#managers-chat` for managers. |
-| `qbo_create_employee` | worker | Search by email first; create the payroll record with legal name, email, phone, hire date, hourly rate, "Every other Monday", and the default pay types. Writes the employee id to `profiles.qbo_employee_id`. |
-| `qbo_invite_workforce` | worker, after `qbo_create_employee` | Sends the Workforce self-setup invite. The person enters SSN, DOB, address and bank themselves. |
-| `workforce_completed` | manual | Marking done sets `profiles.has_workforce = true`. Active people with it false show "Workforce not finished" in the table: not payable. |
-| `google_group_add` | worker | Adds the address to `upennscoops@withers-ventures.com`. Does not create a Workspace account. |
+| `withers_time_invite` | auto | `inviteTeamMember` in `lib/team.ts`, below |
+| `salary_record` | auto, with a salary | A `profile_salaries` row from the first day worked, to review in a year |
+| `qbo_create_employee` | worker | The payroll record, pay and pay types. The QuickBooks employee id goes to `profiles.qbo_employee_id`, which the payroll sheet matches on |
+| `qbo_invite_workforce` | worker, after the record | The Workforce self-setup invite |
+| `square_invite` | worker | Their own team member, with the Shift Leader permissions, or General Manager for a manager |
+| `slack_invite` | manual | #all-staff-updates and #attendance-chat; managers also #managers-chat |
+| `google_group_add` | manual | upennscoops@withers-ventures.com |
+| `google_account_add` | manual, managers | A @withers-ventures.com account |
+| `yolink_share` | manual | From the phone app |
+| `workforce_completed` | manual, after the invite | Sets `profiles.has_workforce`: they can be paid |
 
-The invite link expires in about an hour. For a start date weeks out, expect
-to press Re-invite.
+A new person's account is created confirmed, with the starter password in `STARTER_PASSWORD`
+(Vercel, `time` project), which they change under Account. The password is never written to
+the record. With it unset, or for someone who already has an account, they are emailed a
+sign-in link: an invite for a new person, a magic link for an existing one. The emails need
+`RESEND_API_KEY`; without it Supabase sends the first invite and refuses an existing address
+(`lib/authLinks.ts`).
 
-## Re-invite
-
-Per row. Re-sends the Withers-time sign-in link (and reactivates the profile, and
-lifts the login ban an offboarding set: `updateUserById(id, { ban_duration: "none" })`,
-done last and only when `banned_until` is still in the future; if the lift
-fails the step fails and Re-invite can be pressed again),
-plus whichever other systems are ticked (none by default). Same steps as above
-for the ticked systems. This is how the per-person Square login rollout runs:
-tick Square on each row.
+**Someone coming back:** add them again with the same email. That lifts the login block, takes
+them off the archived list, clears their last day, and stops an offboarding still open for them.
 
 ## Offboard
 
-Per row: last day, reason, note, final-pay note (prefilled), "Also remove
-from" checkboxes (all ticked by default), "Remove access now". Automatic steps
-run in this order and stop at the first failure; Retry re-runs from there.
+Last day, reason, note, and when to block the sign-in: the night of the last day, now (someone
+let go on the spot), or not yet, which leaves a **Block now** button on the checklist. Someone
+already archived can be offboarded too, and keeps their archived date.
 
 | Step | Mode | What happens |
 |---|---|---|
-| `auth_ban` | auto | `auth.admin.updateUserById(id, { ban_duration: "876000h" })`. Account and time entries kept. |
-| `sessions_revoke` | auto | `rpc("revoke_user_sessions")` deletes `auth.sessions` and `auth.refresh_tokens` rows. |
-| `role_employee` | auto | Removes manager access. |
-| `mark_inactive` | auto | `active = false`, `last_day` set; their upcoming shifts become open shifts (`releaseFutureShifts`), and a failure there fails the step so it can be re-run. |
-| `fob_unassign` | auto | Deletes their `staff_cards` rows; card ids kept in the step result. |
-| `slack_deactivate` | worker | Deactivate, never delete. |
-| `square_deactivate` | worker | Deactivate: clears the passcode and Team App access. |
-| `google_group_remove` | worker | Removes group membership. |
-| `final_pay` | manual | Hours worked through the last day are always paid (FLSA; PA WPCL). No waiver. Truncate an open last-day punch to the scheduled shift end. |
-| `qbo_terminate` | worker, after `final_pay` | Status Terminated with the last day. Waits for the final-pay step so QBO does not drop them from the run. |
+| `shifts_release` | auto, at once | Records `last_day`; their shifts after it become open shifts |
+| `sign_in_block` | auto, 3am after the last day, at once, or when a manager presses Block now | Bans the login for 100 years, ends their sessions (`revoke_user_sessions`), role to employee |
+| `handover` | manual | Before they go: work files in their own accounts, ride receipts, the company card off their ride apps |
+| `papers` | manual | Offer letter, resignation or termination note, I-9, certificates |
+| `square_deactivate` | worker, from 3am after the last day (at once when the block is now) | Deactivate |
+| `slack_deactivate` | manual | Search by name; one person can have two accounts |
+| `google_group_remove` | manual | Out of the group |
+| `google_data_save` | manual, for a manager or a company address | Mail copied and counted, files and calendar transferred, new mail redirected |
+| `google_account_delete` | manual, after the save | Google can restore it for 20 days |
+| `yolink_remove` | manual | From the phone app |
+| `emails_check` | manual | No automatic email still goes to their address |
+| `permits_check` | manual | No permit or license still names them |
+| `final_pay` | manual | Every hour through the last day, submitted |
+| `qbo_terminate` | manual, after final pay | Status Terminated with the last day |
+| `mark_inactive` | auto, after the sign-in block and final pay | Inactive and archived; any shift given to them since is opened |
 
-If the last day is still ahead the automatic steps wait; the record shows a
-Run button for the day. "Remove access now" is for a no-show or someone let
-go on the spot. A manager cannot offboard themself.
+3am, because someone closing on their last day still has to clock out. The five-minute check
+(`runDueOffboardings`, called by `/api/cron/missed-clockins`) runs the `auto` steps of open
+offboardings that are ready. Each failure there is named in the check's `offboardingError`,
+which fails that run. Once a step has failed three times, a manager's tries included, the check
+leaves it for **Try again** on the Team page.
 
-Owners follow `canEditProfile` in `lib/roles.ts`, as on the rest of the
-Team page: only an owner may re-invite or offboard an owner, or give the
-owner role. The routes refuse before a record is created, and Run and
-marking a step done refuse again at the time (whoever created the record),
-because the service role passes the database's owner guard.
+**Stop offboarding** cancels the checklist. A login already blocked stays blocked until the
+person is added again.
 
-## Worker contract
-
-The worker reads `public.staff_lifecycle_steps` where `mode = 'worker'` and
-`status = 'pending'`, oldest first, and only takes a step once every lower-seq
-`auto` step on the same record is done and every key in `payload.after` is
-done. A step `running` with a `claimed_at` over 30 minutes old counts as
-abandoned and is taken again. It claims with one UPDATE (status `running`, `claimed_at`, `attempts`),
-performs the flow, and writes `status` (`done` / `failed`), `result`,
-`worker_log`, `completed_at`. Three failed attempts hand the step back to the
-manager. The columns `system`, `action`, `payload` say what to do; `payload`
-never carries SSN, DOB, address or bank details.
+Owners follow `canEditProfile` in `lib/roles.ts`: only an owner may offboard or re-invite an
+owner, or give the owner role. The routes refuse before a record is created, and running,
+ticking or unticking a step, or stopping or reopening the checklist, refuses again. Nobody can offboard themself, or start a second offboarding for
+someone already leaving.
 
 ## API
 
-All manager-only (`isManager`, so owners too), all service-role writes after the check, all `no-store`.
+All manager-only, all service-role writes after the check, all `no-store`.
 
-- `POST /api/staffing` body `{ kind: "onboarding" | "reinvite" | "offboarding", ...form, systems? }` creates the record and runs the automatic steps (offboarding: only when the last day has arrived or `run_now`).
-- `POST /api/staffing/:id/run` runs or retries pending automatic steps in order.
-- `PATCH /api/staffing/:id/steps/:key` body `{ note?, skipped?, fob_card_id?, qbo_employee_id? }` marks a worker or manual step done by hand; `{ reopen: true }` puts it back.
+- `POST /api/staffing` body `{ kind: "onboarding" | "reinvite" | "offboarding", ...form }` creates the record and runs the `auto` steps that are ready. `systems` limits it to some of `square`, `slack`, `qbo`, `google`. `reinvite` has no button on the page.
+- `POST /api/staffing/:id/run` runs or retries the `auto` steps that are ready; `{ release: key }` first lets go of one held for a manager.
+- `PATCH /api/staffing/:id/steps/:key` body `{ note?, skipped?, qbo_employee_id? }` ticks a step; `{ reopen: true }` unticks it.
 - `PATCH /api/staffing/:id` body `{ status: "cancelled" | "open" }`.
-- `POST /api/profiles` (the bj-finance script uses it) shares `lib/team.ts` with the invite step.
+- `POST /api/profiles` adds a person without a checklist, through the same `lib/team.ts`.
 
-## Code map
-
-- `lib/staffing/catalogue.ts` step definitions, wording, worker payloads
-- `lib/staffing/forms.ts` request parsing and validation
-- `lib/staffing/execute.ts` create, run automatic steps, by-hand side effects, close
-- `lib/team.ts` the shared Withers-time invite
-- `components/TeamAdmin.tsx` the add / re-invite / offboard forms
-- `components/StaffingRecords.tsx` the checklists
-- `supabase/migration_44.sql`
+Tables: `supabase/migration_44.sql`.

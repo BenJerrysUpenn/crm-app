@@ -77,7 +77,7 @@ test("a failed steps read throws instead of closing the open record", async () =
   // An open record with two pending steps: plainly not complete.
   db.tables.staff_lifecycle = [lifecycle()];
   db.tables.staff_lifecycle_steps = [
-    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "pending" }),
+    step({ id: 10, key: "sign_in_block", seq: 1, mode: "auto", status: "pending" }),
     step({ id: 11, key: "mark_inactive", seq: 2, mode: "auto", status: "pending" }),
   ];
   // The steps table now errors on every request. loadLifecycle reads the
@@ -127,7 +127,7 @@ test("a failed record read throws before any step runs", async () => {
 test("a failed close write throws instead of reporting the record closed", async () => {
   db.tables.staff_lifecycle = [lifecycle()];
   db.tables.staff_lifecycle_steps = [
-    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "done" }),
+    step({ id: 10, key: "sign_in_block", seq: 1, mode: "auto", status: "done" }),
     step({ id: 11, key: "final_pay", seq: 2, mode: "manual", status: "pending" }),
   ];
   // Ticking the last step succeeds; the write closing the record is refused.
@@ -158,7 +158,7 @@ test("a record with zero steps never auto-closes", async () => {
 test("a record whose every step is finished still closes (happy path intact)", async () => {
   db.tables.staff_lifecycle = [lifecycle()];
   db.tables.staff_lifecycle_steps = [
-    step({ id: 10, key: "auth_ban", seq: 1, mode: "auto", status: "done" }),
+    step({ id: 10, key: "sign_in_block", seq: 1, mode: "auto", status: "done" }),
     step({ id: 11, key: "final_pay", seq: 2, mode: "manual", status: "skipped" }),
   ];
 
@@ -189,7 +189,7 @@ test("a failed cancel write throws and leaves the record open", async () => {
   // The write setting the record's status is refused.
   db.missingColumns = { staff_lifecycle: ["completed_at"] };
 
-  await assert.rejects(execute.setLifecycleStatus(1, "cancelled"), /staffing set record status/);
+  await assert.rejects(execute.setLifecycleStatus(1, "cancelled", actor.me), /staffing set record status/);
 
   assert.equal(db.rows("staff_lifecycle")[0].status, "open");
 });
@@ -204,16 +204,15 @@ test("a failed reopen write throws instead of silently leaving the record closed
   // that reopens the record is refused.
   db.missingColumns = { staff_lifecycle: ["completed_at"] };
 
-  await assert.rejects(execute.reopenStep(1, "final_pay"), /staffing reopen record/);
+  await assert.rejects(execute.reopenStep(1, "final_pay", actor.me), /staffing reopen record/);
 
   assert.equal(db.rows("staff_lifecycle")[0].status, "done");
 });
 
 // ---------------------------------------------------------------------------
-// listLifecycles, the invite employee_id write, and the fob card read (#775)
+// listLifecycles and the invite employee_id write (#775)
 // ---------------------------------------------------------------------------
 
-const EMPLOYEE = "00000000-0000-0000-0000-00000000000b";
 const { createAdminClient } = await loadAppModule<typeof import("../supabase/admin.ts")>(
   "lib/supabase/admin.ts",
 );
@@ -246,20 +245,20 @@ test("listLifecycles returns each record with its own steps when both reads succ
   db.tables.staff_lifecycle = [lifecycle(), lifecycle({ id: 2, kind: "invite" })];
   db.tables.staff_lifecycle_steps = [
     step({ id: 10, key: "final_pay" }),
-    step({ id: 20, key: "fob_assign", lifecycle_id: 2 }),
+    step({ id: 20, key: "yolink_share", lifecycle_id: 2 }),
   ];
 
   const rows = await execute.listLifecycles(admin());
 
   const board = Object.fromEntries(rows.map((r) => [r.id, r.steps.map((s) => s.key)]));
-  assert.deepEqual(board, { 1: ["final_pay"], 2: ["fob_assign"] });
+  assert.deepEqual(board, { 1: ["final_pay"], 2: ["yolink_share"] });
 });
 
 test("a failed employee_id write fails the invite step and records nothing further", async () => {
   db.tables.staff_lifecycle = [lifecycle({ kind: "invite", form: inviteForm() })];
   db.tables.staff_lifecycle_steps = [
     step({ id: 10, key: "withers_time_invite", seq: 1, mode: "auto" }),
-    step({ id: 11, key: "fob_assign", seq: 2, mode: "auto" }),
+    step({ id: 11, key: "salary_record", seq: 2, mode: "auto", payload: { after: ["withers_time_invite"] } }),
   ];
   // The invite itself succeeds; the write saving the new profile id on the
   // record is refused.
@@ -270,43 +269,7 @@ test("a failed employee_id write fails the invite step and records nothing furth
   assert.equal(rec.steps[0].status, "failed");
   assert.match(String(rec.steps[0].result), /staffing save employee id/);
   assert.equal(db.rows("staff_lifecycle")[0].employee_id, null);
-  // The chain stopped at the failure: the next step never ran.
+  // The step waiting for it never ran.
   assert.equal(db.rows("staff_lifecycle_steps")[1].status, "pending");
   assert.equal(db.rows("staff_lifecycle")[0].status, "open");
-});
-
-test("a failed card read throws and assigns nothing", async () => {
-  db.tables.staff_lifecycle = [lifecycle({ kind: "invite", employee_id: EMPLOYEE })];
-  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "fob_assign", mode: "manual" })];
-  db.tables.staff_cards = [];
-  db.missingTables = ["staff_cards"];
-
-  await assert.rejects(
-    execute.completeManualStep(1, "fob_assign", { fob_card_id: "CARD-1" }, actor),
-    /staffing read card/,
-  );
-
-  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
-});
-
-test("a failed card write reports the error and leaves the step pending", async () => {
-  db.tables.staff_lifecycle = [lifecycle({ kind: "invite", employee_id: EMPLOYEE })];
-  db.tables.staff_lifecycle_steps = [step({ id: 10, key: "fob_assign", mode: "manual" })];
-  db.tables.staff_cards = [];
-  // The read of the card succeeds; the world moves before the insert reaches
-  // the database, which now refuses the column the insert names.
-  db.beforeWrite = (table) => {
-    if (table === "staff_cards") db.missingColumns = { staff_cards: ["employee_id"] };
-  };
-
-  const { error } = await execute.completeManualStep(
-    1,
-    "fob_assign",
-    { fob_card_id: "CARD-1" },
-    actor,
-  );
-
-  assert.match(String(error), /employee_id/);
-  assert.equal(db.rows("staff_lifecycle_steps")[0].status, "pending");
-  assert.equal(db.rows("staff_cards").length, 0);
 });
