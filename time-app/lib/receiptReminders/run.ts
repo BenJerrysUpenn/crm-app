@@ -24,7 +24,7 @@ import { addDays, nyWallClock } from "../coverage";
 import { isHumanPostAfter } from "../cashCount/slack";
 import { PeopleResolver } from "../slackPeople";
 import { PHOTO_SENT, PHOTO_UNREADABLE, cardFollowup, cardPost, mileageFollowup, mileagePost } from "./message";
-import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, cardGroups, cardHours, daysSince, followupStep, mileageAsks } from "./plan";
+import { ASK_DAYS, KEEP_OPEN_DAYS, THREAD_DAYS, cardGroups, cardHours, daysSince, followupStep, hasForm, mileageAsks } from "./plan";
 import type { ReceiptSlack, SlackFile, ThreadMessage } from "./slack";
 import type { ChargeRow, NewReminder, ReceiptReminderStore, ReminderRow } from "./store";
 
@@ -90,7 +90,7 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
       const settled =
         row.kind === "card"
           ? mine.every((c) => c.resolved_at !== null)
-          : forms.some((f) => f.profile_id === row.profile_ids[0] && row.deal_ids.includes(f.deal_id));
+          : hasForm(forms, row.profile_ids[0], row.deal_ids);
       await attempt(row.subject_key, () => tend(row, settled, mine.filter((c) => c.resolved_at === null), files));
     }
   });
@@ -207,7 +207,7 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
     const fresh = due.filter((a) => !asked.has(a.subjectKey));
     const forms = await store.forms(fresh.flatMap((a) => a.dealIds));
     for (const a of fresh) {
-      if (forms.some((f) => f.profile_id === a.profileId && a.dealIds.includes(f.deal_id))) continue; // already in
+      if (hasForm(forms, a.profileId, a.dealIds)) continue; // already in
       const when = a.eventDate === wall.date ? "today" : a.eventDate === addDays(wall.date, -1) ? "yesterday" : a.eventDate;
       await attempt(a.subjectKey, () =>
         ask(

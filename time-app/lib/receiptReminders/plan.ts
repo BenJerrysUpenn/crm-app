@@ -11,7 +11,7 @@
 
 import { addDays, nyWallClock } from "../coverage";
 import { nyInstant } from "../cashCount/plan";
-import type { CardPerson, ChargeRow, CrewRow } from "./store";
+import type { CardPerson, ChargeRow, CrewRow, EventForm } from "./store";
 
 export const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -82,6 +82,11 @@ export function mileageAsks(crews: CrewRow[]): MileageAsk[] {
       };
     })
     .sort((a, b) => a.dueAt - b.dueAt);
+}
+
+/** Has this person filed a form or a ride record for any of these events? That settles their mileage ask. */
+export function hasForm(forms: EventForm[], profileId: string, dealIds: number[]): boolean {
+  return forms.some((f) => f.profile_id === profileId && dealIds.includes(f.deal_id));
 }
 
 /** Is it a time of day to post about card charges? */
