@@ -6,8 +6,8 @@
 // Every write goes through the service-role client, after the route has
 // checked the caller is a manager (or, for the five-minute check, the cron
 // secret). The database's owner guard (migration 42) trusts the service role,
-// so the owner rule is checked here too: a manager's run or tick on a record
-// about an owner is refused unless they are an owner (canEditProfile in
+// so the owner rule is checked here too: on a record about an owner, only an
+// owner may run, tick, untick, stop or reopen (canEditProfile in
 // lib/roles.ts), whoever created it. The five-minute check has no actor and
 // does not check it. Reads through that client are no-store (see
 // lib/supabase/admin.ts), so a record never comes back stale.
@@ -377,8 +377,8 @@ export async function releaseStep(
 /**
  * The five-minute check's part (app/api/cron/missed-clockins): on every open
  * offboarding, run the steps whose night has come. The owner rule was checked
- * when the record was made. Each failure is named in `errors`; a step that has
- * failed MAX_ATTEMPTS times waits for a manager's Try again.
+ * when the record was made or reopened. Each failure is named in `errors`; a
+ * step that has failed MAX_ATTEMPTS times waits for a manager's Try again.
  */
 export async function runDueOffboardings(now: Date): Promise<{ errors: string[] }> {
   const admin = createAdminClient();
