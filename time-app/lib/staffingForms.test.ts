@@ -115,6 +115,10 @@ test("an offboarding names an existing person, a last day and a reason", () => {
     ok: false,
     error: "Last day required (YYYY-MM-DD).",
   });
+  assert.deepEqual(parseOffboarding({ ...ok, last_day: "2026-13-45" }, who), {
+    ok: false,
+    error: "Last day required (YYYY-MM-DD).",
+  });
   assert.deepEqual(parseOffboarding({ ...ok, reason: " " }, who), { ok: false, error: "Reason required." });
 });
 

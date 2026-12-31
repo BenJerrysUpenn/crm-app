@@ -148,6 +148,19 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   }
   if (!userId) return { ok: false, error: "No user id returned", status: 500 };
 
+  // Back on the team, so an offboarding still open for them stops here. Left
+  // open, its later steps would block their sign-in or archive them again.
+  if (existing) {
+    const { error: stopErr } = await admin
+      .from("staff_lifecycle")
+      .update({ status: "cancelled" })
+      .eq("employee_id", userId)
+      .eq("kind", "offboarding")
+      .eq("status", "open");
+    if (stopErr)
+      return { ok: false, error: `Their open offboarding could not be stopped: ${stopErr.message}`, status: 500 };
+  }
+
   // Upsert the profile fields. On brand-new invites the trigger may race
   // with our update, so use the service-role client (bypasses RLS) to make
   // the write predictable regardless of trigger timing.

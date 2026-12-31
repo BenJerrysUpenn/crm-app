@@ -188,7 +188,9 @@ test("a manager cannot let go of the block held on an owner", async () => {
   const { json } = await offboardOtherOwner({ block_when: "hold" });
   db.signIn(MANAGER);
   const id = json.record!.id;
-  await run.POST(new Request(`http://time.test/api/staffing/${id}/run`, { method: "POST", body: JSON.stringify({ release: "sign_in_block" }) }), { params: { id: String(id) } });
+  const res = await run.POST(new Request(`http://time.test/api/staffing/${id}/run`, { method: "POST", body: JSON.stringify({ release: "sign_in_block" }) }), { params: { id: String(id) } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /Only an owner/);
   assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
   await runDueOffboardings(new Date("2999-01-01T00:00:00Z"));
   assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
@@ -494,6 +496,32 @@ test("adding a former employee again emails a link, lifts the block and puts the
   assert.equal(authUser(SAM).banned_until, null);
   assert.deepEqual([profile(SAM).active, profile(SAM).archived_at, profile(SAM).last_day], [true, null, null]);
   assert.equal(db.outbox.length, 1);
+});
+
+const addSamBack = () => submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [] });
+
+test("adding someone back before their last day stops the offboarding, so nobody blocks them that night", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  const gone = await at(BEFORE, () => offboardSam());
+  await at("2026-09-12T15:00:00Z", addSamBack);
+  assert.equal(db.rows("staff_lifecycle").find((r) => r.id === gone.json.record!.id)!.status, "cancelled");
+  assert.deepEqual(await runDueOffboardings(LAST_NIGHT), { errors: [] });
+  assert.equal(authUser(SAM).ban_duration, undefined);
+  assert.equal(profile(SAM).active, true);
+});
+
+test("adding someone back after the block but before final pay keeps them on the list when final pay is ticked", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  const gone = await offboardSam({ block_when: "now" });
+  const kit = await submit({ kind: "offboarding", employee_id: KIT, last_day: "2026-09-15", reason: "Quit", block_when: "hold" });
+  const back = await addSamBack();
+  await tick(gone.json.record!.id, "final_pay");
+  assert.equal(profile(SAM).active, true);
+  assert.equal(profile(SAM).archived_at, null);
+  // Only Sam's offboarding stops.
+  const status = (id: number) => db.rows("staff_lifecycle").find((r) => r.id === id)!.status;
+  assert.equal(status(kit.json.record!.id), "open");
+  assert.notEqual(status(back.json.record!.id), "cancelled");
 });
 
 test("an owner's salary for a new hire is recorded from their first day; a manager is refused", async () => {

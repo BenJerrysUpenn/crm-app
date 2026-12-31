@@ -18,7 +18,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
   if (!Number.isInteger(id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const actor = { me, origin: siteOrigin(request) };
   const body = await request.json().catch(() => ({}));
-  const rec = typeof body.release === "string" ? await releaseStep(id, body.release, actor) : await runAutoSteps(id, actor);
+  const { rec, error } =
+    typeof body.release === "string"
+      ? await releaseStep(id, body.release, actor)
+      : { rec: await runAutoSteps(id, actor), error: undefined };
+  if (error) return NextResponse.json({ error }, { status: 400 });
   if (!rec) return NextResponse.json({ error: "No such record" }, { status: 404 });
   return NextResponse.json({ ok: true, record: rec });
 }

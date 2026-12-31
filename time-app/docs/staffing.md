@@ -66,7 +66,7 @@ sign-in link: an invite for a new person, a magic link for an existing one. The 
 (`lib/authLinks.ts`).
 
 **Someone coming back:** add them again with the same email. That lifts the login block, takes
-them off the archived list and clears their last day.
+them off the archived list, clears their last day, and stops an offboarding still open for them.
 
 ## Offboard
 

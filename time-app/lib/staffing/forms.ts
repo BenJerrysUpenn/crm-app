@@ -1,13 +1,12 @@
 // Parsing and validation of the invite / re-invite / offboard forms. Pure
 // functions: a request body in, a typed form or an error string out.
 import { normaliseRole, validEmail, validName } from "@/lib/team";
+import { isDay } from "@/lib/controlBoard/settings";
 import { parsePayType } from "@/lib/payroll/payType";
 import type { Role, WorkerSystem } from "@/lib/types";
 import { BLOCK_WHEN, SYSTEMS, type InviteForm, type OffboardingForm } from "./catalogue";
 
 type Body = Record<string, unknown>;
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function str(b: Body, k: string): string {
   const v = b[k];
@@ -25,7 +24,7 @@ function num(b: Body, k: string): number | null {
 }
 function date(b: Body, k: string): string | null {
   const s = str(b, k);
-  return DATE_RE.test(s) ? s : null;
+  return isDay(s) ? s : null;
 }
 function uuid(b: Body, k: string): string | null {
   const s = str(b, k);

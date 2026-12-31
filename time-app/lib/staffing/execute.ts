@@ -356,13 +356,20 @@ export async function runAutoSteps(id: number, actor: Actor): Promise<LifecycleW
 }
 
 /** Lets go of a step held for a manager, then runs what is ready. */
-export async function releaseStep(id: number, key: string, actor: Actor): Promise<LifecycleWithSteps | null> {
+export async function releaseStep(
+  id: number,
+  key: string,
+  actor: Actor,
+): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
   const admin = createAdminClient();
   const rec = await loadLifecycle(admin, id);
   const step = rec?.steps.find((s) => s.key === key);
-  if (rec?.status === "open" && step?.payload.hold && !(await targetRefusal(admin, rec.employee_id, actor)))
+  if (rec?.status === "open" && step?.payload.hold) {
+    const refused = await targetRefusal(admin, rec.employee_id, actor);
+    if (refused) return { rec, error: refused };
     await setStep(admin, step, { payload: { ...step.payload, hold: false } });
-  return runAutoSteps(id, actor);
+  }
+  return { rec: await runAutoSteps(id, actor) };
 }
 
 /**
