@@ -14,7 +14,7 @@ import type * as Catalogue from "./staffing/catalogue.ts";
 
 // Loaded through the app's resolver: these modules import "@/lib/types".
 const { parseInvite, parseOffboarding } = await loadAppModule<typeof Forms>("lib/staffing/forms.ts");
-const { inviteSteps, offboardingSteps } = await loadAppModule<typeof Catalogue>("lib/staffing/catalogue.ts");
+const { endOfWorkday, inviteSteps, offboardingSteps, stepWait } = await loadAppModule<typeof Catalogue>("lib/staffing/catalogue.ts");
 
 const PERSON = "00000000-0000-0000-0000-0000000000b1";
 
@@ -23,8 +23,8 @@ function invite(body: Record<string, unknown>, existing: { id: string; email: st
   if (!p.ok) throw new Error(`expected a form, got: ${p.error}`);
   return p.form;
 }
-function offboard(body: Record<string, unknown>) {
-  const p = parseOffboarding(body, { name: "Riley Test", email: "riley@example.test" });
+function offboard(body: Record<string, unknown>, who: { email?: string; role?: "employee" | "manager" } = {}) {
+  const p = parseOffboarding(body, { name: "Riley Test", email: "riley@example.test", role: "employee", ...who });
   if (!p.ok) throw new Error(`expected a form, got: ${p.error}`);
   return p.form;
 }
@@ -70,6 +70,21 @@ test("a known role is kept as asked; anything unrecognised invites an employee",
   assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", role: "boss" }).role, "employee");
 });
 
+test("pay is an hourly rate or a yearly salary, never both", () => {
+  const base = { legal_name: "Riley Test", email: "r@example.test" };
+  const salaried = invite({ ...base, pay_type: "salaried", annual_salary: "50000", pay_rate: "16" });
+  assert.deepEqual([salaried.pay_type, salaried.annual_salary, salaried.pay_rate], ["salaried", 50000, null]);
+  assert.deepEqual(parseInvite({ ...base, pay_type: "hourly", annual_salary: 50000 }, null), {
+    ok: false,
+    error: "Set pay to Salary to enter a yearly amount.",
+  });
+  assert.deepEqual(parseInvite({ ...base, pay_type: "salaried", annual_salary: 0 }, null), {
+    ok: false,
+    error: "Salary must be more than zero.",
+  });
+  assert.equal(parseInvite({ ...base, pay_type: "weekly" }, null).ok, false);
+});
+
 test("a start date that is not YYYY-MM-DD is dropped rather than stored", () => {
   assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", start_date: "2026-09-01" }).start_date, "2026-09-01");
   assert.equal(invite({ legal_name: "Riley Test", email: "r@example.test", start_date: "9/1/2026" }).start_date, null);
@@ -81,7 +96,6 @@ test("no systems list means every system; unknown system names are ignored", () 
     "slack",
     "qbo",
     "google",
-    "fob",
   ]);
   assert.deepEqual(
     invite({ legal_name: "Riley Test", email: "r@example.test", systems: ["slack", "workday", 7] }).systems,
@@ -94,7 +108,7 @@ test("no systems list means every system; unknown system names are ignored", () 
 
 test("an offboarding names an existing person, a last day and a reason", () => {
   const ok = { employee_id: PERSON, last_day: "2026-09-30", reason: "Quit" };
-  const who = { name: "Riley Test", email: null };
+  const who = { name: "Riley Test", email: null, role: "employee" as const };
   assert.deepEqual(parseOffboarding({ ...ok, employee_id: "riley" }, who), { ok: false, error: "Pick the person." });
   assert.deepEqual(parseOffboarding(ok, null), { ok: false, error: "No such team member." });
   assert.deepEqual(parseOffboarding({ ...ok, last_day: "Friday" }, who), {
@@ -104,53 +118,58 @@ test("an offboarding names an existing person, a last day and a reason", () => {
   assert.deepEqual(parseOffboarding({ ...ok, reason: " " }, who), { ok: false, error: "Reason required." });
 });
 
-test("a blank final-pay note falls back to the always-pay rule", () => {
-  const f = offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", final_pay_note: "" });
-  assert.match(f.final_pay_note, /Do not accept a waiver/);
-  const own = offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", final_pay_note: "Pay tips too" });
-  assert.equal(own.final_pay_note, "Pay tips too");
-});
-
 // ---- the invite checklist -------------------------------------------------------
 
-test("with no other systems ticked an invite is the Withers-time invite alone, done by the app", () => {
-  const steps = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", systems: [] }), "onboarding");
+test("a re-invite limited to no other system is the Withers Time link alone, done by the app", () => {
+  const steps = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", systems: [] }), "reinvite");
   assert.deepEqual(keys(steps), ["withers_time_invite"]);
   assert.equal(steps[0].mode, "auto");
 });
 
-test("every system ticked: Withers-time first, then fob, Square, Slack, QuickBooks and Google", () => {
+test("adding an employee: the account, QuickBooks and Square, then what a manager does by hand", () => {
   const steps = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test" }), "onboarding");
-  assert.deepEqual(keys(steps), [
-    "withers_time_invite",
-    "fob_assign",
-    "square_invite",
-    "slack_invite",
-    "qbo_create_employee",
-    "qbo_invite_workforce",
-    "workforce_completed",
-    "google_group_add",
-  ]);
-  const workers = steps.filter((s) => s.mode === "worker").map((s) => s.system);
-  assert.deepEqual(workers, ["square", "slack", "qbo", "qbo", "google"]);
+  assert.deepEqual(
+    steps.map((s) => [s.key, s.mode]),
+    [
+      ["withers_time_invite", "auto"],
+      ["qbo_create_employee", "worker"],
+      ["qbo_invite_workforce", "worker"],
+      ["square_invite", "worker"],
+      ["slack_invite", "manual"],
+      ["google_group_add", "manual"],
+      ["yolink_share", "manual"],
+      ["workforce_completed", "manual"],
+    ],
+  );
 });
 
-test("a fob id typed on the form is assigned by the app; without one the fob is a manual step", () => {
-  const typed = inviteSteps(
-    invite({ legal_name: "Riley Test", email: "r@example.test", fob_card_id: "CARD-9", systems: ["fob"] }),
+test("a manager also gets a Google account, #managers-chat and the General Manager permissions", () => {
+  const steps = (role: string) => inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", role }), "onboarding");
+  const text = (role: string, key: string) => steps(role).find((s) => s.key === key)?.detail.lines?.join(" ") ?? "";
+  assert.ok(keys(steps("manager")).includes("google_account_add"));
+  assert.equal(keys(steps("employee")).includes("google_account_add"), false);
+  assert.match(text("manager", "slack_invite"), /#all-staff-updates and #managers-chat/);
+  assert.doesNotMatch(text("employee", "slack_invite"), /#managers-chat/);
+  assert.match(text("manager", "square_invite"), /General Manager/);
+  assert.match(text("employee", "square_invite"), /Shift Leader/);
+});
+
+test("the QuickBooks step spells out the pay from the form", () => {
+  const pay = (body: Record<string, unknown>) =>
+    inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", ...body }), "onboarding")
+      .find((s) => s.key === "qbo_create_employee")!.detail.lines![1];
+  assert.match(pay({ pay_type: "hourly", pay_rate: 16.5 }), /\$16\.50 an hour/);
+  assert.match(pay({ pay_type: "salaried", annual_salary: 50000 }), /\$50,000\.00 a year/);
+  assert.match(pay({}), /not entered on the form/);
+});
+
+test("a salary adds a step that records it once the account exists", () => {
+  const steps = inviteSteps(
+    invite({ legal_name: "Riley Test", email: "r@example.test", pay_type: "salaried", annual_salary: 50000, systems: [] }),
     "onboarding",
   );
-  assert.equal(typed[1].key, "fob_assign");
-  assert.equal(typed[1].mode, "auto");
-  const untyped = inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", systems: ["fob"] }), "onboarding");
-  assert.equal(untyped[1].mode, "manual");
-});
-
-test("Slack adds a manager to #managers-chat and an employee only to #attendance-chat", () => {
-  const slack = (role: string) =>
-    inviteSteps(invite({ legal_name: "Riley Test", email: "r@example.test", role, systems: ["slack"] }), "onboarding")[1];
-  assert.deepEqual(slack("manager").payload?.channels, ["#attendance-chat", "#managers-chat"]);
-  assert.deepEqual(slack("employee").payload?.channels, ["#attendance-chat"]);
+  assert.deepEqual(keys(steps), ["withers_time_invite", "salary_record", "yolink_share"]);
+  assert.deepEqual(steps[1].payload, { after: ["withers_time_invite"] });
 });
 
 test("the Workforce invite waits for the QuickBooks record, and no worker payload carries SSN, DOB, address or bank", () => {
@@ -171,45 +190,71 @@ test("the Workforce invite waits for the QuickBooks record, and no worker payloa
 
 test("a re-invite's first step says it re-sends the link", () => {
   const f = invite({ legal_name: "Riley Test", systems: [] }, { id: PERSON, email: "r@example.test" });
-  assert.match(inviteSteps(f, "reinvite")[0].label, /re-send/);
-  assert.doesNotMatch(inviteSteps(f, "onboarding")[0].label, /re-send/);
+  assert.match(inviteSteps(f, "reinvite")[0].label, /sent again/);
+  assert.doesNotMatch(inviteSteps(f, "onboarding")[0].label, /sent again/);
 });
 
 // ---- the offboarding checklist ----------------------------------------------------
 
-test("offboarding locks the login before it changes role or active, and does all of it before any worker step", () => {
-  const steps = offboardingSteps(offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Quit" }));
-  assert.deepEqual(keys(steps), [
-    "auth_ban",
-    "sessions_revoke",
-    "role_employee",
-    "mark_inactive",
-    "fob_unassign",
-    "slack_deactivate",
-    "square_deactivate",
-    "google_group_remove",
-    "final_pay",
-    "qbo_terminate",
-  ]);
-  const lastAuto = steps.map((s) => s.mode).lastIndexOf("auto");
-  const firstWorker = steps.findIndex((s) => s.mode === "worker");
-  assert.ok(lastAuto < firstWorker);
-});
+const LEAVING = { employee_id: PERSON, last_day: "2026-09-30", reason: "Quit" };
 
-test("QuickBooks termination waits for final pay, which is always on the list", () => {
-  const none = offboardingSteps(offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", systems: [] }));
-  assert.deepEqual(keys(none), ["auth_ban", "sessions_revoke", "role_employee", "mark_inactive", "final_pay"]);
-  const qbo = offboardingSteps(offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Quit", systems: ["qbo"] }));
-  const terminate = qbo.find((s) => s.key === "qbo_terminate")!;
-  assert.deepEqual(terminate.payload?.after, ["final_pay"]);
-  assert.equal(terminate.payload?.last_day, "2026-09-30");
-});
-
-test("the final-pay step carries the note and the recorded reason", () => {
-  const steps = offboardingSteps(
-    offboard({ employee_id: PERSON, last_day: "2026-09-30", reason: "Let go", reason_note: "no-call twice", final_pay_note: "Pay through Friday" }),
+test("offboarding: access first, then loose ends, then final pay, QuickBooks and the team list", () => {
+  assert.deepEqual(
+    offboardingSteps(offboard(LEAVING)).map((s) => [s.key, s.mode]),
+    [
+      ["shifts_release", "auto"],
+      ["sign_in_block", "auto"],
+      ["square_deactivate", "worker"],
+      ["slack_deactivate", "manual"],
+      ["google_group_remove", "manual"],
+      ["yolink_remove", "manual"],
+      ["emails_check", "manual"],
+      ["permits_check", "manual"],
+      ["final_pay", "manual"],
+      ["qbo_terminate", "manual"],
+      ["mark_inactive", "auto"],
+    ],
   );
-  const lines = steps.find((s) => s.key === "final_pay")!.detail.lines ?? [];
-  assert.equal(lines[0], "Pay through Friday");
-  assert.equal(lines[1], "Reason recorded: Let go (no-call twice)");
+});
+
+test("someone with a company Google account gets the step that moves their Gmail before deleting it", () => {
+  const closes = (who: Parameters<typeof offboard>[1]) =>
+    offboardingSteps(offboard(LEAVING, who)).find((s) => s.key === "google_account_close")?.detail.lines?.[0];
+  assert.match(closes({ role: "manager" }) ?? "", /Move their Gmail to a manager first/);
+  assert.match(closes({ email: "riley@withers-ventures.com" }) ?? "", /Move their Gmail/);
+  assert.equal(closes({}), undefined);
+});
+
+// What each step still waits for, given the keys already done.
+function waiting(body: Record<string, unknown>, done: string[], at: string) {
+  const rows = offboardingSteps(offboard(body)).map((s) => ({
+    ...s,
+    payload: s.payload ?? {},
+    status: done.includes(s.key) ? ("done" as const) : ("pending" as const),
+  }));
+  return rows.filter((s) => s.status === "pending" && stepWait(s, rows, new Date(at))).map((s) => s.key);
+}
+
+test("sign-in and Square wait for 3am after the last day; QuickBooks and the team list wait for final pay", () => {
+  const night = ["sign_in_block", "square_deactivate"];
+  const pay = ["qbo_terminate", "mark_inactive"];
+  assert.deepEqual(waiting(LEAVING, [], "2026-10-01T06:59:00Z"), [...night, ...pay]);
+  assert.deepEqual(waiting(LEAVING, [], "2026-10-01T07:00:00Z"), pay);
+  assert.deepEqual(waiting({ ...LEAVING, block_now: true }, [], "2026-09-01T12:00:00Z"), pay);
+  // Paid early: QuickBooks may go, but nobody leaves the list with their sign-in still open.
+  assert.deepEqual(waiting(LEAVING, ["final_pay"], "2026-09-30T12:00:00Z"), [...night, "mark_inactive"]);
+  assert.deepEqual(waiting(LEAVING, ["final_pay", "sign_in_block"], "2026-10-02T12:00:00Z"), []);
+});
+
+test("a step waiting for one the record does not have stays blocked", () => {
+  const step = { payload: { after: ["final_pay"] } };
+  assert.deepEqual(stepWait(step, [], new Date()), { kind: "step", label: "final_pay" });
+});
+
+test("a working day ends at 3am the next morning in Philadelphia, summer and winter", () => {
+  assert.equal(endOfWorkday("2026-09-30").toISOString(), "2026-10-01T07:00:00.000Z");
+  assert.equal(endOfWorkday("2026-12-31").toISOString(), "2027-01-01T08:00:00.000Z");
+  // The nights the clocks change.
+  assert.equal(endOfWorkday("2026-10-31").toISOString(), "2026-11-01T08:00:00.000Z");
+  assert.equal(endOfWorkday("2027-03-13").toISOString(), "2027-03-14T07:00:00.000Z");
 });

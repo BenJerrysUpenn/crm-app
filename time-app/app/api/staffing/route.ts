@@ -3,28 +3,27 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/auth";
 import { siteOrigin } from "@/lib/authLinks";
 import { parseInvite, parseOffboarding, parseUuid } from "@/lib/staffing/forms";
-import { createLifecycle, loadLifecycle, runAutoSteps, targetRefusal } from "@/lib/staffing/execute";
-import { todayInNewYork } from "@/lib/timeOff";
-import { canAssignRole, isManager, OWNER_ONLY_EDIT } from "@/lib/roles";
-import type { LifecycleKind } from "@/lib/types";
+import { createLifecycle, hasOpenOffboarding, runAutoSteps, targetRefusal } from "@/lib/staffing/execute";
+import { DATED_TABLES } from "@/lib/controlBoard/save";
+import { canAssignRole, isManager, isOwner, OWNER_ONLY_EDIT } from "@/lib/roles";
+import type { LifecycleKind, Role } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 // POST /api/staffing
 // Manager-only (owners included). Body: { kind: 'onboarding'|'reinvite'|'offboarding', ...form }
-//   onboarding: legal_name, email, preferred_name?, phone?, role?, start_date?,
-//               pay_rate?, fob_card_id?, systems?: ['square','slack','qbo','google','fob']
-//   reinvite:   employee_id + the same fields (email defaults to the login email)
-//   offboarding: employee_id, last_day, reason, reason_note?, final_pay_note?,
-//               systems?, run_now?
-// Creates the record and its steps, runs the automatic steps (Withers-time
-// invite, fob, or the access-removal chain), and leaves worker steps queued
-// for the bj-finance onboarding worker. Offboarding's automatic steps wait
-// while the last day is still ahead unless run_now.
+//   onboarding:  legal_name, email, preferred_name?, phone?, role?, start_date?,
+//                pay_type?, pay_rate?, annual_salary? (owners only),
+//                systems?: ['square','slack','qbo','google']
+//   reinvite:    employee_id + the same fields (email defaults to the login email)
+//   offboarding: employee_id, last_day, reason, reason_note?, block_now?, systems?
+// Creates the record and its steps, then runs the automatic steps that are
+// ready. The rest wait for their night or for a tick (stepWait in
+// lib/staffing/catalogue.ts).
 //
 // Owner rule (lib/roles.ts), checked before any record is created: only an
-// owner may re-invite or offboard an owner, or give the owner role.
+// owner may re-invite or offboard an owner, give the owner role, or set a salary.
 export async function POST(request: Request) {
   const me = await getProfile();
   if (!me || !isManager(me))
@@ -41,7 +40,6 @@ export async function POST(request: Request) {
   const actor = { me, origin: siteOrigin(request) };
 
   let created: { id: number } | { error: string };
-  let runNow = true;
 
   if (kind === "onboarding" || kind === "reinvite") {
     let existing: { id: string; email: string | null } | null = null;
@@ -58,6 +56,8 @@ export async function POST(request: Request) {
     if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
     if (!canAssignRole(me, p.form.role))
       return NextResponse.json({ error: OWNER_ONLY_EDIT }, { status: 403 });
+    if (p.form.annual_salary !== null && !isOwner(me))
+      return NextResponse.json({ error: DATED_TABLES.profile_salaries.ownersOnly }, { status: 403 });
     created = await createLifecycle(admin, {
       kind,
       form: p.form,
@@ -65,13 +65,13 @@ export async function POST(request: Request) {
     });
   } else if (kind === "offboarding") {
     const employee_id = parseUuid(body, "employee_id");
-    let lookup: { name: string; email: string | null } | null = null;
+    let lookup: { name: string; email: string | null; role: Role } | null = null;
     if (employee_id) {
       const refusal = await targetRefusal(admin, employee_id, actor);
       if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
       const { data: prof } = await admin
         .from("profiles")
-        .select("full_name")
+        .select("full_name, role")
         .eq("id", employee_id)
         .maybeSingle();
       if (prof) {
@@ -79,6 +79,7 @@ export async function POST(request: Request) {
         lookup = {
           name: (prof.full_name as string | null) ?? u.user?.email ?? employee_id,
           email: u.user?.email ?? null,
+          role: prof.role as Role,
         };
       }
     }
@@ -86,14 +87,13 @@ export async function POST(request: Request) {
     if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
     if (p.form.employee_id === me.id)
       return NextResponse.json({ error: "You cannot offboard yourself" }, { status: 400 });
+    if (await hasOpenOffboarding(admin, p.form.employee_id))
+      return NextResponse.json({ error: "They are already being offboarded. Open it from In progress." }, { status: 409 });
     created = await createLifecycle(admin, {
       kind,
       form: p.form,
       created_by: me.id,
     });
-    // Access removal waits until the last day has arrived, unless the
-    // manager says run now (a no-show, someone let go on the spot).
-    runNow = body.run_now === true || p.form.last_day <= todayInNewYork(new Date());
   } else {
     return NextResponse.json({ error: "Unknown form kind" }, { status: 400 });
   }
@@ -101,8 +101,5 @@ export async function POST(request: Request) {
   if ("error" in created)
     return NextResponse.json({ error: created.error }, { status: 400 });
 
-  const rec = runNow
-    ? await runAutoSteps(created.id, actor)
-    : await loadLifecycle(admin, created.id);
-  return NextResponse.json({ ok: true, record: rec, ran: runNow });
+  return NextResponse.json({ ok: true, record: await runAutoSteps(created.id, actor) });
 }

@@ -50,6 +50,7 @@ function rowFor(employees: Profile[], emailById: Record<string, string>, email: 
       AppRouterContext.Provider,
       { value: router },
       createElement(TeamAdmin as never, {
+        staffing: [],
         employees,
         locations: [],
         emailById,
@@ -102,4 +103,25 @@ test("a named person is not marked, and their Name box holds their name", () => 
   const box = nameBox(row);
   assert.match(box, /value="Sam Lee"/);
   assert.doesNotMatch(box, /placeholder=/);
+});
+
+test("someone being set up shows their progress in place of Offboard; a checklist read that failed leaves the table working", () => {
+  const html = (staffing: unknown) =>
+    renderToStaticMarkup(
+      createElement(
+        AppRouterContext.Provider,
+        { value: router },
+        createElement(TeamAdmin as never, {
+          staffing, employees: roster, locations: [], emailById: emails, settings: DEFAULT_SETTINGS, shiftTypes: [], reminders: [],
+          employeeCount: 3, storeHours: [], storeExceptions: [], storeHoursReady: true, holidays: [], viewerRole: "manager",
+        }),
+      ),
+    );
+  const steps = [{ status: "done" }, { status: "pending" }];
+  const busy = html([{ id: 1, kind: "onboarding", status: "open", employee_id: SAM, form: {}, steps }]);
+  assert.match(busy, /Setup 1 of 2/);
+  assert.equal(busy.match(/>Offboard</g)?.length, 3); // the intro, and the two others' rows
+  const failed = html(null);
+  assert.match(failed, /Checklists didn(&#x27;|')t load/);
+  assert.equal(failed.match(/>Archive</g)?.length, 4); // the intro, and all three rows
 });

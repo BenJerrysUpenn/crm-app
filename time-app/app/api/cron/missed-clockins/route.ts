@@ -9,6 +9,7 @@ import { sendAvailabilityDigest } from "@/lib/availabilityNotice";
 import type { TimeEntry } from "@/lib/types";
 import { NextResponse } from "next/server";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { runDueOffboardings } from "@/lib/staffing/execute";
 import { inactiveIdsAmong } from "@/lib/inactiveShifts";
 
 export const dynamic = "force-dynamic";
@@ -282,6 +283,11 @@ export async function GET(request: Request) {
     error: e instanceof Error ? e.message : String(e),
   }));
 
+  // ---- Offboardings whose night has come (lib/staffing/execute.ts) ----
+  const offboardings = await runDueOffboardings(new Date(now)).catch((e: unknown) => ({
+    errors: [e instanceof Error ? e.message : String(e)],
+  }));
+
   // Housekeeping: delete notifications older than 30 days so the bell stays tidy.
   await supabase
     .from("notifications")
@@ -303,6 +309,7 @@ export async function GET(request: Request) {
     clockoutReminded,
     shiftDigests: digests.told,
     ...(digests.error ? { shiftDigestError: digests.error } : {}),
+    ...(offboardings.errors.length ? { offboardingError: offboardings.errors.join("; ") } : {}),
     availabilityDigest: availabilityDigest.told,
     ...(availabilityDigest.error ? { availabilityDigestError: availabilityDigest.error } : {}),
   });

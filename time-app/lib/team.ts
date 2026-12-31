@@ -18,6 +18,7 @@ import { sendInvite } from "@/lib/authLinks";
 import type { Delivery } from "@/lib/authLinks";
 import { canAssignRole, canEditProfile, isRole, OWNER_ONLY_EDIT } from "@/lib/roles";
 import { validateFullName, normalizePhone } from "@/lib/profileName";
+import type { PayType } from "@/lib/payroll/payType";
 import type { Role } from "@/lib/types";
 
 // Who is sending the invite: their role decides what they may do, their
@@ -32,12 +33,13 @@ export type InviteInput = {
   hourly_rate?: number | null;
   preferred_name?: string | null;
   start_date?: string | null; // YYYY-MM-DD
+  pay_type?: PayType | null;
   me: Inviter;
   origin: string;
 };
 
 export type InviteResult =
-  | { ok: true; user_id: string; email: string; delivery: Delivery }
+  | { ok: true; user_id: string; email: string; delivery: Delivery | "starter_password" }
   | { ok: false; error: string; status: number };
 
 // Trimmed and lower-cased; null unless it contains an "@".
@@ -62,6 +64,25 @@ export function normaliseRole(raw: unknown): Role {
 function isBanned(user: { banned_until?: string | null } | undefined): boolean {
   const until = user?.banned_until;
   return !!until && new Date(until).getTime() > Date.now();
+}
+
+/**
+ * A new person's account, ready to use: confirmed, with the shop's starter
+ * password (STARTER_PASSWORD), which they change under Account.
+ */
+async function createWithStarterPassword(
+  email: string,
+  full_name: string,
+  password: string,
+): Promise<{ userId: string; delivery: "starter_password" } | { error: string }> {
+  const { data, error } = await createAdminClient().auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name },
+  });
+  if (error) return { error: error.message };
+  return { userId: data.user.id, delivery: "starter_password" };
 }
 
 export async function inviteTeamMember(input: InviteInput): Promise<InviteResult> {
@@ -104,13 +125,14 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
       return { ok: false, error: OWNER_ONLY_EDIT, status: 403 };
   }
 
-  // Creates the auth user (which fires handle_new_user) and emails the link.
-  const invite = await sendInvite({
-    email,
-    fullName: full_name,
-    invitedBy: input.me.full_name,
-    origin: input.origin,
-  });
+  // Creates the auth user, which fires handle_new_user. Without a starter
+  // password set, or for someone who already has an account, they get an
+  // emailed sign-in link instead.
+  const starter = process.env.STARTER_PASSWORD;
+  const invite =
+    starter && !existing
+      ? await createWithStarterPassword(email, full_name, starter)
+      : await sendInvite({ email, fullName: full_name, invitedBy: input.me.full_name, origin: input.origin });
   if ("error" in invite) return { ok: false, error: invite.error, status: 400 };
 
   // A re-invite goes out as a magic link, which doesn't always carry the
@@ -139,6 +161,9 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
   if (input.preferred_name !== undefined)
     patch.preferred_name = (input.preferred_name ?? "").trim() || null;
   if (input.start_date) patch.start_date = input.start_date;
+  if (input.pay_type) patch.pay_type = input.pay_type;
+  // Back on the team: off the archived list, and no longer leaving.
+  if (existing) Object.assign(patch, { archived_at: null, last_day: null });
 
   // Try admin-client upsert first (bypasses RLS); fall back to the server
   // client on any failure.

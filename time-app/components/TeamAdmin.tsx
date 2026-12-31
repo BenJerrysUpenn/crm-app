@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import ClockinRemindersAdmin, { type ReminderWithAcks } from "@/components/ClockinRemindersAdmin";
 import StoreHoursAdmin from "@/components/StoreHoursAdmin";
+import StaffingDrawer, { progressLabel, type StaffingView } from "@/components/StaffingDrawer";
 import type { Profile, Location, ShiftType, StoreHours, StoreHoursException, StoreHoursSeason } from "@/lib/types";
 import type { Holiday } from "@/lib/holidays";
 import type { AppSettings } from "@/lib/settings";
-import { usableName, validateFullName } from "@/lib/profileName";
+import { displayName, usableName, validateFullName } from "@/lib/profileName";
 import { PAY_TYPE_LABELS, PAY_TYPES } from "@/lib/payroll/payType";
 import { assignableRoles, canEditProfile } from "@/lib/roles";
-import type { Role } from "@/lib/types";
+import type { LifecycleWithSteps, Role } from "@/lib/types";
 import {
   ARCHIVE_NEEDS_MIGRATION,
   archiveColumnReady,
@@ -48,6 +49,7 @@ export default function TeamAdmin({
   storeSeasons = [],
   storeHoursReady,
   holidays,
+  staffing,
 }: {
   // The signed-in person's role. Decides which roles the forms offer and
   // which rows are read-only (a manager cannot edit an owner).
@@ -65,24 +67,20 @@ export default function TeamAdmin({
   storeSeasons?: StoreHoursSeason[];
   storeHoursReady: boolean;
   holidays: Holiday[];
+  /** Add-employee and offboarding checklists, newest first; null when they could not be read. */
+  staffing: LifecycleWithSteps[] | null;
 }) {
   const router = useRouter();
   const [savingId, setSavingId] = useState<string | null>(null);
   // What the last save did to the schedule: "3 upcoming shifts are now open".
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Add-employee form state. Open by clicking the "+ Add employee" button.
-  const [addOpen, setAddOpen] = useState(false);
-  const [addBusy, setAddBusy] = useState(false);
-  const [addErr, setAddErr] = useState<string | null>(null);
-  const [addOk, setAddOk] = useState<string | null>(null);
-  const [newEmail, setNewEmail] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newRole, setNewRole] = useState<Role>("employee");
+  // Which side panel is open, if any (components/StaffingDrawer.tsx).
+  const [panel, setPanel] = useState<StaffingView | null>(null);
+  const inProgress = (staffing ?? []).filter((r) => r.status === "open");
+  const nameById = Object.fromEntries(employees.map((e) => [e.id, displayName(e.full_name)]));
   const viewer = { role: viewerRole };
   const roleOptions = assignableRoles(viewer);
-  const [newRate, setNewRate] = useState<string>("");
 
   // Archived people (profiles.archived_at set, migration 32) sit below the
   // table, hidden until the manager asks for them. Before migration 32 the
@@ -112,51 +110,7 @@ export default function TeamAdmin({
     return body.error ?? `Save failed (${res.status}).`;
   }
 
-  async function addEmployee() {
-    setAddErr(null);
-    setAddOk(null);
-    const email = newEmail.trim();
-    if (!email || !email.includes("@")) {
-      setAddErr("Enter a valid email.");
-      return;
-    }
-    const name = validateFullName(newName);
-    if (!name.ok) {
-      setAddErr(name.error);
-      return;
-    }
-    setAddBusy(true);
-    const res = await fetch("/api/profiles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        full_name: name.name,
-        role: newRole,
-        phone: newPhone,
-        hourly_rate: newRate ? Number(newRate) : undefined,
-      }),
-    });
-    setAddBusy(false);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setAddErr(body.error ?? `Failed (${res.status}).`);
-      return;
-    }
-    const supabaseSent =
-      body.delivery === "supabase"
-        ? " (sent by Supabase; needs the redirect URL allowed in Supabase Auth settings)"
-        : "";
-    setAddOk(
-      `Invite emailed to ${email}. They'll set a password from the link and then appear here.${supabaseSent}`,
-    );
-    setNewEmail("");
-    setNewName("");
-    setNewPhone("");
-    setNewRole("employee");
-    setNewRate("");
-    router.refresh();
-  }
+  const closePanel = useCallback(() => setPanel(null), []);
 
   // Resend a sign-in link to someone who already has an account.
   async function resendInvite(id: string): Promise<string> {
@@ -173,84 +127,45 @@ export default function TeamAdmin({
       <section className="mx-auto w-fit max-w-full">
         <div className="flex items-start justify-between mb-1 gap-3">
           <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Team</h1>
-          <button
-            type="button"
-            onClick={() => { setAddOpen((v) => !v); setAddErr(null); setAddOk(null); }}
-            className="text-xs rounded-md bg-emerald-500 text-slate-950 font-medium px-3 py-1.5 hover:bg-emerald-400"
-          >
-            {addOpen ? "Cancel" : "+ Add employee"}
-          </button>
+          <div className="flex items-center gap-2">
+            {(staffing === null || staffing.length > 0) && (
+              <button
+                type="button"
+                disabled={staffing === null}
+                title={staffing === null ? "The checklists could not be loaded. Reload the page to try again." : undefined}
+                onClick={() => setPanel({ kind: "list" })}
+                className="text-xs rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+              >
+                {staffing === null ? "Checklists didn't load" : "In progress"}
+                {inProgress.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-slate-950">{inProgress.length}</span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPanel({ kind: "add" })}
+              className="text-xs rounded-md bg-emerald-500 text-slate-950 font-medium px-3 py-1.5 hover:bg-emerald-400"
+            >
+              + Add employee
+            </button>
+          </div>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-400 mb-4 max-w-prose">
-          Use the button above to invite a new person by email. They get a link
-          to set their password, and then they appear in the list below. Use
-          Resend invite if the link expired. <strong>Pay</strong> is salaried or
-          hourly: the payroll sheet prints &ldquo;salary&rdquo; instead of hours
-          for a salaried person. <strong>On schedule</strong> shows someone on the
-          schedule and availability; <strong>Archive</strong> takes them off
-          everything, this list included, and deletes nothing. Anyone marked
-          Name missing needs their full name typed into the Name box.
+          <strong>Offboard</strong> when someone leaves. <strong>Archive</strong> only hides a
+          person from this list and the schedule; they can still sign in.
         </p>
-        {addOpen && (
-          <form
-            onSubmit={(ev) => { ev.preventDefault(); addEmployee(); }}
-            className="mb-4 max-w-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-2"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="email"
-                required
-                placeholder="email (required)"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                className="text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
-              />
-              <input
-                type="text"
-                required
-                autoComplete="off"
-                placeholder="full name (required)"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
-              />
-              <input
-                type="tel"
-                placeholder="phone (for SMS)"
-                value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
-                className="text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
-              />
-              <select
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value as Role)}
-                className="text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
-              >
-                {roleOptions.map((r) => (
-                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="hourly rate"
-                value={newRate}
-                onChange={(e) => setNewRate(e.target.value)}
-                className="text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
-              />
-            </div>
-            {addErr && <div className="text-xs text-rose-500">{addErr}</div>}
-            {addOk && <div className="text-xs text-emerald-500">{addOk}</div>}
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={addBusy}
-                className="text-xs rounded-md bg-emerald-500 text-slate-950 font-medium px-3 py-1.5 hover:bg-emerald-400 disabled:opacity-50"
-              >
-                {addBusy ? "Inviting…" : "Send invite"}
-              </button>
-            </div>
-          </form>
+        {panel && (
+          <StaffingDrawer
+            view={panel}
+            records={staffing ?? []}
+            viewerRole={viewerRole}
+            roleOptions={roleOptions}
+            roleLabels={ROLE_LABELS}
+            nameById={nameById}
+            onView={setPanel}
+            onClose={closePanel}
+          />
         )}
         {notice && (
           <div role="status" className="mb-3 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200 flex items-start justify-between gap-3">
@@ -275,12 +190,12 @@ export default function TeamAdmin({
                   On schedule
                 </th>
                 <th className="text-left px-3 py-2">Invite</th>
-                <th className="px-3 py-2"><span className="sr-only">Archive</span></th>
+                <th className="px-3 py-2"><span className="sr-only">Offboard or archive</span></th>
               </tr>
             </thead>
             <tbody>
               {current.map((e) => (
-                <EmployeeRow key={e.id} e={e} email={emailById[e.id] ?? ""} saving={savingId === e.id} archiveReady={archiveReady} editable={canEditProfile(viewer, e)} roleOptions={roleOptions} onSave={saveProfile} onResend={resendInvite} />
+                <EmployeeRow key={e.id} e={e} email={emailById[e.id] ?? ""} saving={savingId === e.id} archiveReady={archiveReady} editable={canEditProfile(viewer, e)} roleOptions={roleOptions} onSave={saveProfile} onResend={resendInvite} checklist={inProgress.find((r) => r.employee_id === e.id)} onPanel={setPanel} />
               ))}
             </tbody>
             {showArchived && archived.length > 0 && (
@@ -291,7 +206,7 @@ export default function TeamAdmin({
                   </th>
                 </tr>
                 {archived.map((e) => (
-                  <EmployeeRow key={e.id} e={e} email={emailById[e.id] ?? ""} saving={savingId === e.id} archiveReady={archiveReady} editable={canEditProfile(viewer, e)} roleOptions={roleOptions} onSave={saveProfile} onResend={resendInvite} />
+                  <EmployeeRow key={e.id} e={e} email={emailById[e.id] ?? ""} saving={savingId === e.id} archiveReady={archiveReady} editable={canEditProfile(viewer, e)} roleOptions={roleOptions} onSave={saveProfile} onResend={resendInvite} checklist={inProgress.find((r) => r.employee_id === e.id)} onPanel={setPanel} />
                 ))}
               </tbody>
             )}
@@ -542,6 +457,8 @@ function EmployeeRow({
   roleOptions,
   onSave,
   onResend,
+  checklist,
+  onPanel,
 }: {
   e: Profile;
   email: string;
@@ -552,6 +469,9 @@ function EmployeeRow({
   roleOptions: Role[];
   onSave: (id: string, patch: ProfilePatch) => Promise<string | null>;
   onResend: (id: string) => Promise<string>;
+  /** Their open add-employee or offboarding checklist. */
+  checklist: LifecycleWithSteps | undefined;
+  onPanel: (v: StaffingView) => void;
 }) {
   const { record } = useUndo();
   // An email-like saved name is treated as no name: the box starts empty so
@@ -703,7 +623,21 @@ function EmployeeRow({
           </>
         ) : null}
       </td>
-      <td className="px-3 py-2 align-top text-right">
+      <td className="px-3 py-2 align-top text-right whitespace-nowrap">
+        {checklist ? (
+          <button type="button" onClick={() => onPanel({ kind: "record", id: checklist.id })} className="mr-3 text-xs text-amber-600 dark:text-amber-400 hover:underline">
+            {progressLabel(checklist)}
+          </button>
+        ) : !archivedRow ? (
+          <button
+            type="button"
+            onClick={() => onPanel({ kind: "offboard", employee: { id: e.id, name: archiveName(e, email) } })}
+            disabled={saving || !editable}
+            className="mr-3 text-xs text-slate-500 hover:text-rose-500 disabled:opacity-50"
+          >
+            Offboard
+          </button>
+        ) : null}
         {!archivedRow ? (
           <button
             type="button"
@@ -725,7 +659,7 @@ function EmployeeRow({
             Unarchive
           </button>
         )}
-        {archiveErr && <div className="text-[11px] text-rose-500 mt-0.5 max-w-[220px] text-left">{archiveErr}</div>}
+        {archiveErr && <div className="text-[11px] text-rose-500 mt-0.5 max-w-[220px] text-left whitespace-normal">{archiveErr}</div>}
       </td>
     </tr>
   );

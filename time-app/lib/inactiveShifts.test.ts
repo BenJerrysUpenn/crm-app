@@ -251,7 +251,7 @@ test("the offboarding step marks them inactive and opens their upcoming shifts",
   const rec = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
 
   assert.equal(rec.steps[0].status, "done");
-  assert.equal(rec.steps[0].result, "Inactive; last day 2026-12-04; 1 upcoming shift opened");
+  assert.equal(rec.steps[0].result, "Under Show archived. 1 upcoming shift opened.");
   assert.equal(db.rows("profiles").find((p) => p.id === SAM)!.active, false);
   assert.equal(owner(1), SAM);
   assert.equal(owner(2), null);
@@ -278,7 +278,7 @@ test("the offboarding step fails, and can be re-run, when the shifts cannot be o
   db.missingColumns = {};
   const rerun = (await execute.runAutoSteps(1, actor)) as LifecycleWithSteps;
   assert.equal(rerun.steps[0].status, "done");
-  assert.equal(rerun.steps[0].result, "Inactive; last day 2026-12-04; 1 upcoming shift opened");
+  assert.equal(rerun.steps[0].result, "Under Show archived. 1 upcoming shift opened.");
   assert.equal(owner(1), null);
 });
 

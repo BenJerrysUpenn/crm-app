@@ -11,6 +11,7 @@ import {
   alertName,
   displayName,
   displayNameOrId,
+  scheduleName,
   firstName,
   usableName,
   validateFullName,
@@ -84,4 +85,11 @@ test("a typed name may be 100 characters but not 101", () => {
     ok: false,
     error: "Full name must be 100 characters or fewer.",
   });
+});
+
+test("the schedule shows what a person goes by, else their full name; never an email", () => {
+  const id = "11111111-0000-0000-0000-000000000000";
+  assert.equal(scheduleName({ id, full_name: "Margaret Lee", preferred_name: " Maya " }), "Maya");
+  assert.equal(scheduleName({ id, full_name: "Margaret Lee", preferred_name: null }), "Margaret Lee");
+  assert.equal(scheduleName({ id, full_name: null, preferred_name: "m@example.com" }), "No name set (11111111)");
 });

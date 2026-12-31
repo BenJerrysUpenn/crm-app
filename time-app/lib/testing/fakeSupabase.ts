@@ -10,8 +10,8 @@
 // lte / is / in filters and not.<filter>, order, limit and offset, single, maybeSingle, a head
 // request's exact count, insert and update with return=representation, and the
 // database functions in RPC below) and answers /auth/v1/user from the session cookie.
-// GoTrue's admin side is the `authUsers` list: invite (a new address only, as
-// GoTrue refuses a registered one), list, get and update by id (a ban is the
+// GoTrue's admin side is the `authUsers` list: create and invite (a new address
+// only, as GoTrue refuses a registered one), list, get and update by id (a ban is the
 // update's ban_duration), and generate_link (an invite token for a new address
 // only, a magic-link token for a registered one). An id not in that list falls
 // back to the `emails` map (emailForUser, lib/notify.ts); an id in neither
@@ -589,6 +589,16 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
   }
   if (url.pathname === "/auth/v1/admin/users" && method === "GET") {
     return json(200, { users: fake.authUsers, aud: "authenticated" });
+  }
+  if (url.pathname === "/auth/v1/admin/users" && method === "POST") {
+    const { email, password, email_confirm, user_metadata } = JSON.parse(body ?? "{}") as Row;
+    if (fake.authUsers.some((u) => u.email === email)) {
+      return json(422, { code: 422, error_code: "email_exists", msg: "A user with this email address has already been registered" });
+    }
+    const user = { id: crypto.randomUUID(), email, password, email_confirmed_at: email_confirm ? DB_NOW : null, user_metadata };
+    fake.authUsers.push(user);
+    const { password: _never, ...answer } = user;
+    return json(200, answer);
   }
   if (url.pathname === "/auth/v1/invite" && method === "POST") {
     const { email, data } = JSON.parse(body ?? "{}") as { email: string; data?: Row };
