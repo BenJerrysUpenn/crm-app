@@ -206,6 +206,14 @@ test("someone else's form, or a form for another event, does not settle an ask",
   assert.match(posts()[1].text, /I don't see your mileage/);
 });
 
+test("a form for one day does not stop the ask for another day", async () => {
+  db.crew = [crew(), crew({ deal_id: 2, event_date: "2027-01-18", name: "Test Hall" })];
+  db.filed = [{ deal_id: 2, profile_id: ANA }];
+  await tick("2027-01-18", "18:00");
+  assert.equal(posts().length, 1);
+  assert.match(posts()[0].text, /thanks for working Acorn &amp; Co yesterday!/);
+});
+
 test("a form that arrives later settles the ask with nothing said", async () => {
   db.crew = [crew()];
   await tick("2027-01-17", "18:00");
