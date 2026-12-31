@@ -3,14 +3,14 @@
 import { useState } from "react";
 import GenerateDealForm, { type CallDeskProspect } from "./GenerateDealForm";
 
-// A stand-in queue row so the form can be opened and reviewed before the
-// call-desk queue branch lands. Not real data — prospect_id 0 exists nowhere,
-// which is also why live writes would fail against it.
+// A stand-in queue row so the form can be opened and reviewed on its own, away
+// from the call-desk queue. Not real data — prospect_id 0 exists nowhere, which
+// is also why live writes would fail against it.
 const FAKE_PROSPECT: CallDeskProspect = {
   prospect_id: 0,
   name: "Jordan Sample",
   company: "Example Square Partners",
-  email: "dana.whitfield@example.com",
+  email: "jordan.sample@example.com",
   phone: "(215) 555-0142",
 };
 
