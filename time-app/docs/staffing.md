@@ -67,7 +67,7 @@ sign-in link: an invite for a new person, a magic link for an existing one. The 
 
 **Someone coming back:** add them again with the same email. That lifts the login block, takes
 them off the archived list, clears their last day, and stops an offboarding still open for them.
-Their pay type stays as it was unless a rate or a salary is entered.
+Left on Hourly with no rate, their pay type stays as it was.
 
 ## Offboard
 
