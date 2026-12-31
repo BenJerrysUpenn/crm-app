@@ -457,7 +457,7 @@ To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
 
 ## Part 8: The missed-clock-in checker
 
-The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
+The app checks every few minutes for anyone who was scheduled but hasn't clocked in, and alerts them and you. The one exception is **Event Temp**, the account that holds the shifts of temporary workers paid as contractors at concession events: they never clock in here, so its shifts alert nobody (`lib/placeholderAccounts.ts`). Nothing on Vercel schedules this: `vercel.json` has no `crons` entry, because the Hobby plan only allows a cron once a day, which is useless for shift alerts.
 
 The check runs from bj-box, the always-on server: `bj-clockin-cron.timer` (withers-ventures-home `droplet/clockin_cron.sh`) calls this route every 5 minutes, sending `CRON_SECRET` as a Bearer token. Any other scheduler, such as [cron-job.org](https://cron-job.org), can call it with the secret in the URL instead:
 

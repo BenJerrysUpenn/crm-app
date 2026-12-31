@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
+import { EVENT_TEMP_ID } from "./placeholderAccounts.ts";
 import { loadAppModule, startFakeSupabase, type FakeSupabase } from "./testing/fakeSupabase.ts";
 
 const { notify } = await loadAppModule<{ notify: (a: Record<string, unknown>) => Promise<{ sent_sms: boolean; failed?: string[] }> }>("lib/notify.ts");
@@ -197,4 +198,22 @@ test("a shift whose time entries cannot be read is named in unreadableError, and
   assert.deepEqual(out.flaggedEmployee, []);
   assert.equal(out.unreadableError, "could not read time entries for shift #1");
   assert.deepEqual(calls, []);
+});
+
+// Event Temp stands for contractors at concession events, who never clock in
+// here (the owner, 2026-12-31: no alert).
+test("a placeholder account's shifts alert nobody, and a real person's beside them still do", async () => {
+  db.tables.profiles.push({ id: EVENT_TEMP_ID, role: "employee", active: true, full_name: "Event Temp", phone: null, notif_prefs: {} });
+  const temp = (id: number, starts_at: string) => ({ ...shift(id, starts_at, minsAhead(300)), employee_id: EVENT_TEMP_ID });
+  db.tables.shifts.push(temp(4, minsAgo(20)), temp(5, minsAgo(20)), temp(6, minsAhead(20)));
+  const quiet = await tick();
+  assert.equal(quiet.checked, 0);
+  assert.deepEqual([quiet.flaggedEmployee, quiet.flaggedManager, quiet.reminded], [[], [], []]);
+  assert.deepEqual(db.rows("notifications"), []);
+  assert.deepEqual(calls, []);
+
+  lateShift();
+  db.tables.shifts.push(shift(2, minsAhead(20), minsAhead(300)));
+  const out = await tick();
+  assert.deepEqual([out.flaggedEmployee, out.flaggedManager, out.reminded], [[1], [1], [2]]);
 });
