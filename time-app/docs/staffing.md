@@ -102,8 +102,8 @@ leaves it for **Try again** on the Team page.
 person is added again.
 
 Owners follow `canEditProfile` in `lib/roles.ts`: only an owner may offboard or re-invite an
-owner, or give the owner role. The routes refuse before a record is created, and running or
-ticking a step refuses again. Nobody can offboard themself, or start a second offboarding for
+owner, or give the owner role. The routes refuse before a record is created, and running,
+ticking or unticking a step, or stopping or reopening the checklist, refuses again. Nobody can offboard themself, or start a second offboarding for
 someone already leaving.
 
 ## API

@@ -189,7 +189,7 @@ test("a failed cancel write throws and leaves the record open", async () => {
   // The write setting the record's status is refused.
   db.missingColumns = { staff_lifecycle: ["completed_at"] };
 
-  await assert.rejects(execute.setLifecycleStatus(1, "cancelled"), /staffing set record status/);
+  await assert.rejects(execute.setLifecycleStatus(1, "cancelled", actor.me), /staffing set record status/);
 
   assert.equal(db.rows("staff_lifecycle")[0].status, "open");
 });
@@ -204,7 +204,7 @@ test("a failed reopen write throws instead of silently leaving the record closed
   // that reopens the record is refused.
   db.missingColumns = { staff_lifecycle: ["completed_at"] };
 
-  await assert.rejects(execute.reopenStep(1, "final_pay"), /staffing reopen record/);
+  await assert.rejects(execute.reopenStep(1, "final_pay", actor.me), /staffing reopen record/);
 
   assert.equal(db.rows("staff_lifecycle")[0].status, "done");
 });

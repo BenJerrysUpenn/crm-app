@@ -943,6 +943,31 @@ function addOwners() {
 const offboardOtherOwner = (extra: Record<string, unknown> = {}) =>
   submit({ kind: "offboarding", employee_id: OTHER_OWNER, last_day: "2026-09-15", reason: "Quit", ...extra });
 
+test("a manager cannot reopen an owner's cancelled offboarding, so the five-minute check never blocks them", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  const id = (await at(BEFORE, () => offboardOtherOwner())).json.record!.id;
+  assert.equal((await setStatus(id, "cancelled")).status, 200);
+  db.signIn(MANAGER);
+  const res = await setStatus(id, "open");
+  assert.equal(res.status, 400);
+  assert.match(res.json.error ?? "", /Only an owner/);
+  await runDueOffboardings(LAST_NIGHT);
+  assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
+});
+
+test("a manager cannot stop an owner's offboarding or untick a step on it", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  const id = (await at(BEFORE, () => offboardOtherOwner())).json.record!.id;
+  await at(BEFORE, () => tick(id, "handover"));
+  db.signIn(MANAGER);
+  assert.equal((await setStatus(id, "cancelled")).status, 400);
+  assert.equal((await tick(id, "handover", { reopen: true })).status, 400);
+  assert.equal(db.rows("staff_lifecycle").find((r) => r.id === id)!.status, "open");
+  assert.equal(db.rows("staff_lifecycle_steps").find((s) => s.lifecycle_id === id && s.key === "handover")!.status, "done");
+});
+
 test("a manager cannot offboard an owner: refused before a record exists, and the login is untouched", async () => {
   addOwners();
   const { status, json } = await offboardOtherOwner();

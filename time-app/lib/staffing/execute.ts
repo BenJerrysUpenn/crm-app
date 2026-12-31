@@ -283,7 +283,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
 export async function targetRefusal(
   admin: SupabaseClient,
   employee_id: string | null,
-  actor: Actor,
+  actor: Pick<Actor, "me">,
 ): Promise<string | null> {
   if (!employee_id) return null;
   const { data: target, error } = await admin
@@ -483,10 +483,13 @@ export async function completeManualStep(
 export async function reopenStep(
   id: number,
   key: string,
+  me: Profile,
 ): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
   const admin = createAdminClient();
   const rec = await loadLifecycle(admin, id);
   if (!rec) return { rec: null, error: "No such record" };
+  const refused = await targetRefusal(admin, rec.employee_id, { me });
+  if (refused) return { rec, error: refused };
   const step = rec.steps.find((s) => s.key === key);
   if (!step) return { rec, error: "No such step" };
   if (step.mode === "auto") return { rec, error: "Automatic steps are re-run, not reopened" };
@@ -511,13 +514,19 @@ export async function reopenStep(
 export async function setLifecycleStatus(
   id: number,
   status: "open" | "cancelled",
-): Promise<LifecycleWithSteps | null> {
+  me: Profile,
+): Promise<{ rec: LifecycleWithSteps | null; error?: string }> {
   const admin = createAdminClient();
+  const rec = await loadLifecycle(admin, id);
+  if (!rec) return { rec: null, error: "No such record" };
+  // The five-minute check runs an open offboarding without asking who opened it.
+  const refused = await targetRefusal(admin, rec.employee_id, { me });
+  if (refused) return { rec, error: refused };
   orThrow(
     await admin.from("staff_lifecycle").update({ status, completed_at: null }).eq("id", id),
     "set record status",
   );
-  return loadLifecycle(admin, id);
+  return { rec: await loadLifecycle(admin, id) };
 }
 
 async function closeIfComplete(admin: SupabaseClient, id: number) {

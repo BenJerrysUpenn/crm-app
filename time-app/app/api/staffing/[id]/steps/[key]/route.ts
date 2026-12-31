@@ -25,7 +25,7 @@ export async function PATCH(
   const body = await request.json().catch(() => ({}));
 
   const r = body.reopen === true
-    ? await reopenStep(id, params.key)
+    ? await reopenStep(id, params.key, me)
     : await completeManualStep(
         id,
         params.key,
