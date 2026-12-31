@@ -1,7 +1,7 @@
 // Which numbers get a text, and what Quo is asked to send (lib/quo.ts).
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { sendText, toE164 } from "./quo.ts";
+import { sendText } from "./quo.ts";
 
 const realFetch = globalThis.fetch;
 let requests: { url: string; headers: Headers; body: Record<string, unknown> }[];
@@ -26,11 +26,25 @@ afterEach(() => {
   delete process.env.QUO_TEXT_TO;
 });
 
-test("a phone number is read however it was typed", () => {
-  for (const typed of ["2155550101", "(215) 555-0101", "12155550101", "+1 215-555-0101", " +12155550101 "])
-    assert.equal(toE164(typed), "+12155550101", typed);
-  assert.equal(toE164("+442071838750"), "+442071838750");
-  for (const bad of ["", "555-0101", "22155550101", "+123", "ask Sam"]) assert.equal(toE164(bad), null, bad);
+test("a phone number is read however it was typed", async () => {
+  for (const [typed, number] of [
+    ["2155550101", "+12155550101"],
+    ["(215) 555-0101", "+12155550101"],
+    ["12155550101", "+12155550101"],
+    ["+1 215-555-0101", "+12155550101"],
+    [" +12155550101 ", "+12155550101"],
+    ["+442071838750", "+442071838750"],
+    [" +442071838750", "+442071838750"],
+  ]) {
+    assert.equal(await sendText(typed, "hi"), "sent", typed);
+    assert.deepEqual(requests.pop()?.body.to, [number], typed);
+  }
+});
+
+test("what is not a phone number never reaches Quo", async () => {
+  for (const bad of ["", "555-0101", "22155550101", "+123", "ask Sam"])
+    assert.equal(await sendText(bad, "hi"), "failed", bad);
+  assert.equal(requests.length, 0);
 });
 
 test("a text goes to Quo from the shop's number", async () => {

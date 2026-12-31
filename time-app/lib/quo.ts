@@ -22,7 +22,7 @@ export type TextResult = "sent" | "failed" | "skipped";
 
 /** A phone number as staff type it, in the form Quo takes (+12155550101), or
  *  null when it is not a phone number. Ten digits are read as a US number. */
-export function toE164(input: string): string | null {
+function toE164(input: string): string | null {
   const digits = input.replace(/\D/g, "");
   if (input.trim().startsWith("+")) return /^[1-9]\d{7,14}$/.test(digits) ? `+${digits}` : null;
   if (digits.length === 10) return `+1${digits}`;
