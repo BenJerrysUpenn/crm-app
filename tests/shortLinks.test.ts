@@ -440,6 +440,8 @@ describe("every other path on the domain", () => {
     ["benjerryphilly.com", "/offers/some-token"],
     ["benjerryphilly.com", "/api/cron/catering-shifts"],
     ["www.benjerryphilly.com", "/deals/123"],
+    ["benjerryphilly.com", "/texts/extra"],
+    ["benjerryphilly.com", "/privacy/extra"],
   ])("%s%s 301s to benjerry.com/upenn and logs nothing", async (host, path) => {
     const { response, pending } = await run(request(path, { host }));
 
