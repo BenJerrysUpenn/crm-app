@@ -1,7 +1,8 @@
 // The privacy page linked from the footer of the cold outreach emails
 // (app/privacy/route.ts). The owner approved this copy word for word on
-// 2026-12-28, and the lines about texts were added for #986; it makes promises to the people we email, so do not reword it
-// without them. Styled like the unsubscribe page (unsubscribePage.ts).
+// 2026-12-28, and its lines about texts (#986) on 2026-12-31; it makes promises
+// to the people we email and text, so do not reword it without them. Styled
+// like the unsubscribe page (unsubscribePage.ts).
 
 export const PRIVACY_HTML = `<!doctype html>
 <html lang="en">
