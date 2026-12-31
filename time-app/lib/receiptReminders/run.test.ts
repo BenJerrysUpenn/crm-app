@@ -348,6 +348,7 @@ test("with no card start day, no charge is asked about; mileage still is", async
   db.crew = [crew()];
   db.charges = [charge("a")];
   assert.equal(await tick("2027-01-17", "18:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: undefined }), 0);
+  assert.equal(await tick("2027-01-17", "18:05", [], { RECEIPT_REMINDERS_CARDS_SINCE: "" }), 0); // as the bj-box unit sets it
   assert.deepEqual(posts().map((p) => p.channel), [EVENT_PREP]);
 });
 
