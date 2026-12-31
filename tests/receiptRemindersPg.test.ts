@@ -68,6 +68,20 @@ describe.skipIf(!DSN)("the receipt reminders' Postgres store", () => {
     expect(await store.forms([counted[1]])).toEqual([{ deal_id: counted[1], profile_id: ana }]);
   });
 
+  it("reads a shift placed by hand whole, and no shift of someone off the schedule or without a car", async () => {
+    const [{ id: cat }] = await sql<{ id: string }[]>`select id from public.profiles where id not in (${ana}, ${ben}) order by created_at, id limit 1`;
+    await sql`update public.profiles set active = false, has_car = true where id = ${cat}`;
+    for (const who of [ana, ben, cat])
+      await sql`insert into public.shifts (employee_id, starts_at, ends_at, position, published)
+        values (${who}, '2031-01-02 19:00+00', '2031-01-02 23:00+00', 'Catering', true)`;
+    const store = pgReceiptReminderStore(sql);
+    const shifts = await store.carShifts("2031-01-02T19:00:00Z", "2031-01-02T19:00:01Z");
+    expect(shifts.map((s) => ({ ...s, starts_at: Date.parse(s.starts_at), ends_at: Date.parse(s.ends_at) }))).toEqual([
+      { employee_id: ana, starts_at: Date.parse("2031-01-02T19:00:00Z"), ends_at: Date.parse("2031-01-02T23:00:00Z"), position: "Catering", published: true, deal_id: null },
+    ]);
+    expect(await store.carShifts("2031-01-01T00:00:00Z", "2031-01-02T19:00:00Z")).toEqual([]);
+  });
+
   it("ties a charge to one reminder, and frees it when Slack refuses the post", async () => {
     // claim() opens its own transaction; inside this one it has to be a savepoint.
     const store = pgReceiptReminderStore(new Proxy(sql, { get: (t, k) => (k === "begin" ? nested : Reflect.get(t, k)) }));
