@@ -527,16 +527,28 @@ test("adding a former employee again emails a link, lifts the block and puts the
   assert.equal(db.outbox.length, 1);
 });
 
-const addSamBack = () => submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [] });
+const addSamBack = (extra: Record<string, unknown> = {}) =>
+  submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [], ...extra });
 
-test("adding a salaried person back with pay left alone keeps them salaried; a typed rate makes them hourly", async () => {
+// The form starts on Hourly and always sends it; pay left alone is Hourly with an empty rate.
+test("adding a salaried person back with pay left alone keeps them salaried", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   profile(SAM).pay_type = "salaried";
-  const form = { kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [], pay_type: "hourly" };
-  await submit(form);
+  const { json } = await addSamBack({ pay_type: "hourly", pay_rate: "" });
+  assert.equal(step(json.record!, "withers_time_invite").status, "done");
   assert.equal(profile(SAM).pay_type, "salaried");
-  await submit({ ...form, pay_rate: 17 });
-  assert.equal(profile(SAM).pay_type, "hourly");
+});
+
+test("adding a salaried person back with an hourly rate makes them hourly at that rate", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  profile(SAM).pay_type = "salaried";
+  await addSamBack({ pay_type: "hourly", pay_rate: "17" });
+  assert.deepEqual([profile(SAM).pay_type, profile(SAM).hourly_rate], ["hourly", 17]);
+});
+
+test("a new person added with pay left alone is hourly", async () => {
+  const { json } = await submit({ ...ROBIN, pay_type: "hourly", pay_rate: "" });
+  assert.equal(profile(json.record!.employee_id!).pay_type, "hourly");
 });
 
 test("adding someone back before their last day stops the offboarding, so nobody blocks them that night", async () => {
