@@ -1074,7 +1074,8 @@ a Slack refusal removes the record so the next tick retries, and no answer at al
 | Name | Value |
 | --- | --- |
 | `DATABASE_URL` | Postgres DSN for the Supabase project. Required |
-| `RECEIPT_REMINDERS_SINCE` | `YYYY-MM-DD`; no event or charge before this day is asked about. Required |
+| `RECEIPT_REMINDERS_SINCE` | `YYYY-MM-DD`; no event before this day is asked about. Required |
+| `RECEIPT_REMINDERS_CARDS_SINCE` | `YYYY-MM-DD`; no card charge before this day is asked about. Unset, no charge is: mileage only |
 | Vault `slack_receipts_bot_token` | The "Receipts" Slack app's bot token, read at run time. Required |
 | `OUTREACH_GMAIL_CLIENT_ID`, `OUTREACH_GMAIL_CLIENT_SECRET`, `OUTREACH_GMAIL_REFRESH_TOKEN` | Gmail API credentials, to email photos |
 | `RECEIPT_REMINDERS_FROM` | Optional: the From address on emailed photos |
@@ -1086,7 +1087,8 @@ npm run receipt-reminders                # posts what is due
 ```
 `--dry-run --at <ISO instant>` shows what it would do at that moment. Exit 0 = ran, 1 = a failure
 (database, Vault, Slack, email, migration 67 missing, a charge nobody can be asked about, or a failed
-step; each printed), 2 = bad argument, or `DATABASE_URL` or `RECEIPT_REMINDERS_SINCE` missing.
+step; each printed), 2 = bad argument, `DATABASE_URL` or `RECEIPT_REMINDERS_SINCE` missing, or a start
+day that is not a day.
 
 ## Schedule coverage reminder (droplet command)
 Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours
