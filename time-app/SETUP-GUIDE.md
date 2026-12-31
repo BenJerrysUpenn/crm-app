@@ -153,7 +153,7 @@ How the two hosts split (the rules are in `lib/hosts.ts`, enforced by `middlewar
 
 - On `finance.`: only `/payroll`, `/metrics`, sign-in (`/login`, `/auth/*`) and the APIs those use (`/api/payroll/*`, `/api/metrics/*`, `/api/time-entries/*` for the payroll page's punch forms, `/api/auth/*`, `/api/logout`). A staff page such as `/schedule` redirects to the same path on `time.`; a staff API answers 404.
 - On `time.`: `/finance` is a permanent redirect to `https://finance.withers-ventures.com/payroll` (`/finance?tab=metrics` goes to `/metrics`). The time app has no menu entry for it; open the finance site by its address.
-- Sign-in is per host. The session cookie belongs to the host that set it, so signing in on `time.` does not sign you in on `finance.`, and a staff session is never sent to the finance host. Only managers and owners see any finance page or API (`active` is not checked: `lib/financeAccess.ts`); anyone else signed in gets a "managers only" page or a 403.
+- Sign-in is per host. The session cookie belongs to the host that set it, so signing in on `time.` does not sign you in on `finance.`, and a staff session is never sent to the finance host. Opening a page signed out goes to `/login?next=<page>`, and signing in with a password returns there (`lib/nextPath.ts`). Only managers and owners see any finance page or API (`active` is not checked: `lib/financeAccess.ts`); anyone else signed in gets a "managers only" page or a 403.
 
 Testing without the real domain: every other host serves both sites, so on `localhost:3000` or a Vercel preview URL open `/payroll` and `/metrics` directly (`/finance` redirects to `/payroll`). To try the host split itself locally, run `npm run dev` and open `http://finance.localhost:3000` and `http://time.localhost:3000`; those two names behave like the production hosts.
 
@@ -247,7 +247,7 @@ colour (used on the schedule board) and an order, and can carry default start
 and end times so a manager can drop a standard shift in one click.
 
 The current set is Catering, PENN Opener, PENN Closer, PENN Swing Shift,
-PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing and Training.
+PENN Pastry Closer, Staff Meeting, Pastry Opener, Marketing, Training and Concessions.
 
 **Marketing** covers marketing events and marketing work - tabling, samplings,
 campus activations, content days. For payroll it counts as **not in-store**, the
@@ -268,6 +268,12 @@ on the Targets tab instead (salaried and overhead staff never do; the training
 line names them). Set each
 trainee's and trainer's pay type on the Team page: the training line leaves out
 anyone with none, and names them. They do not share the in-store tip pool. `supabase/migration_62.sql` adds the type.
+
+**Concessions** is for the crew of an outside event, such as a convention show,
+the salaried manager included. It does not count as running the store, shares no
+in-store tips and carries no catering premium. Labor vs target reads each
+event's hourly crew against that event's own sales; the salaried manager's pay
+stays with the store. `supabase/migration_65.sql` adds the type.
 
 
 ---

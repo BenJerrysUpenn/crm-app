@@ -12,7 +12,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOKED_STAGES, type DealRow } from "../model";
-import type { MailboxFull, OutcomeEvent, SendEvent } from "./load";
+import { paged, type MailboxFull, type OutcomeEvent, type SendEvent } from "./load";
 import {
   chanceBest,
   loopWeekStart,
@@ -28,6 +28,7 @@ import {
   type UnsubFact,
   type EstimateFact,
   type EvidenceFact,
+  type LaneCounts,
   type LimitsFact,
   type LoopFacts,
   type OccasionFact,
@@ -97,6 +98,7 @@ export type DraftRow = {
 /** Every loop email that went out, for the test counts and earlier steps. */
 export type SentRow = Pick<DraftRow, "sequence_id" | "prospect_id" | "touch" | "send_on" | "customer_type" | "approach_id" | "subject" | "done_at" | "event_id"> & {
   send_slot?: string | null;
+  offer?: string | null;
 };
 export type SequenceRow = {
   id: number;
@@ -148,20 +150,30 @@ export async function loadLoopLive(supabase: SupabaseClient, now: Date): Promise
     supabase.from("outreach_loop_approaches").select("*"),
     // This week's emails, plus any still waiting from before (the sender
     // carries an unsent email to its slot's next run).
-    supabase
-      .from("outreach_loop_drafts")
-      .select("*")
-      .or(`and(send_on.gte.${weekStart},send_on.lt.${addDays(weekStart, 7)}),status.in.(planned,held)`)
-      .order("send_on")
-      .order("id")
-      .limit(5000),
-    supabase
-      .from("outreach_loop_drafts")
-      .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot")
-      .eq("status", "sent")
-      .order("id")
-      .limit(20000),
-    supabase.from("outreach_loop_sequences").select("id,occasion_id,event_date,date_basis,date_source,date_confidence,planned_steps"),
+    everyRow<DraftRow>((from, to) =>
+      supabase
+        .from("outreach_loop_drafts")
+        .select("*")
+        .or(`and(send_on.gte.${weekStart},send_on.lt.${addDays(weekStart, 7)}),status.in.(planned,held)`)
+        .order("send_on")
+        .order("id")
+        .range(from, to),
+    ),
+    everyRow<SentRow>((from, to) =>
+      supabase
+        .from("outreach_loop_drafts")
+        .select("sequence_id,prospect_id,touch,send_on,customer_type,approach_id,subject,done_at,event_id,send_slot,offer")
+        .eq("status", "sent")
+        .order("id")
+        .range(from, to),
+    ),
+    everyRow<SequenceRow>((from, to) =>
+      supabase
+        .from("outreach_loop_sequences")
+        .select("id,occasion_id,event_date,date_basis,date_source,date_confidence,planned_steps")
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("outreach_loop_controls").select("paused_at,paused_by,pause_reason").limit(1),
     supabase.from("outreach_research_views").select("kind,note,viewed_at").gte("viewed_at", since).order("viewed_at", { ascending: false }).limit(500),
     supabase
@@ -179,14 +191,23 @@ export async function loadLoopLive(supabase: SupabaseClient, now: Date): Promise
       runs: runs.data as RunRow[],
       arms: (arms.data ?? []) as ArmRow[],
       approaches: (approaches.data ?? []) as ApproachRow[],
-      drafts: (drafts.data ?? []) as DraftRow[],
-      sent: (sent.data ?? []) as SentRow[],
-      sequences: (sequences.data ?? []) as SequenceRow[],
+      drafts: drafts.data,
+      sent: sent.data,
+      sequences: sequences.data,
       controls: ((controls.data ?? [])[0] as ControlsRow | undefined) ?? null,
       views: (views.data ?? []) as ViewRow[],
       estimates: (estimates.data ?? []) as EstimateRow[],
     },
   };
+}
+
+/** `paged`, with a failed read as an `error` like the other queries here. */
+async function everyRow<T>(build: Parameters<typeof paged>[0]): Promise<{ data: T[]; error: { message: string } | null }> {
+  try {
+    return { data: await paged<T>(build), error: null };
+  } catch (error) {
+    return { data: [], error: error as { message: string } };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -333,6 +354,11 @@ export function outcomesOf(
   });
 }
 
+/** The sales numbers' lane that counts this email: Catering-Manager
+ * sales/lane_metrics.py lane_of, which reads the offer the sender writes on the
+ * event. Only the Holiday Gift's own second email has one. */
+const laneOf = (s: SentRow) => (s.offer === "holiday_gift_2026" ? "holiday gift" : tierOf(s.customer_type) === "cold" ? "cold" : "warm");
+
 function armFrom(id: string, list: { s: SentRow; o: Outcome }[], base: Omit<ArmFact, "sends" | "reply" | "lead" | "booking" | "best" | "verdict" | "approachId">): ArmFact {
   const n = list.length;
   return {
@@ -357,6 +383,9 @@ export type LiveContext = {
   sends: SendEvent[];
   deals: Pick<DealRow, "contact_email" | "stage" | "created_at">[];
   mailboxes: MailboxFull[];
+  /** When the sales numbers were read: emails, replies, leads and deals since are
+   *  not in them yet. A deal has no booked-at time, so one booked since counts. */
+  numbersAsOf?: string;
 };
 
 function runOf(r: RunRow, planned: number): RunFact {
@@ -459,6 +488,17 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
   const outs = outcomesOf(rows.sent, ctx.outcomes, ctx.deals, emailOf);
   const sentOut = rows.sent.map((s, i) => ({ s, o: outs[i] }));
   const firsts = sentOut.filter((x) => x.s.touch === 1);
+  // The loop's own emails and what came of them, as the sales numbers had them when read.
+  const hadBy = (at: string | null) => !ctx.numbersAsOf || Date.parse(at ?? "") <= Date.parse(ctx.numbersAsOf);
+  const sentByThen = rows.sent.filter((s) => hadBy(s.done_at));
+  const outsByThen = outcomesOf(sentByThen, ctx.outcomes.filter((o) => hadBy(o.at)), ctx.deals.filter((d) => hadBy(d.created_at)), emailOf);
+  const inNumbers = sentByThen.map((s, i) => ({ s, o: outsByThen[i] }));
+  const counts = (lane: string): LaneCounts => {
+    const list = inNumbers.filter((x) => laneOf(x.s) === lane);
+    // People, not emails: a reply after the second email is one reply.
+    const people = (happened: keyof Outcome) => new Set(list.filter((x) => x.o[happened]).map((x) => x.s.prospect_id)).size;
+    return { sent: list.length, replied: people("reply"), deals: people("lead"), booked: people("booking") };
+  };
 
   const approaches: Record<string, ApproachFact> = Object.fromEntries(
     rows.approaches.map((a) => [
@@ -631,6 +671,7 @@ export function buildLoopLive(rows: LiveRows, ctx: LiveContext, now: Date): Loop
     tests,
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
+    own: Object.fromEntries([...new Set(inNumbers.map((x) => laneOf(x.s)))].map((lane) => [lane, counts(lane)])),
     judge: { passed: rows.drafts.length, rewritten: 0, held: 0, youOverruled: drafts.filter((d) => d.status === "held").length },
     approaches,
     drafts,
@@ -681,6 +722,7 @@ export function emptyLoop(now: Date, why: string): LoopFacts {
     tests: [],
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, s])),
     history: [],
+    own: {},
     judge: { passed: 0, rewritten: 0, held: 0, youOverruled: 0 },
     approaches: {},
     drafts: [],

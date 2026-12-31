@@ -96,7 +96,7 @@ export default async function EmailCampaignsPage({ searchParams }: { searchParam
       facts = buildFacts(raw, extras, shared, now, buildSalesLanes(sales, now));
       if (loopIn.status === "read") {
         const people = new Map(raw.prospects.map((x) => [x.id, { name: x.name, company: x.company, email: x.email }]));
-        loop = buildLoopLive(loopIn.rows, { people, outcomes: extras.outcomes, sends: extras.sends, deals: raw.deals, mailboxes: extras.mailboxes }, now);
+        loop = buildLoopLive(loopIn.rows, { people, outcomes: extras.outcomes, sends: extras.sends, deals: raw.deals, mailboxes: extras.mailboxes, numbersAsOf: facts.sales.status === "ok" ? facts.sales.snapshot.asOf : undefined }, now);
       } else
         loop = emptyLoop(
           now,

@@ -50,7 +50,10 @@ export type ConsoleExtras = {
 
 const PAGE = 1000;
 
-async function paged<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+/** Every row of a query, a page at a time: PostgREST gives at most 1000 an answer,
+ * whatever limit the query asks for. `build` must sort by something unique. It stops
+ * at 50 pages (50,000 rows) without saying so, and throws the first page error. */
+export async function paged<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const out: T[] = [];
   for (let i = 0; i < 50; i++) {
     const { data, error } = await build(i * PAGE, i * PAGE + PAGE - 1);

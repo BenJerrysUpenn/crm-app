@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { siteForHost } from "@/lib/hosts";
+import { safeNext } from "@/lib/nextPath";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -42,7 +43,7 @@ export default function LoginPage() {
       setError(error.message);
       return;
     }
-    router.push("/");
+    router.push(safeNext(new URLSearchParams(window.location.search).get("next")));
     router.refresh();
   }
 
