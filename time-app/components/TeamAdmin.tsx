@@ -30,6 +30,8 @@ const ROLE_LABELS: Record<Role, string> = {
   owner: "Owner",
 };
 
+const HAS_CAR_HINT = "Drives their own car to events. After each event they work, Slack asks them for their mileage.";
+
 // What the Team page sends to PATCH /api/profiles/:id. archived_at is sent as
 // true (archive now, the server stamps the time) or null (unarchive).
 type ProfilePatch = Partial<Omit<Profile, "archived_at">> & { archived_at?: true | null };
@@ -274,7 +276,7 @@ export default function TeamAdmin({
                 >
                   On schedule
                 </th>
-                <th className="text-left px-3 py-2" title="Drives their own car to events. After each event they work, Slack asks them for their mileage.">
+                <th className="text-left px-3 py-2" title={HAS_CAR_HINT}>
                   Has a car
                 </th>
                 <th className="text-left px-3 py-2">Invite</th>
@@ -713,7 +715,7 @@ function EmployeeRow({
           checked={hasCar}
           disabled={!editable || e.has_car === undefined}
           aria-label="Has a car"
-          title="Drives their own car to events. After each event they work, Slack asks them for their mileage."
+          title={HAS_CAR_HINT}
           onChange={(ev) => saveHasCar(ev.target.checked)}
           className="disabled:opacity-40"
         />
