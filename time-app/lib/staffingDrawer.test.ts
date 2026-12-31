@@ -10,11 +10,12 @@ import { createRequire } from "node:module";
 import { Window } from "happy-dom";
 
 import { loadAppModule } from "./testing/fakeSupabase.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
 import type { LifecycleStep, LifecycleWithSteps } from "./types.ts";
 import type { StaffingView } from "../components/StaffingDrawer.tsx";
 
 const browser = new Window({ url: "http://time.localhost/team" });
-for (const key of ["window", "self", "document", "navigator", "localStorage", "Node", "HTMLElement", "Event", "FormData", "getComputedStyle", "MutationObserver"]) {
+for (const key of ["window", "self", "document", "navigator", "localStorage", "Node", "HTMLElement", "HTMLSelectElement", "Event", "FormData", "getComputedStyle", "MutationObserver"]) {
   Object.defineProperty(globalThis, key, { value: (browser as unknown as Record<string, unknown>)[key], configurable: true, writable: true });
 }
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,6 +30,8 @@ const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.sh
 const { default: StaffingDrawer } = await loadAppModule<{ default: React.ComponentType<Record<string, unknown>> }>(
   "components/StaffingDrawer.tsx",
 );
+
+const { default: TeamAdmin } = await loadAppModule<{ default: React.ComponentType<Record<string, unknown>> }>("components/TeamAdmin.tsx");
 
 const realFetch = globalThis.fetch;
 let close: () => Promise<void> = async () => {};
@@ -51,6 +54,18 @@ function leaving(steps: LifecycleStep[], over: Partial<LifecycleWithSteps> = {})
     id: 7, kind: "offboarding", employee_id: PERSON, status: "open", created_by: null, created_at: "", updated_at: "", completed_at: null,
     form: { employee_name: "Riley Test", last_day: "2026-09-30", reason: "Quit", reason_note: null }, steps, ...over,
   };
+}
+
+function settingUp(steps: LifecycleStep[], over: Partial<LifecycleWithSteps> = {}): LifecycleWithSteps {
+  return leaving(steps, { id: 8, kind: "onboarding", form: { legal_name: "Riley Test" }, ...over });
+}
+
+/** Types into a box React controls, or picks an option in one of its selects. */
+async function enter(box: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = box.tagName === "SELECT" ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(box, value);
+  const event = new browser.Event(box.tagName === "SELECT" ? "change" : "input", { bubbles: true });
+  await act(async () => void box.dispatchEvent(event as unknown as Event));
 }
 
 /** The panel open on `view`; `sent` collects its requests, each answered by `answer`. */
@@ -86,12 +101,13 @@ async function open(
   const button = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label);
   const click = (label: string) => act(async () => button(label)!.click());
   const box = (label: string) => container.querySelector<HTMLInputElement>(`input[type=checkbox][aria-label="${label}"]`)!;
+  // Check that one of these is missing with assert.ok(!...): a failed assert.equal prints the whole DOM and runs out of memory.
   const field = (name: string) => container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   return { container, sent, seen, text, button, click, box, field };
 }
 
 test("Add employee sends the form, hourly by default, then shows the checklist it made", async () => {
-  const page = await open({ kind: "add" });
+  const page = await open({ kind: "add" }, { answer: () => Response.json({ ok: true, record: settingUp([step("slack_invite")]) }) });
   page.field("legal_name").value = "Riley Test";
   page.field("email").value = "riley@example.test";
   page.field("amount").value = "16";
@@ -102,7 +118,20 @@ test("Add employee sends the form, hourly by default, then shows the checklist i
     [kind, legal_name, email, pay_type, pay_rate, annual_salary],
     ["onboarding", "Riley Test", "riley@example.test", "hourly", "16", undefined],
   );
-  assert.match(page.text(), /Riley Test is leaving/); // the record the server answered with
+  assert.match(page.text(), /Setting up Riley Test/); // the record the server answered with
+  assert.ok(page.box("slack_invite"));
+});
+
+test("an owner who picks Salary sends the amount as a yearly salary, not an hourly rate", async () => {
+  const page = await open({ kind: "add" }, { owner: true });
+  await enter(page.container.querySelector<HTMLOptionElement>('option[value="salaried"]')!.closest("select")!, "salaried");
+  assert.match(page.text(), /Dollars a year/);
+  page.field("legal_name").value = "Riley Test";
+  page.field("email").value = "riley@example.test";
+  page.field("amount").value = "50000";
+  await page.click("Add employee");
+  const { pay_type, pay_rate, annual_salary } = page.sent[0].body;
+  assert.deepEqual([pay_type, pay_rate, annual_salary], ["salaried", undefined, "50000"]);
 });
 
 test("only the name and email are required, and nothing asks for payroll identity details", async () => {
@@ -157,13 +186,22 @@ test("a step can be marked not needed, except final pay", async () => {
   await close();
   const pay = await open(RECORD, { records: [leaving([step("final_pay")])] });
   await pay.click("Note");
-  assert.equal(pay.button("Not needed"), undefined);
+  assert.ok(!pay.button("Not needed"));
+});
+
+test("the note and the QuickBooks id typed on a step are sent when it is ticked", async () => {
+  const page = await open({ kind: "record", id: 8 }, { records: [settingUp([step("qbo_create_employee")])] });
+  await enter(page.container.querySelector<HTMLInputElement>('[aria-label="QuickBooks employee id"]')!, "77");
+  await page.click("Note or skip");
+  await enter(page.container.querySelector<HTMLInputElement>('[aria-label="Note for qbo_create_employee"]')!, "paid weekly before");
+  await act(async () => page.box("qbo_create_employee").click());
+  assert.deepEqual(page.sent[0].body, { note: "paid weekly before", qbo_employee_id: "77" });
 });
 
 test("a computer step that failed shows why and can be tried again; it is never a tick box", async () => {
   const records = [leaving([step("sign_in_block", { mode: "auto", status: "failed", result: "auth admin down" })])];
   const page = await open(RECORD, { records });
-  assert.equal(page.box("sign_in_block"), null);
+  assert.ok(!page.box("sign_in_block"));
   assert.match(page.text(), /Didn't work: auth admin down/);
   await page.click("Try again");
   assert.equal(page.sent[0].url, "/api/staffing/7/run");
@@ -199,10 +237,25 @@ test("stopping an offboarding after the block warns that the sign-in stays block
   assert.deepEqual(page.sent[0].body, { status: "cancelled" });
 });
 
+test("a stopped checklist cannot be ticked until it is reopened", async () => {
+  const page = await open(RECORD, { records: [leaving([step("slack_deactivate")], { status: "cancelled" })] });
+  assert.equal(page.box("slack_deactivate").disabled, true);
+  assert.ok(!page.button("Stop offboarding"));
+  await page.click("Reopen");
+  assert.deepEqual([page.sent[0].url, page.sent[0].body], ["/api/staffing/7", { status: "open" }]);
+});
+
 test("the list names what is next for a manager, and opens the checklist", async () => {
-  const records = [leaving([step("sign_in_block", { mode: "auto" }), step("slack_deactivate", { label: "Slack deactivated" })])];
+  const records = [
+    leaving([
+      step("sign_in_block", { mode: "auto" }),
+      step("qbo_terminate", { payload: { after: ["final_pay"] } }), // not yet: it waits for final pay
+      step("slack_deactivate", { label: "Slack deactivated" }),
+      step("final_pay"),
+    ]),
+  ];
   const page = await open({ kind: "list" }, { records });
-  assert.match(page.text(), /Leaving 0 of 2\. Next for you: Slack deactivated/);
+  assert.match(page.text(), /Leaving 0 of 4\. Next for you: Slack deactivated/);
   await act(async () => page.container.querySelector<HTMLButtonElement>("li button")!.click());
   assert.match(page.text(), /Riley Test is leaving/);
 });
@@ -212,4 +265,62 @@ test("Escape closes the panel", async () => {
   const press = new browser.KeyboardEvent("keydown", { key: "Escape" });
   await act(async () => void document.dispatchEvent(press as unknown as Event));
   assert.equal(page.seen.closed, 1);
+});
+
+// ---- the Team page's ways in ---------------------------------------------------------
+
+/** The whole Team page for `people`, as a manager sees it. */
+async function teamPage(people: Record<string, unknown>[], staffing: LifecycleWithSteps[]) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      React.createElement(
+        AppRouterContext.Provider,
+        { value: { refresh() {} } },
+        React.createElement(TeamAdmin, {
+          viewerRole: "manager", staffing, employees: people, locations: [], emailById: {}, settings: DEFAULT_SETTINGS, shiftTypes: [],
+          reminders: [], employeeCount: people.length, storeHours: [], storeExceptions: [], storeHoursReady: true, holidays: [],
+        }),
+      ),
+    ),
+  );
+  close = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  };
+  const button = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label);
+  return {
+    button,
+    click: (label: string) => act(async () => button(label)!.click()),
+    panel: () => container.querySelector('[role="dialog"]')?.getAttribute("aria-label"),
+  };
+}
+const RILEY = { id: PERSON, full_name: "Riley Test", role: "employee", active: true, archived_at: null };
+const OWNER = { ...RILEY, id: "00000000-0000-0000-0000-0000000000b2", full_name: "Olive Owner", role: "owner" };
+
+test("+ Add employee and a row's Offboard each open the panel, and Close puts it away", async () => {
+  const page = await teamPage([RILEY], []);
+  assert.equal(page.panel(), undefined);
+  await page.click("+ Add employee");
+  assert.equal(page.panel(), "Add employee");
+  await page.click("Close");
+  assert.equal(page.panel(), undefined);
+  await page.click("Offboard");
+  assert.equal(page.panel(), "Offboard Riley Test");
+});
+
+test("In progress counts only the open checklists, and a person's row opens theirs", async () => {
+  const finished = leaving([step("final_pay", { status: "done" })], { id: 6, status: "done", employee_id: null });
+  const page = await teamPage([RILEY], [leaving([step("final_pay"), step("papers", { status: "skipped" })]), finished]);
+  assert.ok(page.button("In progress1"));
+  assert.ok(!page.button("Offboard"));
+  await page.click("Leaving 1 of 2");
+  assert.equal(page.panel(), "Riley Test is leaving");
+});
+
+test("a manager is not offered Offboard on an owner", async () => {
+  const page = await teamPage([OWNER], []);
+  assert.equal(page.button("Offboard")!.disabled, true);
 });
