@@ -18,7 +18,7 @@ const MORNING = 10 * 60;
 const CARD_FROM = 9 * 60;
 const EVENING = 21 * 60;
 const AFTER_EVENT_MIN = 60;
-/** An event this many days old is no longer asked about: the job was off too long. */
+/** An event more than this many days old is not asked about: the job was off too long. */
 export const ASK_DAYS = 3;
 /** Threads are read for this long after the post. */
 export const THREAD_DAYS = 10;

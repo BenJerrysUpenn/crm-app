@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Withers Time, migration 67: receipt reminders in Slack
--- Run once, after migration_66.sql. Safe to re-run. Additive only. Apply it
--- BEFORE the app that reads profiles.has_car deploys.
+-- Run once, after migration_66.sql. Safe to re-run. Additive only. Until it is
+-- applied the Team page's Has a car box is greyed out and the job posts nothing.
 --
 -- VERIFY. supabase/migration_67_verify.sql. ROLLBACK. supabase/migration_67_down.sql.
 --
@@ -29,8 +29,8 @@
 --          or 'expired' (KEEP_OPEN_DAYS passed; the owner's email has it).
 --      An answer in the thread (replied_at) stops the follow-up. It does not
 --      close the row: the owner's email shows it once (owner_listed_at).
---   5. receipt_reminder_files: photos posted in those threads, sent on to
---      receipts@ once each.
+--   5. receipt_reminder_files: photos posted in those threads, recorded so
+--      each is sent on to receipts@.
 --
 -- WHO MAY TOUCH THEM. The two jobs' direct Postgres connections and the
 -- service role. RLS is on and there are no policies.
@@ -56,7 +56,7 @@ create unique index if not exists profiles_company_card4_key
 create table if not exists public.receipt_reminders (
   id               bigint generated always as identity primary key,
   kind             text        not null,
-  -- 'mileage:<profile id>:<event date>' or 'card:<people>:<first charge key>'.
+  -- 'mileage:<profile id>:<event date>' or 'card:<first charge key>'.
   subject_key      text        not null,
   -- Mileage only: the day, and the deals the person worked on it.
   event_date       date,
@@ -109,7 +109,8 @@ create index if not exists receipt_charges_open_idx on public.receipt_charges (f
 create table if not exists public.receipt_reminder_files (
   slack_file_id text        primary key,
   reminder_id   bigint      not null references public.receipt_reminders (id) on delete cascade,
-  -- 'sending' is written before the email, so a photo is never sent twice.
+  -- 'sending' is written before the email, so two ticks never both send it. An
+  -- email that fails or gets no answer drops the row and is sent again.
   outcome       text        not null default 'sending' check (outcome in ('sending', 'sent', 'unreadable')),
   created_at    timestamptz not null default now()
 );
