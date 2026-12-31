@@ -329,6 +329,14 @@ test("In progress counts only the open checklists, and a person's row opens thei
   assert.equal(page.panel(), "Riley Test is leaving");
 });
 
+test("someone whose setup is unfinished can still be offboarded from their row", async () => {
+  const setup = leaving([step("slack_invite")], { kind: "onboarding" });
+  const page = await teamPage([RILEY], [setup]);
+  assert.ok(page.button("Setup 0 of 1"));
+  await page.click("Offboard");
+  assert.equal(page.panel(), "Offboard Riley Test");
+});
+
 test("a manager is not offered Offboard on an owner", async () => {
   const page = await teamPage([OWNER], []);
   assert.equal(page.button("Offboard")!.disabled, true);

@@ -4,6 +4,7 @@ import { getProfile } from "@/lib/auth";
 import { siteOrigin } from "@/lib/authLinks";
 import { parseInvite, parseOffboarding, parseUuid } from "@/lib/staffing/forms";
 import { createLifecycle, hasOpenOffboarding, runAutoSteps, targetRefusal } from "@/lib/staffing/execute";
+import { cancelOpenChecklists } from "@/lib/staffing/cancelOpen";
 import { DATED_TABLES } from "@/lib/controlBoard/save";
 import { canAssignRole, isManager, isOwner, OWNER_ONLY_EDIT } from "@/lib/roles";
 import type { LifecycleKind, Role } from "@/lib/types";
@@ -90,6 +91,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "You cannot offboard yourself" }, { status: 400 });
     if (await hasOpenOffboarding(admin, p.form.employee_id))
       return NextResponse.json({ error: "They are already being offboarded. Open it from In progress." }, { status: 409 });
+    // Leaving before their setup was finished: that checklist has nothing left to do.
+    const stopErr = await cancelOpenChecklists(admin, p.form.employee_id, ["onboarding", "reinvite"]);
+    if (stopErr)
+      return NextResponse.json({ error: `Their setup checklist could not be stopped: ${stopErr}` }, { status: 500 });
     created = await createLifecycle(admin, {
       kind,
       form: p.form,

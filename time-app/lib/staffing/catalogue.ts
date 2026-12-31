@@ -129,7 +129,7 @@ const dollars = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDi
 function payLine(f: InviteForm): string {
   if (f.annual_salary !== null) return `${dollars(f.annual_salary)} a year, 40 hours a week`;
   if (f.pay_rate !== null) return `${dollars(f.pay_rate)} an hour`;
-  return "not entered on the form";
+  return "pay not entered on the form";
 }
 
 export function inviteSteps(f: InviteForm, kind: "onboarding" | "reinvite"): StepSpec[] {

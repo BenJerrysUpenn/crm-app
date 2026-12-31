@@ -259,6 +259,35 @@ test("someone already being offboarded cannot be offboarded twice", async () => 
   assert.equal(db.rows("staff_lifecycle").length, 1);
 });
 
+test("offboarding someone whose setup is unfinished stops that setup, and nobody else's", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  const status = (id: number) => db.rows("staff_lifecycle").find((r) => r.id === id)!.status;
+  const sam = (await submit({ kind: "reinvite", employee_id: SAM, legal_name: "Sam Lee" })).json.record!;
+  const kit = (await submit({ kind: "reinvite", employee_id: KIT, legal_name: "Kit Doe" })).json.record!;
+  assert.equal(status(sam.id), "open");
+  const gone = await at(BEFORE, () => offboardSam());
+  assert.equal(gone.status, 200);
+  assert.equal(status(sam.id), "cancelled");
+  assert.equal(status(gone.json.record!.id), "open");
+  assert.equal(status(kit.id), "open");
+});
+
+test("an offboarding whose setup checklist cannot be stopped is refused and says so", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === "/rest/v1/staff_lifecycle" && req.method === "PATCH")
+      return new Response(JSON.stringify({ message: "timeout" }), { status: 500, headers: { "content-type": "application/json" } });
+    return real(input, init);
+  }) as typeof fetch;
+  const res = await offboardSam({ block_when: "now" });
+  globalThis.fetch = real;
+  assert.equal(res.status, 500);
+  assert.equal(res.json.error, "Their setup checklist could not be stopped: timeout");
+  assert.deepEqual(db.rows("staff_lifecycle"), []);
+  assert.equal(authUser(SAM).ban_duration, undefined);
+});
+
 test("a sign-in block that fails is tried three times, reported each time, then waits for a manager", async () => {
   const { json } = await at(BEFORE, () => offboardSam());
   db.rpc = {}; // revoke_user_sessions is missing
@@ -499,6 +528,16 @@ test("adding a former employee again emails a link, lifts the block and puts the
 });
 
 const addSamBack = () => submit({ kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [] });
+
+test("adding a salaried person back with pay left alone keeps them salaried; a typed rate makes them hourly", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  profile(SAM).pay_type = "salaried";
+  const form = { kind: "onboarding", legal_name: "Sam Lee", email: "sam@example.test", systems: [], pay_type: "hourly" };
+  await submit(form);
+  assert.equal(profile(SAM).pay_type, "salaried");
+  await submit({ ...form, pay_rate: 17 });
+  assert.equal(profile(SAM).pay_type, "hourly");
+});
 
 test("adding someone back before their last day stops the offboarding, so nobody blocks them that night", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
