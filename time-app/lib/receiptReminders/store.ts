@@ -107,6 +107,6 @@ export type ReceiptReminderStore = {
   /** Record a photo before it is sent on. False when it is already recorded. */
   claimFile(fileId: string, reminderId: number): Promise<boolean>;
   settleFile(fileId: string, outcome: "sent" | "unreadable"): Promise<void>;
-  /** Forget a photo that certainly was not sent, so the next tick tries again. */
+  /** Forget a photo whose email failed or got no answer, so the next tick sends it again. */
   dropFile(fileId: string): Promise<void>;
 };

@@ -16,7 +16,8 @@
 // ONCE EACH. A reminder is recorded BEFORE it is posted (unique subject_key). If
 // Slack refuses the post, the record goes and the next tick tries again; if
 // Slack does not answer, the record stays, so a post that may have gone out is
-// never repeated. Photos and follow-ups are claimed the same way.
+// never repeated. Follow-ups are claimed the same way. A photo is recorded before
+// it is emailed too, but an email that fails or gets no answer is sent again.
 //
 // DRY RUN. Everything is read and nothing is posted, emailed or written.
 
