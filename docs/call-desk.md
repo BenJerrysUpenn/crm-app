@@ -459,7 +459,7 @@ One query param per facet, comma-separated values, plus `sort`:
 ```
 
 The URL is the state. It is written with `router.replace` (no scroll, no
-history spam) on every change, so the 30 s refresh, a reload and a link
+history spam) on every change, so a refresh, a reload and a link
 pasted into Slack all land on the same view. Unknown keys and values are
 ignored rather than thrown, so a stale link degrades to a looser filter.
 The status chips (All / Callable now / Needs disposition / …) and the text
