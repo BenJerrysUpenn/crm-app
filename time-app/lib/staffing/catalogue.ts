@@ -18,6 +18,7 @@
 // the auto steps and applies the side effects of ticking one.
 import type { LifecycleStep, Role, WorkerSystem } from "@/lib/types";
 import type { PayType } from "@/lib/payroll/payType";
+import { nyInputToIso } from "@/lib/coverage";
 import { isManagerRole } from "@/lib/roles";
 
 export const SQUARE_TEAM_URL = "https://app.squareup.com/dashboard/team";
@@ -80,11 +81,7 @@ export function stepWait(
 export function endOfWorkday(day: string): Date {
   const next = new Date(`${day}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
-  // 3am there is 07:00 UTC in summer time and 08:00 UTC in winter.
-  next.setUTCHours(7);
-  const hour = next.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
-  if (Number(hour) !== 3) next.setUTCHours(8);
-  return next;
+  return new Date(nyInputToIso(`${next.toISOString().slice(0, 10)}T03:00`)!);
 }
 
 // The part of a step row (LifecycleStep) the catalogue decides; execute.ts
