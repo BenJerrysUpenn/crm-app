@@ -50,6 +50,14 @@ export function stepFinished(s: Pick<LifecycleStep, "status">): boolean {
   return s.status === "done" || s.status === "skipped";
 }
 
+/**
+ * May a manager mark this step "Not needed"? Not final pay: skipping it would
+ * let QuickBooks drop them out of the run that pays them.
+ */
+export function canSkip(s: Pick<LifecycleStep, "key">): boolean {
+  return s.key !== "final_pay";
+}
+
 export type StepWait = { kind: "step"; label: string } | { kind: "time"; until: string } | { kind: "manager" };
 
 /**

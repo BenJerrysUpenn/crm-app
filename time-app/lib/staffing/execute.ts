@@ -29,6 +29,7 @@ import type {
   Profile,
 } from "@/lib/types";
 import {
+  canSkip,
   endOfWorkday,
   inviteSteps,
   offboardingSteps,
@@ -429,8 +430,7 @@ export async function completeManualStep(
   // Only another step holds up a tick; a manager may do a night step early by hand.
   const wait = stepWait(step, rec.steps, new Date());
   if (wait?.kind === "step") return { rec, error: `Do this first: ${wait.label}.` };
-  // Skipping it would let QuickBooks drop them out of the run that pays them.
-  if (input.skipped && key === "final_pay")
+  if (input.skipped && !canSkip(step))
     return { rec, error: "Final pay can't be skipped. If nothing is owed, tick it and say so in the note." };
 
   let result = (input.note ?? "").trim() || null;

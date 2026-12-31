@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LifecycleStep, LifecycleWithSteps, Role } from "@/lib/types";
-import { OFFBOARD_REASONS, stepFinished, stepWait, type StepWait } from "@/lib/staffing/catalogue";
+import { canSkip, OFFBOARD_REASONS, stepFinished, stepWait, type StepWait } from "@/lib/staffing/catalogue";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 
 export type StaffingView =
@@ -482,13 +482,13 @@ function StepRow({
         )}
         {canTick && !finished && !more && (
           <button type="button" onClick={() => setMore(true)} className={`mt-1 ${link}`}>
-            {step.key === "final_pay" ? "Note" : "Note or skip"}
+            {canSkip(step) ? "Note or skip" : "Note"}
           </button>
         )}
         {canTick && !finished && more && (
           <div className="mt-1 flex items-center gap-2">
             <input aria-label={`Note for ${step.label}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note, saved when you tick" className={`${field} !mt-0 text-xs`} />
-            {step.key !== "final_pay" && (
+            {canSkip(step) && (
               <button type="button" onClick={() => onTick({ note, skipped: true })} disabled={busy} className={`shrink-0 ${link}`}>Not needed</button>
             )}
           </div>
