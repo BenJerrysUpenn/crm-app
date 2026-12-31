@@ -13,9 +13,8 @@ describe("GET /texts", () => {
       "Withers Ventures LLC",
       "218 S 40th St, Philadelphia, PA 19104",
       "(445) 285-5019",
-      "about your catering event. How many depends on your event.",
-      "By saving your number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your shifts.",
-      "Message and data rates may apply. Reply STOP to stop.",
+      "<blockquote>By giving us your phone number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your catering event. How many depends on your event. Message and data rates may apply. Reply STOP to stop. You don't have to agree to texts to buy from us.</blockquote>",
+      "<blockquote>By saving your number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your shifts. How many depends on your schedule. Message and data rates may apply. Reply STOP to stop.</blockquote>",
       'href="/privacy"',
     ])
       expect(html).toContain(text);
