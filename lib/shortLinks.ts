@@ -5,8 +5,10 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 // The below-minimum catering decline email (Catering-Manager PR #14) prints
 // links such as benjerryphilly.com/cake/<code>. Those must look like our domain
 // on hover, so they are redirects we own: log a click, then 302 onward.
-// Every other path on the domain 301s to the B&J UPenn page, which is what
-// Squarespace domain forwarding does today and must keep doing after cutover.
+// /texts and /privacy are the two real pages on the domain: middleware.ts lets
+// them through before this module sees the request (PUBLIC_PAGES there).
+// Every other path on the domain 301s to the B&J UPenn page, so a visitor to
+// the bare domain lands on the shop's page.
 //
 // A link may carry a per-deal code: benjerryphilly.com/cake/<code>. The code
 // is minted by Catering-Manager into short_link_codes (supabase/crm/010), one
@@ -24,7 +26,7 @@ export const SHORT_LINKS: Readonly<Record<string, string>> = {
   "uber-eats": "https://www.ubereats.com/store/ben-%26-jerrys-upenn/bq7ih-DhToCTdYzdFGrj-Q",
 };
 
-/** Where every path that is not a slug goes, with a 301. */
+/** Where handleShortLinkRequest sends a path that is not a slug, with a 301. */
 export const SHORT_LINK_FALLBACK = "https://www.benjerry.com/upenn";
 
 const SHORT_LINK_HOSTS: readonly string[] = [

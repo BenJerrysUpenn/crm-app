@@ -63,6 +63,7 @@ describe("everything else stays behind the login", () => {
     ["the cron directory itself", "/api/cron"],
     ["another cron name", "/api/cron/missed-clockins"],
     ["a path under the privacy page", "/privacy/extra"],
+    ["a path under the texts page", "/texts/extra"],
     ["the board", "/"],
   ])("gates %s", async (_label, path) => {
     const response = await middleware(get(path));
@@ -82,9 +83,15 @@ describe("the earlier exemption", () => {
   });
 });
 
-describe("the privacy page", () => {
-  it("opens without the login gate", async () => {
-    const response = await middleware(get("/privacy"));
+describe("the public pages", () => {
+  it.each([
+    ["/privacy", "crm.withers-ventures.com"],
+    ["/texts", "crm.withers-ventures.com"],
+    ["/privacy", "benjerryphilly.com"],
+    ["/texts", "benjerryphilly.com"],
+    ["/texts", "www.benjerryphilly.com"],
+  ])("opens %s on %s without the login gate", async (path, host) => {
+    const response = await middleware(get(path, host));
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(gate.calls).toEqual([]);
