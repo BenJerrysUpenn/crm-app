@@ -262,17 +262,20 @@ test("someone already being offboarded cannot be offboarded twice", async () => 
 test("offboarding someone whose setup is unfinished stops that setup, and nobody else's", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   const status = (id: number) => db.rows("staff_lifecycle").find((r) => r.id === id)!.status;
-  const sam = (await submit({ kind: "reinvite", employee_id: SAM, legal_name: "Sam Lee" })).json.record!;
+  const added = (await addSamBack()).json.record!;
+  const reinvited = (await submit({ kind: "reinvite", employee_id: SAM, legal_name: "Sam Lee" })).json.record!;
   const kit = (await submit({ kind: "reinvite", employee_id: KIT, legal_name: "Kit Doe" })).json.record!;
-  assert.equal(status(sam.id), "open");
+  assert.deepEqual([status(added.id), status(reinvited.id)], ["open", "open"]);
   const gone = await at(BEFORE, () => offboardSam());
   assert.equal(gone.status, 200);
-  assert.equal(status(sam.id), "cancelled");
+  assert.deepEqual([status(added.id), status(reinvited.id)], ["cancelled", "cancelled"]);
   assert.equal(status(gone.json.record!.id), "open");
   assert.equal(status(kit.id), "open");
 });
 
 test("an offboarding whose setup checklist cannot be stopped is refused and says so", async () => {
+  process.env.RESEND_API_KEY = "test-resend-key";
+  await addSamBack();
   const real = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init);
@@ -284,7 +287,7 @@ test("an offboarding whose setup checklist cannot be stopped is refused and says
   globalThis.fetch = real;
   assert.equal(res.status, 500);
   assert.equal(res.json.error, "Their setup checklist could not be stopped: timeout");
-  assert.deepEqual(db.rows("staff_lifecycle"), []);
+  assert.deepEqual(db.rows("staff_lifecycle").map((r) => [r.kind, r.status]), [["onboarding", "open"]]);
   assert.equal(authUser(SAM).ban_duration, undefined);
 });
 
