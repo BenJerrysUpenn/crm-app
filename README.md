@@ -1046,13 +1046,15 @@ command line.
 
 ## Receipt reminders in Slack (droplet command, withers-ventures-home #994)
 Every 5 minutes on bj-box (`bj-receipt-reminders.timer`, withers-ventures-home `droplet/`), asks for
-two things the books need. Mileage, in #event-prep: from each person with `profiles.has_car` who had
-a shift on a booked, completed or marketing event (the Team page's "Has a car" box). Card receipts,
+two things the books need. Mileage, in #event-prep: from each person with `profiles.has_car` (the Team
+page's "Has a car" box) who had a shift on a booked, completed or marketing event, or a hand-placed
+Catering shift covering it. Card receipts,
 in #managers-chat: for the charges in `receipt_charges`, which bj-finance's daily bookkeeping pass
 (`modules/receipt_asks.py`) writes; the holder of the card (`profiles.company_card4`) is asked, else
 every manager on the schedule. A form, ride record or receipt settles an ask; an answer or photo in
 the thread stops its one follow-up, and a photo is emailed to receipts@. The messages are fixed text,
-with no AI. Who and when: `time-app/lib/receiptReminders/plan.ts`; one pass: `run.ts`; the words:
+with no AI. Mileage asks and all follow-ups post between 10am and 9pm New York, card asks between 9am and
+9pm. Who and when: `time-app/lib/receiptReminders/plan.ts`; one pass: `run.ts`; the words:
 `message.ts`; Slack: `slack.ts`; command: `cli.ts`; reads and writes: `lib/receiptRemindersPg.ts`;
 wiring: `scripts/receipt-reminders.ts`.
 
