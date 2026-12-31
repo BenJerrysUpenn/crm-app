@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       if (!id) return NextResponse.json({ error: "Pick the person" }, { status: 400 });
       const { data: u } = await admin.auth.admin.getUserById(id);
       if (!u.user) return NextResponse.json({ error: "No such team member" }, { status: 400 });
-      const refusal = await targetRefusal(admin, id, actor);
+      const refusal = await targetRefusal(admin, id, me);
       if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
       existing = { id, email: u.user.email ?? null };
     }
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const employee_id = parseUuid(body, "employee_id");
     let lookup: { name: string; email: string | null; role: Role } | null = null;
     if (employee_id) {
-      const refusal = await targetRefusal(admin, employee_id, actor);
+      const refusal = await targetRefusal(admin, employee_id, me);
       if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
       const { data: prof } = await admin
         .from("profiles")

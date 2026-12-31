@@ -277,13 +277,13 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
   }),
 };
 
-// Why `actor` may not act on the person this record is about, or null. A
+// Why `me` may not act on the person this record is about, or null. A
 // record with no person yet (an invite before it is sent) has nobody to
 // protect; inviteTeamMember checks the email itself.
 export async function targetRefusal(
   admin: SupabaseClient,
   employee_id: string | null,
-  actor: Pick<Actor, "me">,
+  me: Profile,
 ): Promise<string | null> {
   if (!employee_id) return null;
   const { data: target, error } = await admin
@@ -292,7 +292,7 @@ export async function targetRefusal(
     .eq("id", employee_id)
     .maybeSingle();
   if (error) return error.message;
-  return canEditProfile(actor.me, target) ? null : OWNER_ONLY_EDIT;
+  return canEditProfile(me, target) ? null : OWNER_ONLY_EDIT;
 }
 
 async function setStep(
@@ -315,7 +315,7 @@ async function runReadySteps(
   actor: Actor | null,
   now: Date,
 ): Promise<string[]> {
-  const refused = actor && (await targetRefusal(admin, rec.employee_id, actor));
+  const refused = actor && (await targetRefusal(admin, rec.employee_id, actor.me));
   const failures: string[] = [];
   for (const step of rec.steps) {
     if (step.mode !== "auto" || stepFinished(step) || stepWait(step, rec.steps, now)) continue;
@@ -367,7 +367,7 @@ export async function releaseStep(
   const rec = await loadLifecycle(admin, id);
   const step = rec?.steps.find((s) => s.key === key);
   if (rec?.status === "open" && step?.payload.hold) {
-    const refused = await targetRefusal(admin, rec.employee_id, actor);
+    const refused = await targetRefusal(admin, rec.employee_id, actor.me);
     if (refused) return { rec, error: refused };
     await setStep(admin, step, { payload: { ...step.payload, hold: false } });
   }
@@ -437,7 +437,7 @@ export async function completeManualStep(
   const step = rec.steps.find((s) => s.key === key);
   if (!step) return { rec, error: "No such step" };
   if (step.mode === "auto") return { rec, error: "That step runs automatically; use Run" };
-  const refused = await targetRefusal(admin, rec.employee_id, actor);
+  const refused = await targetRefusal(admin, rec.employee_id, actor.me);
   if (refused) return { rec, error: refused };
   // Only another step holds up a tick; a manager may do a night step early by hand.
   const wait = stepWait(step, rec.steps, new Date());
@@ -488,7 +488,7 @@ export async function reopenStep(
   const admin = createAdminClient();
   const rec = await loadLifecycle(admin, id);
   if (!rec) return { rec: null, error: "No such record" };
-  const refused = await targetRefusal(admin, rec.employee_id, { me });
+  const refused = await targetRefusal(admin, rec.employee_id, me);
   if (refused) return { rec, error: refused };
   const step = rec.steps.find((s) => s.key === key);
   if (!step) return { rec, error: "No such step" };
@@ -520,7 +520,7 @@ export async function setLifecycleStatus(
   const rec = await loadLifecycle(admin, id);
   if (!rec) return { rec: null, error: "No such record" };
   // The five-minute check runs an open offboarding without asking who opened it.
-  const refused = await targetRefusal(admin, rec.employee_id, { me });
+  const refused = await targetRefusal(admin, rec.employee_id, me);
   if (refused) return { rec, error: refused };
   orThrow(
     await admin.from("staff_lifecycle").update({ status, completed_at: null }).eq("id", id),
