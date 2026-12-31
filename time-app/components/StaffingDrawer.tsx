@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LifecycleStep, LifecycleWithSteps, Role } from "@/lib/types";
-import { canSkip, OFFBOARD_REASONS, stepFinished, stepWait, type StepWait } from "@/lib/staffing/catalogue";
+import { BLOCK_WHEN, canSkip, OFFBOARD_REASONS, stepFinished, stepWait, type BlockWhen, type StepWait } from "@/lib/staffing/catalogue";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { assignableRoles, isOwnerRole } from "@/lib/roles";
 
@@ -21,6 +21,12 @@ const ROLE_LABELS: Record<Role, string> = {
   employee: "Employee",
   manager: "Manager",
   owner: "Owner",
+};
+
+const BLOCK_WHEN_LABELS: Record<BlockWhen, string> = {
+  last_day: "The night of their last day",
+  now: "Now",
+  hold: "Not yet, I’ll do it from the checklist",
 };
 
 const field =
@@ -268,9 +274,7 @@ function OffboardForm({
           <Label text="Note" hint="optional"><input name="reason_note" autoComplete="off" className={field} /></Label>
           <Label text="Block their sign-in">
             <select name="block_when" className={field}>
-              <option value="last_day">The night of their last day</option>
-              <option value="now">Now</option>
-              <option value="hold">Not yet, I&rsquo;ll do it from the checklist</option>
+              {BLOCK_WHEN.map((w) => <option key={w} value={w}>{BLOCK_WHEN_LABELS[w]}</option>)}
             </select>
           </Label>
           <p className="text-xs text-slate-500">
