@@ -43,8 +43,10 @@ export type RunDeps = {
   slack: ReceiptSlack;
   /** Emails one photo to receipts@. */
   sendPhoto: (photo: ReceiptPhoto) => Promise<void>;
-  /** Events and charges before this day (YYYY-MM-DD) are never asked about. */
+  /** Events before this day (YYYY-MM-DD) are never asked about. */
   since: string;
+  /** Charges before this day are never asked about; with no day, no charge is. */
+  cardsSince?: string;
   eventChannel?: string;
   managersChannel?: string;
   dryRun?: boolean;
@@ -232,9 +234,10 @@ export async function runReceiptReminders(deps: RunDeps): Promise<RunResult> {
       }
     });
 
-  if (cardHours(now))
+  const { cardsSince } = deps;
+  if (cardsSince && cardHours(now))
     await attempt("card charges", async () => {
-      const charges = await store.newCharges(deps.since);
+      const charges = await store.newCharges(cardsSince);
       if (charges.length === 0) return;
       const asks = cardAsks(charges, await store.cardPeople());
       const reached = asks.reduce((n, a) => n + a.charges.length, 0);

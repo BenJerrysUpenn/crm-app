@@ -5,7 +5,9 @@
 //
 // Usage: receipt-reminders [--dry-run [--at <ISO instant>]]
 //   DATABASE_URL              Postgres DSN for the Supabase project (required)
-//   RECEIPT_REMINDERS_SINCE   YYYY-MM-DD; nothing before it is asked about (required)
+//   RECEIPT_REMINDERS_SINCE   YYYY-MM-DD; no event before it is asked about (required)
+//   RECEIPT_REMINDERS_CARDS_SINCE
+//                             the same for card charges; unset, none is asked about
 //   RECEIPT_REMINDERS_FROM    the address photos are emailed from
 //   RECEIPT_REMINDERS_EVENT_CHANNEL, RECEIPT_REMINDERS_MANAGERS_CHANNEL
 //                             move a channel
@@ -43,6 +45,7 @@ export type ReceiptReminderCliDeps = {
 };
 
 const TAG = "[receipt-reminders]";
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const USAGE = "usage: receipt-reminders [--dry-run [--at <ISO instant>]]  (DATABASE_URL and RECEIPT_REMINDERS_SINCE must be set)";
 
 export async function runReceiptReminderCli(argv: string[], deps: ReceiptReminderCliDeps): Promise<number> {
@@ -62,7 +65,9 @@ export async function runReceiptReminderCli(argv: string[], deps: ReceiptReminde
   const dsn = env("DATABASE_URL");
   if (!dsn) return usage("DATABASE_URL is not set");
   const since = env("RECEIPT_REMINDERS_SINCE");
-  if (!since || !/^\d{4}-\d{2}-\d{2}$/.test(since)) return usage("RECEIPT_REMINDERS_SINCE is not a day");
+  if (!since || !DAY.test(since)) return usage("RECEIPT_REMINDERS_SINCE is not a day");
+  const cardsSince = env("RECEIPT_REMINDERS_CARDS_SINCE");
+  if (cardsSince && !DAY.test(cardsSince)) return usage("RECEIPT_REMINDERS_CARDS_SINCE is not a day");
 
   let result: RunResult | null;
   try {
@@ -74,6 +79,7 @@ export async function runReceiptReminderCli(argv: string[], deps: ReceiptReminde
         store,
         slack: deps.slackFor(token),
         since,
+        cardsSince,
         dryRun,
         eventChannel: env("RECEIPT_REMINDERS_EVENT_CHANNEL"),
         managersChannel: env("RECEIPT_REMINDERS_MANAGERS_CHANNEL"),

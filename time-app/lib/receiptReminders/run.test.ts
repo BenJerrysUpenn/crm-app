@@ -7,6 +7,7 @@
 //     with nothing said in Slack.
 //   * A charge waiting on a receipt is asked about in #managers-chat when it
 //     appears: its card holder, else the managers.
+//   * Card charges have their own start day; with none set, only mileage is asked.
 //   * One follow-up at 10am the next day, unless it is settled or answered.
 //   * A photo in the thread goes to receipts@ once.
 //   * Slack refusing or not answering never posts twice.
@@ -89,7 +90,7 @@ const posts = () => msgs.filter((m) => m.bot_id);
 async function tick(day: string, hhmm: string, argv: string[] = [], env: Record<string, string> = {}): Promise<number> {
   clock = Date.parse(est(day, hhmm));
   return runReceiptReminderCli(argv, {
-    env: { DATABASE_URL: "postgres://x", RECEIPT_REMINDERS_SINCE: "2027-01-01", RECEIPT_REMINDERS_FROM: "bot@example.test", ...env },
+    env: { DATABASE_URL: "postgres://x", RECEIPT_REMINDERS_SINCE: "2027-01-01", RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-01", RECEIPT_REMINDERS_FROM: "bot@example.test", ...env },
     now: () => new Date(clock),
     openStore: async (_dsn, fn) => fn(db, { secret: async () => "xoxb-test" }),
     slackFor: receiptSlack,
@@ -340,6 +341,23 @@ test("a charge made before the start day is not asked about", async () => {
   await tick("2027-01-03", "09:00");
   assert.equal(posts().length, 1);
   assert.match(posts()[0].text, /this card charge:\n• Fri, Jan 1: Big Store,/);
+});
+
+test("card charges wait for their own start day; mileage does not", async () => {
+  db.crew = [crew()];
+  db.charges = [charge("a")];
+  assert.equal(await tick("2027-01-17", "18:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "" }), 0);
+  assert.deepEqual(posts().map((p) => p.channel), [EVENT_PREP]);
+  await tick("2027-01-18", "10:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-18" });
+  assert.equal(posts().filter((p) => p.channel === MANAGERS).length, 0);
+  await tick("2027-01-18", "10:05", [], { RECEIPT_REMINDERS_CARDS_SINCE: "2027-01-17" });
+  assert.equal(posts().filter((p) => p.channel === MANAGERS).length, 1);
+});
+
+test("a card start day that is not a day stops the run", async () => {
+  assert.equal(await tick("2027-01-18", "10:00", [], { RECEIPT_REMINDERS_CARDS_SINCE: "soon" }), 2);
+  assert.match(err.join("\n"), /RECEIPT_REMINDERS_CARDS_SINCE is not a day/);
+  assert.equal(posts().length, 0);
 });
 
 test("a card holder who is not a manager is not asked about a card in nobody's name", async () => {
