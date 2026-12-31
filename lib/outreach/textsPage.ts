@@ -1,8 +1,9 @@
 // The page that says who we text and how people agree to it
 // (withers-ventures-home #986, app/texts/route.ts). US carriers read it before
 // they let our Quo number send texts, and our texts and forms can link to it.
-// Styled like the privacy page (privacyPage.ts). It makes promises to the
-// people we text, so do not reword it without the owner.
+// Styled like the privacy page (privacyPage.ts). The owner approved the
+// wording on 2026-12-31; it makes promises to the people we text, so do not
+// reword it without them.
 
 export const TEXTS_HTML = `<!doctype html>
 <html lang="en">
@@ -27,8 +28,10 @@ export const TEXTS_HTML = `<!doctype html>
 <h1>Texts from Ben &amp; Jerry's Philadelphia</h1>
 <p>We are Withers Ventures LLC, the owner of the Ben &amp; Jerry's scoop shop at 218 S 40th St, Philadelphia, PA 19104. We sell ice cream in the shop and cater events around Philadelphia.</p>
 <p><b>Who we text:</b> catering customers, about an event they asked us about or booked, and our own staff, about their shifts. We don't send ads by text.</p>
-<p><b>How you agree:</b> you text us first, you tell us we can text you when you give us your number for a catering event, or, if you work here, you save your number in our staff app. What you agree to:</p>
-<blockquote>By giving us your phone number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your catering event or your shifts. How many depends on your event or schedule. Message and data rates may apply. Reply STOP to stop. You don't have to agree to texts to buy from us.</blockquote>
+<p><b>Customers:</b> you agree when you text us first, or when you give us your number for a catering event and tell us we can text you. What you agree to:</p>
+<blockquote>By giving us your phone number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your catering event. How many depends on your event. Message and data rates may apply. Reply STOP to stop. You don't have to agree to texts to buy from us.</blockquote>
+<p><b>Staff:</b> you agree when you save your number in our staff app. What you agree to:</p>
+<blockquote>By saving your number, you agree to get texts from Ben &amp; Jerry's Philadelphia (Withers Ventures LLC) about your shifts. How many depends on your schedule. Message and data rates may apply. Reply STOP to stop.</blockquote>
 <p><b>To stop:</b> reply STOP to any text. Reply START to get them again.</p>
 <p><b>Your number:</b> we don't sell it, and we don't share it, or the fact that you agreed to texts, with anyone for their marketing. More in our <a href="/privacy">privacy page</a>.</p>
 <p><b>Questions:</b> call or text <a href="tel:+14452855019">(445) 285-5019</a> or write to <a href="mailto:catering@benjerryphilly.com">catering@benjerryphilly.com</a>.</p>

@@ -13,7 +13,8 @@ describe("GET /texts", () => {
       "Withers Ventures LLC",
       "218 S 40th St, Philadelphia, PA 19104",
       "(445) 285-5019",
-      "By giving us your phone number, you agree to get texts",
+      "about your catering event. How many depends on your event.",
+      "about your shifts. How many depends on your schedule.",
       "Message and data rates may apply. Reply STOP to stop.",
       'href="/privacy"',
     ])
