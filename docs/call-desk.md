@@ -355,6 +355,12 @@ do-not-call request outlives every relationship and every mis-tap.
 Route handlers set `export const dynamic = "force-dynamic"`. Errors:
 `{ error: string }` with a real status code.
 
+**When the queue loads.** On open, on return to the tab, on Refresh, and after a saved or
+removed outcome, a reopen, a new deal or a recording made on the page. Never on a timer: the
+whole list is over 1 MB, which counts against the database's monthly transfer. A change made
+elsewhere shows at the next load. Calling hours are judged by the page's own 30-second clock,
+which makes no request.
+
 ## Dispositions
 
 `no_answer`, `voicemail`, `spoke`, `interested`, `lost`, `do_not_call`.
@@ -459,7 +465,7 @@ One query param per facet, comma-separated values, plus `sort`:
 ```
 
 The URL is the state. It is written with `router.replace` (no scroll, no
-history spam) on every change, so the 30 s refresh, a reload and a link
+history spam) on every change, so a refresh, a reload and a link
 pasted into Slack all land on the same view. Unknown keys and values are
 ignored rather than thrown, so a stale link degrades to a looser filter.
 The status chips (All / Callable now / Needs disposition / …) and the text
