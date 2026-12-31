@@ -29,8 +29,9 @@ import { writeFollowup, writePost, type Addressee, type Occasion, type Written }
 import type { AskClaude } from "../cashCount/claudeCli";
 import { headerOf, type MailReader } from "./mail";
 import { orderMailQuery, parseOloOrderEmail, type CakeOrder, type ParseEmail } from "./oloEmail";
-import type { SlackClient, SlackUser } from "./slack";
-import type { CakeOrderStore, OrderRow, Person } from "./store";
+import type { SlackClient } from "./slack";
+import type { CakeOrderStore, OrderRow } from "./store";
+import { PeopleResolver } from "../slackPeople";
 
 export const DEFAULT_CHANNEL = "C0B5QDB7RH8"; // #cake-orders-and-ideas
 /** Order emails this many days old or newer are read on every tick. */
@@ -334,80 +335,4 @@ async function loadPunches(store: CakeOrderStore, earliest: number, now: number)
     store.shiftTypes(),
   ]);
   return { shifts, entries, inStoreByName: new Map(types.map((t) => [t.name, t.in_store !== false])) };
-}
-
-// ---- staff to Slack users ------------------------------------------------------
-// As the cash count reminders match them (lib/cashCount/run.ts PeopleResolver).
-
-type Resolved = Addressee & { slackId: string };
-
-const norm = (s: string | null | undefined) => (s ?? "").normalize("NFKD").replace(/\s+/g, " ").trim().toLowerCase();
-
-/** How someone is named when they are not matched to a Slack user. */
-const shownName = (p: Person | undefined) => p?.preferred_name?.trim() || p?.full_name?.trim() || "Team";
-
-/**
- * Matches staff to Slack users: by the email they sign in to the time app
- * with (users.lookupByEmail), else by name when exactly one Slack member has
- * that full name or display name. Someone who matches neither is addressed by
- * name, without a mention.
- */
-class PeopleResolver {
-  private directory: SlackUser[] | null | undefined;
-  private store: CakeOrderStore;
-  private slack: SlackClient;
-  constructor(store: CakeOrderStore, slack: SlackClient) {
-    this.store = store;
-    this.slack = slack;
-  }
-
-  /** Names and sign-in emails. A failed read leaves everyone unnamed rather than holding up the post. */
-  private async names(ids: string[]): Promise<Map<string, Person>> {
-    try {
-      return new Map((await this.store.people(ids)).map((p) => [p.id, p]));
-    } catch {
-      return new Map();
-    }
-  }
-
-  private async users(): Promise<SlackUser[]> {
-    if (this.directory !== undefined) return this.directory ?? [];
-    try {
-      const got = await this.slack.users();
-      this.directory = got.ok ? got.value : null;
-    } catch {
-      this.directory = null;
-    }
-    return this.directory ?? [];
-  }
-
-  async forProfiles(ids: string[]): Promise<Resolved[]> {
-    const names = await this.names(ids);
-    const out: Resolved[] = [];
-    for (const id of ids) {
-      const p = names.get(id);
-      let slackId = "";
-      const email = p?.email;
-      if (email) {
-        try {
-          const got = await this.slack.userByEmail(email);
-          if (got.ok && !got.value.deleted) slackId = got.value.id;
-        } catch {
-          /* fall through to the name match */
-        }
-      }
-      if (!slackId) {
-        const wanted = [norm(p?.full_name), norm(p?.preferred_name)].filter(Boolean);
-        const hits = (await this.users()).filter(
-          (u) =>
-            !u.deleted &&
-            !u.is_bot &&
-            [u.real_name, u.profile?.real_name, u.profile?.display_name].some((n) => n && wanted.includes(norm(n))),
-        );
-        if (hits.length === 1) slackId = hits[0].id;
-      }
-      out.push({ slackId, token: slackId ? `<@${slackId}>` : shownName(p) });
-    }
-    return out;
-  }
 }

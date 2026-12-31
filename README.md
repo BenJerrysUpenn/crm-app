@@ -1044,6 +1044,44 @@ mailbox, Slack, migration 54 missing, or a failed step; each printed), 2 = bad a
 `DATABASE_URL` or `CAKE_ORDERS_ORDER_ADDRESS`. No token or password is ever printed or put on a
 command line.
 
+## Receipt reminders in Slack (droplet command, withers-ventures-home #994)
+Every 5 minutes on bj-box (`bj-receipt-reminders.timer`, withers-ventures-home `droplet/`), asks for
+two things the books need. Mileage, in #event-prep: from each person with `profiles.has_car` (the Team
+page's "Has a car" box) who had a shift on a booked, completed or marketing event, or a hand-placed
+Catering shift covering it. Card receipts,
+in #managers-chat: for the charges in `receipt_charges`, which bj-finance's daily bookkeeping pass
+(`modules/receipt_asks.py`) writes; the holder of the card (`profiles.company_card4`) is asked, else
+every manager on the schedule. A form, ride record or receipt settles an ask; an answer or photo in
+the thread stops its one follow-up, and a photo is emailed to receipts@. The messages are fixed text,
+with no AI. Mileage asks and all follow-ups post between 10am and 9pm New York, card asks between 9am and
+9pm. Who and when: `time-app/lib/receiptReminders/plan.ts`; one pass: `run.ts`; the words:
+`message.ts`; Slack: `slack.ts`; command: `cli.ts`; reads and writes: `lib/receiptRemindersPg.ts`;
+wiring: `scripts/receipt-reminders.ts`.
+
+Each ask is recorded in `receipt_reminders` (migration 67) BEFORE it is posted, so it goes out once;
+a Slack refusal removes the record so the next tick retries, and no answer at all keeps it. Apply
+`time-app/supabase/migration_67.sql` by hand in the Supabase SQL editor, after migration 66
+(`_verify.sql` and `_down.sql` beside it). Before it, the command posts nothing and exits 1.
+`tests/receiptRemindersPg.test.ts` runs the Postgres store and is skipped unless
+`RECEIPT_REMINDERS_TEST_DSN` names a disposable migrated database.
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | Postgres DSN for the Supabase project. Required |
+| `RECEIPT_REMINDERS_SINCE` | `YYYY-MM-DD`; no event or charge before this day is asked about. Required |
+| Vault `slack_receipts_bot_token` | The "Receipts" Slack app's bot token, read at run time. Required |
+| `OUTREACH_GMAIL_CLIENT_ID`, `OUTREACH_GMAIL_CLIENT_SECRET`, `OUTREACH_GMAIL_REFRESH_TOKEN` | Gmail API credentials, to email photos |
+| `RECEIPT_REMINDERS_FROM` | Optional: the From address on emailed photos |
+| `RECEIPT_REMINDERS_EVENT_CHANNEL`, `RECEIPT_REMINDERS_MANAGERS_CHANNEL` | Optional: move a channel |
+
+```
+npm run receipt-reminders -- --dry-run   # prints what it would post; posts, emails and writes nothing
+npm run receipt-reminders                # posts what is due
+```
+`--dry-run --at <ISO instant>` shows what it would do at that moment. Exit 0 = ran, 1 = a failure
+(database, Vault, Slack, email, migration 67 missing, a charge nobody can be asked about, or a failed
+step; each printed), 2 = bad argument, or `DATABASE_URL` or `RECEIPT_REMINDERS_SINCE` missing.
+
 ## Schedule coverage reminder (droplet command)
 Every day at noon ET, emails the owners, and any manager opted in, every staffed store hour (open hours
 plus the open-up and close-down minutes on the Targets tab) and every booked

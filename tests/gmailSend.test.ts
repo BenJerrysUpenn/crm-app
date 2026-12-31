@@ -84,6 +84,42 @@ describe("gmailApiSender", () => {
     expect(decodeRaw(calls[1])).not.toContain("From:");
   });
 
+  it("sends an attachment as the message itself, which Gmail takes at a photo's size", async () => {
+    const { calls, fetchFn } = fakeFetch([
+      { status: 200, body: { access_token: "a" } },
+      { status: 200, body: { id: "m" } },
+    ]);
+    const bytes = new Uint8Array(200).map((_, i) => i);
+    await gmailApiSender(ENV, fetchFn)({
+      to: ["x@example.test"],
+      subject: "Receipt photo",
+      body: "From Ana.\n",
+      attachment: { filename: 'slip "1"\r\n.jpg', mimetype: "image/jpeg", bytes },
+    });
+    expect(calls[1].url).toBe("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media");
+    expect((calls[1].init.headers as Record<string, string>)["Content-Type"]).toBe("message/rfc822");
+    const raw = Buffer.from(calls[1].init.body as Uint8Array).toString("utf8");
+    const [, text, file] = raw.split("--=_receipt_photo\r\n");
+    expect(Buffer.from(text.split("\r\n\r\n")[1], "base64").toString("utf8")).toBe("From Ana.\n");
+    expect(file).toContain('Content-Disposition: attachment; filename="slip _1___.jpg"\r\n');
+    expect(file).toContain("Content-Type: image/jpeg\r\n");
+    expect(new Uint8Array(Buffer.from(file.split("\r\n\r\n")[1].split("--")[0], "base64"))).toEqual(bytes);
+  });
+
+  it("never lets an odd file type into the headers", async () => {
+    const { calls, fetchFn } = fakeFetch([
+      { status: 200, body: { access_token: "a" } },
+      { status: 200, body: { id: "m" } },
+    ]);
+    await gmailApiSender(ENV, fetchFn)({
+      to: ["x@example.test"], subject: "s", body: "b",
+      attachment: { filename: "a", mimetype: "image/x\r\nBcc: y@example.test", bytes: new Uint8Array([1]) },
+    });
+    const raw = Buffer.from(calls[1].init.body as Uint8Array).toString("utf8");
+    expect(raw).toContain("Content-Type: application/octet-stream\r\n");
+    expect(raw).not.toContain("Bcc:");
+  });
+
   it("fails on a missing credential without calling Google", async () => {
     const { calls, fetchFn } = fakeFetch([]);
     const send = gmailApiSender({ ...ENV, OUTREACH_GMAIL_REFRESH_TOKEN: "" }, fetchFn);

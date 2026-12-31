@@ -29,6 +29,11 @@ export type Profile = {
   // scheduled. Set by a manager (bj-finance #692, ruled 2026-10-15). Optional
   // because the column arrives in migration 45.
   is_overhead?: boolean;
+  // Has a car they drive to catering events, so they are asked for a mileage
+  // form after one (lib/receiptReminders/). Set by a manager on the Team page;
+  // null = not known, not asked. Optional because the column arrives in
+  // migration 67; undefined means the column is not there yet.
+  has_car?: boolean | null;
   notif_prefs: Record<string, boolean> | null;
   // Staffing forms (lib/staffing/). Optional because the columns arrive in
   // migration 44; undefined means the column is not there yet. qbo_employee_id

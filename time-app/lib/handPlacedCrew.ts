@@ -3,8 +3,9 @@ import { addDays, nyWallClock, parseTime } from "./coverage";
 // Crew a manager placed by hand: a published Catering shift with a person and
 // no deal_id. This is the one rule for whether such a shift covers a catering
 // event. The noon reminder (root lib/coverageReminder.ts), the shift reconciler
-// (root lib/cateringShifts.ts) and the schedule's Catering event selector
-// (lib/scheduleEvents.ts) all judge through it, so they cannot disagree.
+// (root lib/cateringShifts.ts), the schedule's Catering event selector
+// (lib/scheduleEvents.ts) and the receipt reminders
+// (lib/receiptReminders/plan.ts) all judge through it, so they cannot disagree.
 //
 // It lives here because shared rules are reached one way in this repo: the root
 // app imports from time-app/lib by relative path, as lib/coverageReminder.ts

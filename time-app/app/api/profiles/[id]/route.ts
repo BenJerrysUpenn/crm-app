@@ -19,6 +19,7 @@ const EDITABLE = [
   "qbo_employee_id",
   "pay_type",
   "archived_at",
+  "has_car",
 ] as const;
 
 export async function PATCH(
@@ -80,6 +81,9 @@ export async function PATCH(
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     patch.pay_type = parsed.value;
   }
+
+  if ("has_car" in patch && typeof patch.has_car !== "boolean")
+    return NextResponse.json({ error: "Has a car must be yes or no." }, { status: 400 });
 
   // Archive (migration 32). true stamps the server's time and takes the person
   // off the schedule in the same update; null unarchives and leaves active as

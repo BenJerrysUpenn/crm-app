@@ -414,6 +414,41 @@ The job reads the mailbox with the Gmail login already in Vault and changes
 nothing in it. To stop it, ask for the `bj-cake-order-reminders.timer` kill
 switch on bj-box.
 
+### Receipt reminders in Slack
+
+A job on bj-box asks staff for two things, in fixed words
+(`lib/receiptReminders/message.ts`):
+
+- **Mileage, in #event-prep.** An hour after a catering event ends (10am the next
+  day if that is past 9pm), whoever had a shift on it, or a Catering shift
+  covering it, and has a car is asked for
+  their mileage. Tick **Has a car** on the Team page for anyone who should be asked.
+  Two events in one day are one ask.
+- **Card receipts, in #managers-chat.** When a charge on a manager's card reaches
+  the books without its receipt, the person whose card it is gets asked, between
+  9am and 9pm. A charge on a card in nobody's name asks every manager.
+
+Sending in the form, a ride record or the receipt ends it, whether or not anyone
+answers in Slack. A photo posted in the thread is sent on to receipts@. An ask
+with nothing sent in and no answer in its thread gets one follow-up at 10am the
+next day; after 3 days it is on the missing-receipts email.
+
+What you do, once:
+
+1. In Supabase, **SQL Editor**, run `supabase/migration_67.sql` (after
+   `migration_66.sql`). Until then the **Has a car** box is greyed out.
+2. Create the "Receipts" Slack app (scopes `chat:write`, `channels:history`,
+   `files:read`, `users:read`, `users:read.email`) and save its bot token to
+   Supabase Vault as `slack_receipts_bot_token`.
+3. In Slack, send `/invite @Receipts` in #event-prep and in #managers-chat.
+4. For a card in someone's name, have its last 4 digits set as
+   `profiles.company_card4`.
+5. Read the messages in `lib/receiptReminders/message.ts`. Once you approve
+   them, ask for `bj-receipt-reminders.timer` to be turned on in bj-box. Nothing
+   posts before that.
+
+To stop it, ask for the `bj-receipt-reminders.timer` kill switch on bj-box.
+
 ---
 
 ## Part 8: The missed-clock-in checker

@@ -181,6 +181,8 @@ documentation_map:
     docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["time-app/lib/cakeOrders/**", "time-app/lib/testing/cakeOrderStore.ts", "time-app/supabase/migration_54*.sql", "lib/cakeOrdersPg.ts", "scripts/cake-order-reminders.ts"]
     docs: [README.md, time-app/SETUP-GUIDE.md]
+  - paths: ["time-app/lib/receiptReminders/**", "time-app/lib/testing/receiptReminderStore.ts", "time-app/supabase/migration_67*.sql", "lib/receiptRemindersPg.ts", "scripts/receipt-reminders.ts", "tests/receiptRemindersPg.test.ts"]
+    docs: [README.md, time-app/SETUP-GUIDE.md]
   - paths: ["lib/dateFormat.ts", "lib/boomerang.ts", "components/MessageTimeline.tsx", "lib/callLog.ts", "app/api/deals/*/calls/**"]
     docs: [README.md]
   - paths: ["lib/eventChange.ts", "app/api/deals/*/event-change/**", "components/EventChangeDialog.tsx"]
