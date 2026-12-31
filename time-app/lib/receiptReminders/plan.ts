@@ -10,10 +10,9 @@
 // All clock times are New York.
 
 import { addDays, nyWallClock } from "../coverage";
-import { nyInstant } from "../cashCount/plan";
+import { MIN, nyInstant } from "../cashCount/plan";
 import type { CardPerson, ChargeRow, CrewRow, EventForm } from "./store";
 
-export const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const MORNING = 10 * 60;
 const CARD_FROM = 9 * 60;
@@ -58,7 +57,7 @@ function inWakingHours(at: number): number {
   return at;
 }
 
-export function joinNames(names: string[]): string {
+function joinNames(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 

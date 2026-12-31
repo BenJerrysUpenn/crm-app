@@ -5,13 +5,13 @@ import { RECEIPTS_TO } from "../receiptsAddress";
 import { joinTokens, type Addressee } from "../cashCount/message";
 import type { ChargeRow } from "./store";
 
-export const FORM_URL = "https://time.withers-ventures.com/reimbursements";
+const FORM_URL = "https://time.withers-ventures.com/reimbursements";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** "Thu, Dec 17" from "2026-12-17". */
 const dayText = (date: string) => WEEKDAY.format(new Date(`${date}T00:00:00Z`));
 /** Slack reads &, < and > as markup. */
-export const plain = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const plain = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 
