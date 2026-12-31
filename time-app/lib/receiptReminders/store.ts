@@ -39,6 +39,12 @@ export type ChargeRow = {
   reminder_id: number | null;
 };
 
+/** One person's mileage form or ride record for one deal. */
+export type EventForm = { deal_id: number; profile_id: string };
+
+/** Someone a card charge can be asked of: a card holder, or a manager on the schedule. */
+export type CardPerson = { id: string; company_card4: string | null; manager: boolean };
+
 /** What a reminder is recorded with before it is posted. */
 export type NewReminder = {
   kind: Kind;
@@ -71,7 +77,7 @@ export type ReceiptReminderStore = {
   /** The crews, with a car and on the schedule, of booked and finished events in [from, to]. */
   crews(from: string, to: string): Promise<CrewRow[]>;
   /** Who has filed a mileage form or a ride record for these deals. */
-  forms(dealIds: number[]): Promise<{ deal_id: number; profile_id: string }[]>;
+  forms(dealIds: number[]): Promise<EventForm[]>;
   /** Which of these subject keys already have a reminder. */
   asked(subjectKeys: string[]): Promise<string[]>;
   /** The charges these reminders asked about. */
@@ -79,7 +85,7 @@ export type ReceiptReminderStore = {
   /** Charges still waiting, made on `since` or later, that nobody has been asked about, oldest first. */
   newCharges(since: string): Promise<ChargeRow[]>;
   /** Who holds each card, and the managers on the schedule. */
-  cardPeople(): Promise<{ id: string; company_card4: string | null; manager: boolean }[]>;
+  cardPeople(): Promise<CardPerson[]>;
   people(ids: string[]): Promise<Person[]>;
   /**
    * Record a reminder before it is posted, and tie its charges to it, in one

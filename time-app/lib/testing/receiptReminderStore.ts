@@ -4,7 +4,7 @@
 // reminder, a follow-up claimed only while it is null, a photo recorded once.
 // tests/receiptRemindersPg.test.ts at the crm-app root runs the real one.
 
-import type { ChargeRow, CrewRow, Person, ReceiptReminderStore, ReminderRow, Reply } from "../receiptReminders/store.ts";
+import type { CardPerson, ChargeRow, CrewRow, EventForm, Person, ReceiptReminderStore, ReminderRow, Reply } from "../receiptReminders/store.ts";
 
 export type StoredReminder = ReminderRow & Partial<Omit<Reply, "replied_at">> & { followup_ts: string | null; closed_how: string | null };
 
@@ -13,9 +13,9 @@ export type MemoryReceiptReminderStore = ReceiptReminderStore & {
   /** What the clock says when a row is claimed. */
   clock: () => number;
   crew: CrewRow[];
-  filed: { deal_id: number; profile_id: string }[];
+  filed: EventForm[];
   charges: ChargeRow[];
-  holders: { id: string; company_card4: string | null; manager: boolean }[];
+  holders: CardPerson[];
   persons: Person[];
   rows: StoredReminder[];
   photos: Map<string, "sending" | "sent" | "unreadable">;

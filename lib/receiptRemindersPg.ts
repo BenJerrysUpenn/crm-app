@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import type { ChargeRow, CrewRow, Person, ReceiptReminderStore, ReminderRow } from "../time-app/lib/receiptReminders/store";
+import type { CardPerson, ChargeRow, CrewRow, EventForm, Person, ReceiptReminderStore, ReminderRow } from "../time-app/lib/receiptReminders/store";
 import type { OpenReceiptReminderStore } from "../time-app/lib/receiptReminders/cli";
 
 // The direct-Postgres store for the receipt reminders (withers-ventures-home
@@ -53,7 +53,7 @@ export function pgReceiptReminderStore(sql: postgres.Sql): ReceiptReminderStore 
     async forms(dealIds) {
       if (dealIds.length === 0) return [];
       const ids = sql.array(dealIds.map(String));
-      return jsonRows<{ deal_id: number; profile_id: string }>(sql`
+      return jsonRows<EventForm>(sql`
         select to_json(f) as row from (
           select deal_id, profile_id from public.travel_reimbursements where deal_id = any(${ids}::bigint[])
           union
@@ -88,7 +88,7 @@ export function pgReceiptReminderStore(sql: postgres.Sql): ReceiptReminderStore 
         ) c`),
 
     cardPeople: () =>
-      jsonRows<{ id: string; company_card4: string | null; manager: boolean }>(sql`
+      jsonRows<CardPerson>(sql`
         select to_json(p) as row from (
           select id, company_card4, role = 'manager' and active as manager
           from public.profiles

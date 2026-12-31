@@ -11,7 +11,7 @@
 
 import { addDays, nyWallClock } from "../coverage";
 import { nyInstant } from "../cashCount/plan";
-import type { ChargeRow, CrewRow } from "./store";
+import type { CardPerson, ChargeRow, CrewRow } from "./store";
 
 export const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -96,7 +96,7 @@ export function cardHours(now: number): boolean {
  */
 export function cardGroups(
   charges: ChargeRow[],
-  people: { id: string; company_card4: string | null; manager: boolean }[],
+  people: CardPerson[],
 ): { profileIds: string[]; charges: ChargeRow[] }[] {
   const managers = people.filter((p) => p.manager).map((p) => p.id);
   const groups = new Map<string, { profileIds: string[]; charges: ChargeRow[] }>();
