@@ -326,9 +326,9 @@ message the person yourself.
    `supabase/migration_64.sql` (after `migration_63.sql`) adds a weekly block's
    first date; weekly availability can't be saved until it is run.
 2. Nothing else to schedule: the summary rides the `missed-clockins` check
-   (Part 8). It goes out on that check's first run at or after 8pm, once per
-   person per day. If the check does not run between 8pm and midnight (the Mac
-   that runs it is asleep), that day's summary goes out the next evening instead.
+   (Part 8). It goes out on that check's first run from 8:00 to 8:14pm, once per
+   person per day. If the check does not run in that window, that day's summary
+   goes out the next evening instead.
 
 Each person's **Notifications** settings still apply: switching off *A new shift
 is posted for me* or *When my schedule changes or a shift is removed* leaves
