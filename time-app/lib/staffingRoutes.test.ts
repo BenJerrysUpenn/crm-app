@@ -956,16 +956,40 @@ test("a manager cannot reopen an owner's cancelled offboarding, so the five-minu
   assert.equal(authUser(OTHER_OWNER).ban_duration, undefined);
 });
 
-test("a manager cannot stop an owner's offboarding or untick a step on it", async () => {
+test("an owner can stop and reopen another owner's offboarding, and the five-minute check then blocks them", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  const id = (await at(BEFORE, () => offboardOtherOwner())).json.record!.id;
+  assert.equal((await setStatus(id, "cancelled")).json.record!.status, "cancelled");
+  assert.equal((await setStatus(id, "open")).json.record!.status, "open");
+  await runDueOffboardings(LAST_NIGHT);
+  assert.equal(authUser(OTHER_OWNER).ban_duration, "876000h");
+});
+
+test("a manager cannot stop an owner's offboarding: it stays open, and they are told why", async () => {
+  addOwners();
+  db.signIn(OWNER);
+  const id = (await at(BEFORE, () => offboardOtherOwner())).json.record!.id;
+  db.signIn(MANAGER);
+  const res = await setStatus(id, "cancelled");
+  assert.equal(res.status, 400);
+  assert.match(res.json.error ?? "", /Only an owner/);
+  assert.equal(db.rows("staff_lifecycle").find((r) => r.id === id)!.status, "open");
+});
+
+test("a manager cannot untick a step on an owner's offboarding; an owner can", async () => {
   addOwners();
   db.signIn(OWNER);
   const id = (await at(BEFORE, () => offboardOtherOwner())).json.record!.id;
   await at(BEFORE, () => tick(id, "handover"));
   db.signIn(MANAGER);
-  assert.equal((await setStatus(id, "cancelled")).status, 400);
-  assert.equal((await tick(id, "handover", { reopen: true })).status, 400);
-  assert.equal(db.rows("staff_lifecycle").find((r) => r.id === id)!.status, "open");
+  const refused = await tick(id, "handover", { reopen: true });
+  assert.equal(refused.status, 400);
+  assert.match(refused.json.error ?? "", /Only an owner/);
   assert.equal(db.rows("staff_lifecycle_steps").find((s) => s.lifecycle_id === id && s.key === "handover")!.status, "done");
+
+  db.signIn(OWNER);
+  assert.equal(step((await tick(id, "handover", { reopen: true })).json.record!, "handover").status, "pending");
 });
 
 test("a manager cannot offboard an owner: refused before a record exists, and the login is untouched", async () => {
@@ -1123,4 +1147,16 @@ test("Block now whose owner check cannot read the person's role says why, and th
   assert.equal(authUser(SAM).ban_duration, undefined);
   assert.equal((await release()).status, 200);
   assert.equal(authUser(SAM).ban_duration, "876000h");
+});
+
+test("stopping, reopening or unticking is refused when the person's role cannot be read, and the checklist is unchanged", async () => {
+  const id = (await at(BEFORE, () => offboardSam())).json.record!.id;
+  await at(BEFORE, () => tick(id, "handover"));
+  failRoleReads();
+  for (const refused of [await setStatus(id, "cancelled"), await setStatus(id, "open"), await tick(id, "handover", { reopen: true })]) {
+    assert.equal(refused.status, 400);
+    assert.equal(refused.json.error, "canceling statement due to statement timeout");
+  }
+  assert.equal(db.rows("staff_lifecycle").find((r) => r.id === id)!.status, "open");
+  assert.equal(db.rows("staff_lifecycle_steps").find((s) => s.lifecycle_id === id && s.key === "handover")!.status, "done");
 });
