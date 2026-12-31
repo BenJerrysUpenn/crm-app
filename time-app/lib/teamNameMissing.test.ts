@@ -1,7 +1,8 @@
 // The Team page's roster row for a person with no usable name (bj-finance #468):
 // a "Name missing" badge beside their login email, and an empty Name box with
 // an "Enter full name" prompt, never the email sitting in the box as if it were
-// the name. A named person gets neither.
+// the name. A named person gets neither. And the row's Has a car box, which
+// waits for migration 67 (withers-ventures-home #994).
 //
 // Rendered with react-dom/server. The router Next's app router would supply is
 // given through its AppRouterContext; Supabase is the fake one (child sections
@@ -50,6 +51,7 @@ function rowFor(employees: Profile[], emailById: Record<string, string>, email: 
       AppRouterContext.Provider,
       { value: router },
       createElement(TeamAdmin as never, {
+        viewerRole: "manager",
         employees,
         locations: [],
         emailById,
@@ -102,4 +104,24 @@ test("a named person is not marked, and their Name box holds their name", () => 
   const box = nameBox(row);
   assert.match(box, /value="Sam Lee"/);
   assert.doesNotMatch(box, /placeholder=/);
+});
+
+// ---- Has a car (withers-ventures-home #994) ----------------------------------
+
+/** The Has a car box of a person whose has_car is `has_car`. */
+function hasCarBox(has_car: Profile["has_car"]): string {
+  const row = rowFor([{ ...person(SAM, "Sam Lee"), has_car }], emails, "sam.lee@example.test");
+  const box = row.match(/<input[^>]*aria-label="Has a car"[^>]*>/);
+  assert.ok(box, "the row has a Has a car box");
+  return box[0];
+}
+
+test("Has a car is ticked only for someone known to have one, and can be changed", () => {
+  assert.match(hasCarBox(true), / checked=""/);
+  for (const has_car of [false, null]) assert.doesNotMatch(hasCarBox(has_car), / checked=""/);
+  for (const has_car of [true, false, null]) assert.doesNotMatch(hasCarBox(has_car), / disabled=""/);
+});
+
+test("before migration 67, Has a car is greyed out", () => {
+  assert.match(hasCarBox(undefined), / disabled=""/);
 });
