@@ -121,8 +121,8 @@ const ctx = {
   mailboxes: [
     { address: "jake@news.benjerryphilly.com", daily_allowance: 5, frozen: false, frozen_reason: null, frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
     { address: "jacob@news.benjerryphilly.com", daily_allowance: 5, frozen: true, frozen_reason: "x", frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
-    { address: "alana@phillyicecreamcatering.com", daily_allowance: 15, frozen: false, frozen_reason: null, frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
-    { address: "alina@phillyicecreamcatering.com", daily_allowance: 30, frozen: false, frozen_reason: null, frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
+    { address: "alana@phillyicecreamcatering.com", daily_allowance: 10, frozen: false, frozen_reason: null, frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
+    { address: "alina@phillyicecreamcatering.com", daily_allowance: 5, frozen: false, frozen_reason: null, frozen_at: null, unverified_ration: null, unverified_ration_at: null, allowance_ceiling: null, wedding_daily_allowance: null },
   ],
 };
 
@@ -189,7 +189,7 @@ describe("buildLoopLive", () => {
     expect(L.run?.asks.map((a) => a.text)).toEqual(["Raise the warm cap?"]);
   });
 
-  it("counts room from the lane's healthy mailboxes, owner left out", () => {
+  it("counts room from the lane's healthy mailboxes, alina@ included", () => {
     expect(L.volume.warm.room).toBe(25);
     expect(L.volume.cold.room).toBe(75);
   });
@@ -302,10 +302,10 @@ describe("etInstant", () => {
 });
 
 describe("mailbox lanes", () => {
-  it("names the loop's own mailboxes as the sender does, owner left out", () => {
+  it("names the loop's own mailboxes as the sender does, alina@ included", () => {
     expect(loopLane("jake@news.benjerryphilly.com")).toBe("warm");
     expect(loopLane("Alana@PhillyIceCreamCatering.com")).toBe("cold");
-    expect(loopLane("alina@phillyicecreamcatering.com")).toBeNull();
+    expect(loopLane("alina@phillyicecreamcatering.com")).toBe("cold");
     expect(loopLane("catering@benjerryphilly.com")).toBeNull();
   });
   it("puts every benjerryphilly domain in the warm hand-run lane", () => {
