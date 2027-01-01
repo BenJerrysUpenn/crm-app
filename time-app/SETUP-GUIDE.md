@@ -167,7 +167,7 @@ A few things you do once, from the app itself, as a manager.
 
 1. In the app, open the **Team** page and click **+ Add employee**.
 2. Fill in their email and legal name (both required; the name shows on timesheets and alerts, and on the schedule unless you also fill in **Goes by**), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Add employee**. A checklist of the other systems opens; tick each as you do it ([docs/staffing.md](docs/staffing.md), which also covers **Offboard**).
-3. If `STARTER_PASSWORD` is set in the Vercel project, a new person can sign in at once with their email and that password, and changes it under **Account**. If it is unset, or they already have an account, they get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
+3. If `STARTER_PASSWORD` is set in the Vercel project, a new person can sign in at once with their email and that password, and changes it under **Account**. If it is unset, or they already have an account, they get an email with a link. Opening it (and, on the page the app's own invite opens, pressing **Choose my password**) signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
 4. An invite link works once, for 7 days; signing in any other way uses it up too. A password-reset link lasts about an hour. If someone's link expired, click **Resend invite** on their row.
 5. Anyone who forgets their password can use the **Forgot password?** link on the sign-in page.
 
