@@ -26,8 +26,8 @@ function signature(account: Account, expires: number): Buffer {
     .digest();
 }
 
-export function inviteToken(account: Account, now = Date.now()): string {
-  const expires = now + INVITE_DAYS * 24 * 3600_000;
+export function inviteToken(account: Account): string {
+  const expires = Date.now() + INVITE_DAYS * 24 * 3600_000;
   return `${account.id}.${expires}.${signature(account, expires).toString("base64url")}`;
 }
 
@@ -38,10 +38,10 @@ export function isBanned(user: { banned_until?: string | null } | undefined): bo
 }
 
 /** The person a link is for, or null when it no longer works. */
-export async function readInvite(token: string, now = Date.now()): Promise<{ email: string; full_name: string | null } | null> {
+export async function readInvite(token: string): Promise<{ email: string; full_name: string | null } | null> {
   const [id, expiresText, sig, ...rest] = token.split(".");
   const expires = Number(expiresText);
-  if (!id || !sig || rest.length || !(expires > now)) return null;
+  if (!id || !sig || rest.length || !(expires > Date.now())) return null;
 
   const admin = createAdminClient();
   const { data, error } = await admin.auth.admin.getUserById(id);
