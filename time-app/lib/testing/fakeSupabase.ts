@@ -13,7 +13,7 @@
 // GoTrue's admin side is the `authUsers` list: create and invite (a new address
 // only, as GoTrue refuses a registered one), list, get and update by id (a ban is the
 // update's ban_duration), and generate_link (an invite token for a new address
-// only, a magic-link token for a registered one). An id not in that list falls
+// or one invited that way and not yet confirmed, a magic-link token for a registered one). An id not in that list falls
 // back to the `emails` map (emailForUser, lib/notify.ts); an id in neither
 // answers 404. Resend's send endpoint is faked too: each email lands in
 // `outbox`, and `resendStatus` lets a test make Resend refuse. A Postgres
@@ -613,9 +613,11 @@ async function handle(url: URL, method: string, headers: Headers, body: string |
     const { type, email } = JSON.parse(body ?? "{}") as { type: string; email: string };
     let user = fake.authUsers.find((u) => u.email === email);
     if (type === "invite") {
-      if (user) return json(422, { code: 422, error_code: "email_exists", msg: "A user with this email address has already been registered" });
-      user = { id: crypto.randomUUID(), email };
-      fake.authUsers.push(user);
+      if (user && user.email_confirmed_at !== null) return json(422, { code: 422, error_code: "email_exists", msg: "A user with this email address has already been registered" });
+      if (!user) {
+        user = { id: crypto.randomUUID(), email, email_confirmed_at: null };
+        fake.authUsers.push(user);
+      }
     } else if (!user) {
       return json(404, { code: 404, error_code: "user_not_found", msg: "User not found" });
     }

@@ -28,6 +28,7 @@ const steps = await loadAppModule<{ PATCH: Handler<{ id: string; key: string }> 
 const profiles = await loadAppModule<{ POST: Handler }>("app/api/profiles/route.ts");
 const cron = await loadAppModule<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/missed-clockins/route.ts");
 const { runDueOffboardings } = await loadAppModule<typeof import("./staffing/execute.ts")>("lib/staffing/execute.ts");
+const { readInvite } = await loadAppModule<typeof import("./inviteLink.ts")>("lib/inviteLink.ts");
 
 const require = createRequire(import.meta.url);
 const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.shared-runtime.js") as { AppRouterContext: Context<unknown> };
@@ -697,7 +698,7 @@ test("a re-invite with nobody picked is refused before anything is written", asy
 // sign-in link goes to an existing account, which only the Resend path can reach.
 const reinviteKit = () => submit({ kind: "reinvite", employee_id: KIT, legal_name: "Kit Doe" });
 
-test("a re-invite with Resend set emails the existing person a magic link and reactivates their profile", async () => {
+test("a re-invite with Resend set emails the existing person a link that works and reactivates their profile", async () => {
   process.env.RESEND_API_KEY = "test-resend-key";
   profile(KIT).active = false;
   const { status, json } = await reinviteKit();
@@ -710,7 +711,8 @@ test("a re-invite with Resend set emails the existing person a magic link and re
   assert.equal(db.authUsers.length, 3); // no second account
   assert.equal(db.outbox.length, 1);
   assert.equal(db.outbox[0].to, "kit@example.test");
-  assert.match(db.outbox[0].text, /\/auth\/invite\?t=0{8}-0{4}-0{4}-0{4}-0{11}c\.\d+\.[\w-]{43}\n/);
+  const token = db.outbox[0].text.match(/\/auth\/invite\?t=(\S+)\n/)![1];
+  assert.deepEqual(await readInvite(token), { email: "kit@example.test", full_name: "Kit Doe" });
 });
 
 test("an invite Supabase sends says the redirect URL has to be allowed", async () => {
