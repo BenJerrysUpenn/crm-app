@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { invitedId, readInvite } from "@/lib/inviteLink";
+import { readInvite, refusedInvitePath } from "@/lib/inviteLink";
 import { firstName } from "@/lib/profileName";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function InvitePage({ searchParams }: { searchParams: { t?: string | string[] } }) {
   const token = typeof searchParams.t === "string" ? searchParams.t : "";
   const invite = await readInvite(token);
-  if (!invite) {
-    // They pressed the button before, and left without choosing a password.
-    const { data } = await createClient().auth.getUser();
-    redirect(data.user && data.user.id === invitedId(token) ? "/auth/set-password" : "/login?error=link");
-  }
+  if (!invite) redirect(await refusedInvitePath(token, createClient()));
 
   const first = firstName(invite.full_name);
   return (

@@ -9,7 +9,7 @@
 // sign-in, so the link stops working once anyone signs in to the account, or if
 // its email changes. A blocked or archived person's link is refused.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { User } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const INVITE_DAYS = 7;
@@ -29,11 +29,6 @@ function signature(account: Account, expires: number): Buffer {
 export function inviteToken(account: Account, now = Date.now()): string {
   const expires = now + INVITE_DAYS * 24 * 3600_000;
   return `${account.id}.${expires}.${signature(account, expires).toString("base64url")}`;
-}
-
-/** Whose link it says it is. Not proof: only readInvite checks the signature. */
-export function invitedId(token: string): string {
-  return token.split(".")[0];
 }
 
 /** True when the auth user's login ban (banned_until) is still in the future. */
@@ -61,4 +56,15 @@ export async function readInvite(token: string, now = Date.now()): Promise<{ ema
   const { data: profile } = await admin.from("profiles").select("full_name, active").eq("id", id).maybeSingle();
   if (!profile?.active) return null;
   return { email: user.email, full_name: profile.full_name };
+}
+
+/**
+ * Where to send a browser whose link readInvite refused. Pressing the button uses
+ * the link up, so the person it signed in goes on to choose their password: a
+ * second tap, or the email opened again. Anyone else is told it no longer works.
+ * The id is read off an unchecked token, which only ever picks between two pages.
+ */
+export async function refusedInvitePath(token: string, supabase: SupabaseClient): Promise<string> {
+  const { data } = await supabase.auth.getUser();
+  return data.user && data.user.id === token.split(".")[0] ? "/auth/set-password" : "/login?error=link";
 }

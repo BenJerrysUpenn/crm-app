@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { oneTimeToken } from "@/lib/authLinks";
-import { invitedId, readInvite } from "@/lib/inviteLink";
+import { readInvite, refusedInvitePath } from "@/lib/inviteLink";
 
 // POST /api/auth/invite  (form: t)
 // The button on /auth/invite. Public: the signed link is the proof. Signs the
@@ -14,11 +14,7 @@ export async function POST(request: Request) {
   const supabase = createClient();
 
   const invite = await readInvite(token);
-  if (!invite) {
-    // A second tap: the first one signed them in, which used the link up.
-    const { data } = await supabase.auth.getUser();
-    return go(data.user && data.user.id === invitedId(token) ? "/auth/set-password" : "/login?error=link");
-  }
+  if (!invite) return go(await refusedInvitePath(token, supabase));
 
   const made = await oneTimeToken(invite.email);
   if ("error" in made) {
