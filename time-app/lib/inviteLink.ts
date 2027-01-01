@@ -1,9 +1,9 @@
 // The link in an invite email. It lasts a week.
 //
 // Supabase's own one-time token lasts about an hour, for every link the project
-// issues, and a new hire who opened the invite that evening found it expired
-// (2026-12-31). So the email carries a link signed by this app, and the Supabase
-// token is made only when the person presses the button on /auth/invite.
+// issues, too short for a new hire who opens the invite that evening. So the
+// email carries a link signed by this app, and the Supabase token is made only
+// when the person presses the button on /auth/invite.
 //
 // Nothing is stored. The signature covers the account's email and its last
 // sign-in, so the link stops working once anyone signs in to the account, or if

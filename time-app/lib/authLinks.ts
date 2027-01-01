@@ -2,8 +2,7 @@
 //
 // Why not let Supabase send them: a Supabase-sent link bounces through
 // Supabase's /auth/v1/verify and then redirects to the project's Site URL /
-// redirect allow-list, which is shared with the CRM and easy to misconfigure
-// (2026-09-01: it pointed at localhost, so invited staff landed nowhere).
+// redirect allow-list, which is shared with the CRM and easy to misconfigure.
 // Instead we ask Supabase for the link's token (admin generateLink), build a
 // link straight to THIS site's /auth/confirm, and email it via Resend. The
 // confirm route verifies the token server-side and signs the person in. Those
