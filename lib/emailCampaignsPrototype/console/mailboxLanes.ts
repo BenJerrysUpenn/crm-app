@@ -7,7 +7,7 @@
 //   loopLane:  which mailboxes the weekly loop's sender sends from, mirrored
 //              from Catering-Manager outreach/mailbox_book.py (LANES): warm is
 //              news.benjerryphilly.com only, cold is phillyicecreamcatering.com,
-//              alina@ included since 2027-01-01. Anything else is not loop room.
+//              alina@ included. Anything else is not loop room.
 
 const LOOP_WARM_DOMAIN = "news.benjerryphilly.com";
 const LOOP_COLD_DOMAIN = "phillyicecreamcatering.com";
