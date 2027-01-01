@@ -58,9 +58,9 @@ async function makeToken(
   return { type, token_hash, user: d.user };
 }
 
-// A brand-new person gets an invite token, which creates their account. Someone
-// who already has one (re-invite, lost their password before ever setting one)
-// gets a magic-link token instead; both lead to the set-password page.
+// A brand-new person gets an invite token, which creates their account. When
+// Supabase refuses an invite (the account is already confirmed), a magic-link
+// token is made instead; both lead to the set-password page.
 export async function oneTimeToken(email: string, data?: Record<string, unknown>): Promise<Made | { error: string }> {
   const made = await makeToken("invite", email, data);
   return "error" in made ? makeToken("magiclink", email, data) : made;

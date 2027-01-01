@@ -129,8 +129,8 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
       : await sendInvite({ email, fullName: full_name, invitedBy: input.me.full_name, origin: input.origin });
   if ("error" in invite) return { ok: false, error: invite.error, status: 400 };
 
-  // A re-invite goes out as a magic link, which doesn't always carry the
-  // user back, so look the existing account up by email in that case.
+  // The Supabase-sent invite may not carry the user back, so look the
+  // account up by email in that case.
   let userId = invite.userId ?? existing?.id ?? null;
   if (!userId) {
     const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });

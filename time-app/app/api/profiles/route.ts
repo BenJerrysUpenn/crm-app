@@ -9,7 +9,7 @@ import { isManager } from "@/lib/roles";
 // Manager-only. Creates a new team member from their email address. With
 // STARTER_PASSWORD set, a new person's account starts with that password and no
 // email goes out. Otherwise, and for an existing account, they are emailed a
-// sign-in link: by the app via Resend, landing on /auth/confirm, or by Supabase
+// sign-in link: by the app via Resend, landing on /auth/invite, or by Supabase
 // when RESEND_API_KEY is unset. The `handle_new_user` trigger on auth.users
 // creates the profiles row.
 //
