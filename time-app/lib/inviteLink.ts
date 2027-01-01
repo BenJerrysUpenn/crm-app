@@ -7,7 +7,8 @@
 //
 // Nothing is stored. The signature covers the account's email and its last
 // sign-in, so the link stops working once anyone signs in to the account, or if
-// its email changes. A blocked or archived person's link is refused.
+// its email changes. The link is refused while the person's login is blocked or
+// they are off the schedule (profiles.active false, archived people included).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
