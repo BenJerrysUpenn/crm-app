@@ -29,6 +29,7 @@ const profiles = await loadAppModule<{ POST: Handler }>("app/api/profiles/route.
 const cron = await loadAppModule<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/missed-clockins/route.ts");
 const { runDueOffboardings } = await loadAppModule<typeof import("./staffing/execute.ts")>("lib/staffing/execute.ts");
 const { readInvite } = await loadAppModule<typeof import("./inviteLink.ts")>("lib/inviteLink.ts");
+const { createClient } = await loadAppModule<typeof import("./supabase/server.ts")>("lib/supabase/server.ts");
 
 const require = createRequire(import.meta.url);
 const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.shared-runtime.js") as { AppRouterContext: Context<unknown> };
@@ -712,7 +713,7 @@ test("a re-invite with Resend set emails the existing person a link that works a
   assert.equal(db.outbox.length, 1);
   assert.equal(db.outbox[0].to, "kit@example.test");
   const token = db.outbox[0].text.match(/\/auth\/invite\?t=(\S+)\n/)![1];
-  assert.deepEqual(await readInvite(token), { email: "kit@example.test", full_name: "Kit Doe" });
+  assert.deepEqual(await readInvite(token, createClient()), { email: "kit@example.test", full_name: "Kit Doe" });
 });
 
 test("an invite Supabase sends says the redirect URL has to be allowed", async () => {

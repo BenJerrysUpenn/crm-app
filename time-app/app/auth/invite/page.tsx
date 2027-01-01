@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { readInvite, refusedInvitePath } from "@/lib/inviteLink";
+import { readInvite } from "@/lib/inviteLink";
 import { firstName } from "@/lib/profileName";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 // open links too and would use it up.
 export default async function InvitePage({ searchParams }: { searchParams: { t?: string | string[] } }) {
   const token = typeof searchParams.t === "string" ? searchParams.t : "";
-  const invite = await readInvite(token);
-  if ("refused" in invite) redirect(await refusedInvitePath(token, invite.refused, createClient()));
+  const invite = await readInvite(token, createClient());
+  if ("refused" in invite) redirect(invite.refused);
 
   const first = firstName(invite.full_name);
   return (

@@ -45,8 +45,25 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** The sign-in page's notice: this link is finished, or try it again shortly. */
 type Refusal = "link" | "retry";
 
-/** The person a link is for, or why it was refused. */
-export async function readInvite(token: string): Promise<{ email: string; full_name: string | null } | { refused: Refusal }> {
+type Invited = { email: string; full_name: string | null };
+
+/**
+ * The person a link is for, or, when it is refused, the path to send the browser to.
+ *
+ * Pressing the button uses the link up, so the person it signed in (`supabase` is
+ * the browser's session) goes on to choose their password: a second tap, or the
+ * email opened again. Anyone else is told it no longer works. The id is read off an
+ * unchecked token, which only ever picks between two pages.
+ */
+export async function readInvite(token: string, supabase: SupabaseClient): Promise<Invited | { refused: string }> {
+  const invite = await checkInvite(token);
+  if (!("refused" in invite)) return invite;
+  if (invite.refused === "retry") return { refused: "/login?error=retry" };
+  const { data } = await supabase.auth.getUser();
+  return { refused: data.user && data.user.id === token.split(".")[0] ? "/auth/set-password" : "/login?error=link" };
+}
+
+async function checkInvite(token: string): Promise<Invited | { refused: Refusal }> {
   const dead = { refused: "link" } as const;
   const [id, expiresText, sig, ...rest] = token.split(".");
   const expires = Number(expiresText);
@@ -73,16 +90,4 @@ export async function readInvite(token: string): Promise<{ email: string; full_n
 function lookupFailed(why: string): { refused: Refusal } {
   console.error("invite link: could not be checked", why);
   return { refused: "retry" };
-}
-
-/**
- * Where to send a browser whose link readInvite refused. Pressing the button uses
- * the link up, so the person it signed in goes on to choose their password: a
- * second tap, or the email opened again. Anyone else is told it no longer works.
- * The id is read off an unchecked token, which only ever picks between two pages.
- */
-export async function refusedInvitePath(token: string, why: Refusal, supabase: SupabaseClient): Promise<string> {
-  if (why === "retry") return "/login?error=retry";
-  const { data } = await supabase.auth.getUser();
-  return data.user && data.user.id === token.split(".")[0] ? "/auth/set-password" : "/login?error=link";
 }

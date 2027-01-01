@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { oneTimeToken } from "@/lib/authLinks";
-import { readInvite, refusedInvitePath } from "@/lib/inviteLink";
+import { readInvite } from "@/lib/inviteLink";
 
 // POST /api/auth/invite  (form: t)
 // The button on /auth/invite. Public: the signed link is the proof. Signs the
@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   const token = String(form?.get("t") ?? "");
   const supabase = createClient();
 
-  const invite = await readInvite(token);
-  if ("refused" in invite) return go(await refusedInvitePath(token, invite.refused, supabase));
+  const invite = await readInvite(token, supabase);
+  if ("refused" in invite) return go(invite.refused);
 
   const made = await oneTimeToken(invite.email);
   if ("error" in made) {
