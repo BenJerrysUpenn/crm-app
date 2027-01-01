@@ -17,6 +17,7 @@
 // delete would take the person's payroll hours with it.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { INVITE_DAYS } from "@/lib/inviteLink";
 import { inviteTeamMember } from "@/lib/team";
 import { canEditProfile, OWNER_ONLY_EDIT } from "@/lib/roles";
 import { releaseFutureShifts } from "@/lib/inactiveShifts";
@@ -217,7 +218,7 @@ const handlers: Record<string, (c: Ctx) => Promise<Outcome>> = {
       result:
         r.delivery === "starter_password"
           ? `Tell them to sign in at ${actor.origin} with ${r.email} and the starter password, then change it under Account.`
-          : `Sign-in link emailed to ${r.email}. It works once, for about an hour.${r.delivery === "supabase" ? SUPABASE_SENT : ""}`,
+          : `Sign-in link emailed to ${r.email}. It works once, for ${r.delivery === "supabase" ? `about an hour.${SUPABASE_SENT}` : `${INVITE_DAYS} days.`}`,
     };
   },
 

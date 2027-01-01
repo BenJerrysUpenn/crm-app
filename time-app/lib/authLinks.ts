@@ -2,17 +2,19 @@
 //
 // Why not let Supabase send them: a Supabase-sent link bounces through
 // Supabase's /auth/v1/verify and then redirects to the project's Site URL /
-// redirect allow-list, which is shared with the CRM and easy to misconfigure
-// (2026-09-01: it pointed at localhost, so invited staff landed nowhere).
+// redirect allow-list, which is shared with the CRM and easy to misconfigure.
 // Instead we ask Supabase for the link's token (admin generateLink), build a
 // link straight to THIS site's /auth/confirm, and email it via Resend. The
-// confirm route verifies the token server-side and signs the person in.
+// confirm route verifies the token server-side and signs the person in. Those
+// tokens last about an hour, so an invite carries this app's own week-long link
+// instead (lib/inviteLink.ts) and makes the token when it is used.
 //
 // When RESEND_API_KEY is unset we fall back to Supabase-sent emails, which
 // need Auth -> URL Configuration to allow `${origin}/auth/callback`.
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailConfigured, sendEmail } from "@/lib/email";
+import { INVITE_DAYS, inviteToken } from "@/lib/inviteLink";
 import { firstName, usableName } from "@/lib/profileName";
 
 export type Delivery = "email" | "supabase";
@@ -34,13 +36,14 @@ export function siteOrigin(request: Request): string {
 
 type LinkType = "invite" | "magiclink" | "recovery";
 
-// Ask Supabase for a one-time token and wrap it in a link to our confirm route.
-async function actionLink(
+type Made = { type: LinkType; token_hash: string; user: User };
+
+// Ask Supabase for a one-time token.
+async function makeToken(
   type: LinkType,
   email: string,
-  origin: string,
   data?: Record<string, unknown>,
-): Promise<{ link: string; userId: string | null } | { error: string }> {
+): Promise<Made | { error: string }> {
   const admin = createAdminClient();
   const params =
     type === "recovery"
@@ -50,10 +53,17 @@ async function actionLink(
     params as Parameters<typeof admin.auth.admin.generateLink>[0],
   );
   if (error) return { error: error.message };
-  const hashed = d?.properties?.hashed_token;
-  if (!hashed) return { error: "Supabase returned no token" };
-  const link = `${origin}/auth/confirm?token_hash=${encodeURIComponent(hashed)}&type=${type}`;
-  return { link, userId: d.user?.id ?? null };
+  const token_hash = d?.properties?.hashed_token;
+  if (!token_hash || !d.user) return { error: "Supabase returned no token" };
+  return { type, token_hash, user: d.user };
+}
+
+// A brand-new person gets an invite token, which creates their account. When
+// Supabase refuses an invite (the account is already confirmed), a magic-link
+// token is made instead; both lead to the set-password page.
+export async function oneTimeToken(email: string, data?: Record<string, unknown>): Promise<Made | { error: string }> {
+  const made = await makeToken("invite", email, data);
+  return "error" in made ? makeToken("magiclink", email, data) : made;
 }
 
 export async function sendInvite(args: {
@@ -79,11 +89,9 @@ export async function sendInvite(args: {
     return { userId: d.user?.id ?? null, delivery: "supabase" };
   }
 
-  // A brand-new person gets an invite token. Someone who already has an
-  // account (re-invite, lost their password before ever setting one) gets a
-  // magic-link token instead; both land on the set-password page.
-  let made = await actionLink("invite", email, origin, data);
-  if ("error" in made) made = await actionLink("magiclink", email, origin, data);
+  // For the account, which this creates if need be. The token itself goes
+  // unused: the button on /auth/invite makes a fresh one.
+  const made = await oneTimeToken(email, data);
   if ("error" in made) return made;
 
   const first = firstName(fullName);
@@ -95,15 +103,15 @@ export async function sendInvite(args: {
     `${who} to Withers Time, the Ben & Jerry's UPenn time clock and schedule app.`,
     "",
     "Set your password and sign in here:",
-    made.link,
+    `${origin}/auth/invite?t=${inviteToken(made.user)}`,
     "",
-    "The link works once and expires after about an hour. If it has expired, ask your manager to resend the invite from the Team page.",
+    `The link works once, for ${INVITE_DAYS} days. If it has expired, ask your manager to resend the invite from the Team page.`,
     "",
     `After that, sign in any time at ${origin} with this email address.`,
   ].join("\n");
   const ok = await sendEmail(email, "You're invited to Withers Time", text);
   if (!ok) return { error: "Invite email could not be sent (Resend rejected it)." };
-  return { userId: made.userId, delivery: "email" };
+  return { userId: made.user.id, delivery: "email" };
 }
 
 // Password reset. Never reveals whether the address has an account.
@@ -125,13 +133,13 @@ export async function sendPasswordReset(args: {
     return { delivery: "supabase" };
   }
 
-  const made = await actionLink("recovery", email, origin);
+  const made = await makeToken("recovery", email);
   if ("error" in made) return { delivery: "none" }; // unknown address: say nothing
   const text = [
     "Hi,",
     "",
     "Someone asked to reset the Withers Time password for this email address. If that was you, choose a new password here:",
-    made.link,
+    `${origin}/auth/confirm?token_hash=${encodeURIComponent(made.token_hash)}&type=recovery`,
     "",
     "The link works once and expires after about an hour. If you didn't ask for this, ignore this email; your password stays as it is.",
   ].join("\n");

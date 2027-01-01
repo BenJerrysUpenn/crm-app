@@ -105,7 +105,7 @@ The CRM is one Vercel project. The time app is a **separate Vercel project** tha
    | --- | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` | your Project URL | from Part 1c |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your publishable key | from Part 1c |
-   | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** |
+   | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** It also signs invite links, so changing it voids the unused ones (**Resend invite** makes a new one). |
    | `CRON_SECRET` | any random string you make up | e.g. mash the keyboard. Protects the cron job. |
 
    The email and SMS variables (`RESEND_API_KEY`, `QUO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
@@ -167,8 +167,8 @@ A few things you do once, from the app itself, as a manager.
 
 1. In the app, open the **Team** page and click **+ Add employee**.
 2. Fill in their email and legal name (both required; the name shows on timesheets and alerts, and on the schedule unless you also fill in **Goes by**), phone (needed for text alerts), role (leave as employee unless they're a manager) and pay rate, then click **Add employee**. A checklist of the other systems opens; tick each as you do it ([docs/staffing.md](docs/staffing.md), which also covers **Offboard**).
-3. If `STARTER_PASSWORD` is set in the Vercel project, a new person can sign in at once with their email and that password, and changes it under **Account**. If it is unset, or they already have an account, they get an email with a link. Opening it signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
-4. Links work once and expire after about an hour. If someone's link expired, click **Resend invite** on their row.
+3. If `STARTER_PASSWORD` is set in the Vercel project, a new person can sign in at once with their email and that password, and changes it under **Account**. If it is unset, or they already have an account, they get an email with a link. Opening it (and, on the page the app's own invite opens, pressing **Choose my password**) signs them in and asks them to choose a password; after that they land in the app and appear in the Team list, where you can adjust anything. Changes save as you type.
+4. An invite link the app emails works once, for 7 days; signing in any other way uses it up too. A password-reset link, and an invite Supabase sends (`RESEND_API_KEY` unset), lasts about an hour. If someone's link expired, click **Resend invite** on their row.
 5. Anyone who forgets their password can use the **Forgot password?** link on the sign-in page.
 
 Adding someone from the Team page stores their name. If you create them in the Supabase dashboard instead (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked), that account has no name. Open the **Team** page right away: their row shows a **Name missing** badge next to their email. Type their full name in the Name box. Until you do, they show as "No name set" on the schedule and timesheets (in lists and totals it is followed by the first 8 characters of their id, so two unnamed people stay apart), and as "An employee" in alerts — never a blank and never their login email.
@@ -177,7 +177,7 @@ One-time setup for this: in Supabase, **SQL Editor**, run `supabase/migration_21
 
 #### Supabase URL configuration
 
-In Supabase, **Authentication → URL Configuration**, set **Site URL** to `https://time.withers-ventures.com` and add `https://time.withers-ventures.com/auth/callback` and `https://finance.withers-ventures.com/auth/callback` to **Redirect URLs**. (The finance one covers a manager who asks for a password reset from the finance sign-in page while the fallback is in use.) This only matters for links Supabase itself sends (the dashboard's **Invite user** / **Send password recovery**, or the fallback used when `RESEND_API_KEY` is unset) - the app's own emails link straight to `/auth/confirm` and don't depend on it.
+In Supabase, **Authentication → URL Configuration**, set **Site URL** to `https://time.withers-ventures.com` and add `https://time.withers-ventures.com/auth/callback` and `https://finance.withers-ventures.com/auth/callback` to **Redirect URLs**. (The finance one covers a manager who asks for a password reset from the finance sign-in page while the fallback is in use.) This only matters for links Supabase itself sends (the dashboard's **Invite user** / **Send password recovery**, or the fallback used when `RESEND_API_KEY` is unset) - the app's own emails link straight to `/auth/invite` and `/auth/confirm` and don't depend on it.
 
 ### 6b. Set the store geofence
 

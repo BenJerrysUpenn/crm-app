@@ -13,6 +13,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendInvite } from "@/lib/authLinks";
+import { isBanned } from "@/lib/inviteLink";
 import { cancelOpenChecklists } from "@/lib/staffing/cancelOpen";
 import type { Delivery } from "@/lib/authLinks";
 import { canAssignRole, canEditProfile, isRole, OWNER_ONLY_EDIT } from "@/lib/roles";
@@ -57,12 +58,6 @@ export function validName(raw: unknown): string | null {
 // role is canAssignRole's question, not this one's.
 export function normaliseRole(raw: unknown): Role {
   return isRole(raw) ? raw : "employee";
-}
-
-// True when the auth user's login ban (banned_until) is still in the future.
-function isBanned(user: { banned_until?: string | null } | undefined): boolean {
-  const until = user?.banned_until;
-  return !!until && new Date(until).getTime() > Date.now();
 }
 
 /**
@@ -134,8 +129,8 @@ export async function inviteTeamMember(input: InviteInput): Promise<InviteResult
       : await sendInvite({ email, fullName: full_name, invitedBy: input.me.full_name, origin: input.origin });
   if ("error" in invite) return { ok: false, error: invite.error, status: 400 };
 
-  // A re-invite goes out as a magic link, which doesn't always carry the
-  // user back, so look the existing account up by email in that case.
+  // The Supabase-sent invite may not carry the user back, so look the
+  // account up by email in that case.
   let userId = invite.userId ?? existing?.id ?? null;
   if (!userId) {
     const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
