@@ -209,3 +209,13 @@ test("if Supabase fails, the link is not used up", async () => {
   failing = null;
   assert.equal(await pressed(t), CHOOSE);
 });
+
+test("each Supabase failure behind \"try again\" is logged", async (t) => {
+  const link = await emailed();
+  const logged = t.mock.method(console, "error", () => {});
+  for (failing of ["/auth/v1/admin/users/", "/rest/v1/profiles", "/auth/v1/admin/generate_link", "/auth/v1/verify"]) {
+    logged.mock.resetCalls();
+    await pressed(link);
+    assert.match(logged.mock.calls.map((c) => c.arguments.join(" ")).join("\n"), /^invite /m, failing);
+  }
+});
