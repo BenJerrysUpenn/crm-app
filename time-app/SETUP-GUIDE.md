@@ -105,7 +105,7 @@ The CRM is one Vercel project. The time app is a **separate Vercel project** tha
    | --- | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` | your Project URL | from Part 1c |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your publishable key | from Part 1c |
-   | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** |
+   | `SUPABASE_SERVICE_ROLE_KEY` | your service role key | from Part 1d. **No `NEXT_PUBLIC_` prefix.** It also signs invite links, so changing it voids the unused ones (**Resend invite** makes a new one). |
    | `CRON_SECRET` | any random string you make up | e.g. mash the keyboard. Protects the cron job. |
 
    The email and SMS variables (`RESEND_API_KEY`, `QUO_*`) are optional. Leave them out for now; notifications still show up in the app's bell. You add those later in Part 7.
