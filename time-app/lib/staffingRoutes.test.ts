@@ -704,13 +704,13 @@ test("a re-invite with Resend set emails the existing person a magic link and re
   assert.equal(status, 200);
   const rec = json.record!;
   assert.equal(step(rec, "withers_time_invite").status, "done");
-  assert.equal(step(rec, "withers_time_invite").result, "Sign-in link emailed to kit@example.test. It works once, for about an hour.");
+  assert.equal(step(rec, "withers_time_invite").result, "Sign-in link emailed to kit@example.test. It works once, for 7 days.");
   assert.equal(rec.employee_id, KIT);
   assert.equal(profile(KIT).active, true);
   assert.equal(db.authUsers.length, 3); // no second account
   assert.equal(db.outbox.length, 1);
   assert.equal(db.outbox[0].to, "kit@example.test");
-  assert.match(db.outbox[0].text, /\/auth\/confirm\?token_hash=hashed-magiclink-0{8}-0{4}-0{4}-0{4}-0{11}c&type=magiclink/);
+  assert.match(db.outbox[0].text, /\/auth\/invite\?t=0{8}-0{4}-0{4}-0{4}-0{11}c\.\d+\.[\w-]{43}\n/);
 });
 
 test("an invite Supabase sends says the redirect URL has to be allowed", async () => {

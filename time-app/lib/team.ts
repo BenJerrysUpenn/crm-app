@@ -13,6 +13,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendInvite } from "@/lib/authLinks";
+import { isBanned } from "@/lib/inviteLink";
 import { cancelOpenChecklists } from "@/lib/staffing/cancelOpen";
 import type { Delivery } from "@/lib/authLinks";
 import { canAssignRole, canEditProfile, isRole, OWNER_ONLY_EDIT } from "@/lib/roles";
@@ -57,12 +58,6 @@ export function validName(raw: unknown): string | null {
 // role is canAssignRole's question, not this one's.
 export function normaliseRole(raw: unknown): Role {
   return isRole(raw) ? raw : "employee";
-}
-
-// True when the auth user's login ban (banned_until) is still in the future.
-function isBanned(user: { banned_until?: string | null } | undefined): boolean {
-  const until = user?.banned_until;
-  return !!until && new Date(until).getTime() > Date.now();
 }
 
 /**

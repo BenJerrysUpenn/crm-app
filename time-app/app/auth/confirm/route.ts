@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 
 // GET /auth/confirm?token_hash=...&type=invite|magiclink|recovery
 //
-// Target of the links this app emails (see lib/authLinks.ts). Verifies the
+// Target of the password-reset links this app emails (see lib/authLinks.ts); an
+// invite opens /auth/invite instead. Verifies the
 // one-time token server-side, which writes the session cookies, then sends
 // the person to the set-password page. Also works for links produced by
 // Supabase email templates that use {{ .TokenHash }}.

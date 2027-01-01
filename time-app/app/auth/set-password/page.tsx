@@ -5,7 +5,7 @@ import SetPasswordForm from "@/components/SetPasswordForm";
 export const dynamic = "force-dynamic";
 
 // Where invite, magic-link and password-reset links end up: the person is
-// already signed in (cookies written by /auth/confirm or /auth/callback) and
+// already signed in (cookies written by /api/auth/invite, /auth/confirm or /auth/callback) and
 // just needs to choose a password.
 export default async function SetPasswordPage() {
   const supabase = createClient();

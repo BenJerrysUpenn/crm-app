@@ -25,7 +25,7 @@ export default function LoginPage() {
     const code = new URLSearchParams(window.location.search).get("error");
     if (code === "link")
       setNotice(
-        "That link is invalid or has expired. Ask your manager to resend it, or reset your password.",
+        "That link has expired or was already used. Ask your manager to resend it, or reset your password.",
       );
     else if (code === "session")
       setNotice(
