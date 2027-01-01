@@ -61,10 +61,9 @@ name; `preferred_name` ("goes by") is what the schedule shows.
 A new person's account is created confirmed, with the starter password in `STARTER_PASSWORD`
 (Vercel, `time` project), which they change under Account. The password is never written to
 the record. With it unset, or for someone who already has an account, they are emailed a
-sign-in link, which works once, for 7 days, and not while their login is blocked or they are off
-the schedule (`profiles.active` false, which includes everyone archived; `lib/inviteLink.ts`). The
-emails need `RESEND_API_KEY`; without it Supabase sends the first invite, whose link lasts about an
-hour, and refuses an existing address (`lib/authLinks.ts`).
+sign-in link, which works once, for 7 days, and not while their login is blocked or they are
+archived (`lib/inviteLink.ts`). The emails need `RESEND_API_KEY`; without it Supabase sends the
+first invite, whose link lasts about an hour, and refuses an existing address (`lib/authLinks.ts`).
 
 **Someone coming back:** add them again with the same email. That lifts the login block, takes
 them off the archived list, clears their last day, and stops an offboarding still open for them.

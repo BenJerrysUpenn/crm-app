@@ -8,10 +8,12 @@
 // Nothing is stored. The signature covers the account's email and its last
 // sign-in, so the link stops working once anyone signs in to the account, or if
 // its email changes. The link is refused while the person's login is blocked or
-// they are off the schedule (profiles.active false, archived people included).
+// they are archived. Someone only off the schedule (profiles.active false, such
+// as office staff) is still on the team, so theirs works.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isArchived } from "@/lib/teamArchive";
 
 export const INVITE_DAYS = 7;
 
@@ -38,25 +40,39 @@ export function isBanned(user: { banned_until?: string | null } | undefined): bo
   return !!until && new Date(until).getTime() > Date.now();
 }
 
-/** The person a link is for, or null when it no longer works. */
-export async function readInvite(token: string): Promise<{ email: string; full_name: string | null } | null> {
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** The sign-in page's notice: this link is finished, or try it again shortly. */
+type Refusal = "link" | "retry";
+
+/** The person a link is for, or why it was refused. */
+export async function readInvite(token: string): Promise<{ email: string; full_name: string | null } | { refused: Refusal }> {
+  const dead = { refused: "link" } as const;
   const [id, expiresText, sig, ...rest] = token.split(".");
   const expires = Number(expiresText);
-  if (!id || !sig || rest.length || !(expires > Date.now())) return null;
+  if (!UUID.test(id) || !sig || rest.length || !(expires > Date.now())) return dead;
 
   const admin = createAdminClient();
   const { data, error } = await admin.auth.admin.getUserById(id);
+  if (error && error.status !== 404) return lookupFailed(error.message);
   const user = data?.user;
-  if (error || !user?.email) return null;
+  if (!user?.email) return dead;
 
   const given = Buffer.from(sig, "base64url");
   const right = signature(user, expires);
-  if (given.length !== right.length || !timingSafeEqual(given, right)) return null;
+  if (given.length !== right.length || !timingSafeEqual(given, right)) return dead;
 
-  if (isBanned(user as { banned_until?: string | null })) return null;
-  const { data: profile } = await admin.from("profiles").select("full_name, active").eq("id", id).maybeSingle();
-  if (!profile?.active) return null;
+  if (isBanned(user as { banned_until?: string | null })) return dead;
+  const { data: profile, error: profileError } = await admin.from("profiles").select("full_name, archived_at").eq("id", id).maybeSingle();
+  if (profileError) return lookupFailed(profileError.message);
+  if (!profile || isArchived(profile)) return dead;
   return { email: user.email, full_name: profile.full_name };
+}
+
+// The link may be good, so it is not called expired.
+function lookupFailed(why: string): { refused: Refusal } {
+  console.error("invite link: could not be checked", why);
+  return { refused: "retry" };
 }
 
 /**
@@ -65,7 +81,8 @@ export async function readInvite(token: string): Promise<{ email: string; full_n
  * second tap, or the email opened again. Anyone else is told it no longer works.
  * The id is read off an unchecked token, which only ever picks between two pages.
  */
-export async function refusedInvitePath(token: string, supabase: SupabaseClient): Promise<string> {
+export async function refusedInvitePath(token: string, why: Refusal, supabase: SupabaseClient): Promise<string> {
+  if (why === "retry") return "/login?error=retry";
   const { data } = await supabase.auth.getUser();
   return data.user && data.user.id === token.split(".")[0] ? "/auth/set-password" : "/login?error=link";
 }

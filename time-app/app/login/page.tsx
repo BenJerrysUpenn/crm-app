@@ -27,6 +27,8 @@ export default function LoginPage() {
       setNotice(
         "That link has expired or was already used. Ask your manager to resend it, or reset your password.",
       );
+    else if (code === "retry")
+      setNotice("Something went wrong on our side. Wait a minute, then open the link in your email again.");
     else if (code === "session")
       setNotice(
         "Your sign-in link didn't complete. Ask your manager to resend it, or reset your password.",

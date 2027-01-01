@@ -49,7 +49,7 @@ beforeEach(() => {
   const project = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    if (failing && request.url === SUPABASE_URL + failing) return Response.json({ code: 500, error_code: "unexpected_failure", msg: "down" }, { status: 500 });
+    if (failing && request.url.startsWith(SUPABASE_URL + failing)) return Response.json({ code: 500, error_code: "unexpected_failure", msg: "down" }, { status: 500 });
     if (request.url !== `${SUPABASE_URL}/auth/v1/verify`) return project(input, init);
     const { type, token_hash } = (await request.json()) as { type: string; token_hash: string };
     const user = db.authUsers.find((u) => token_hash === `hashed-${type}-${u.id}`);
@@ -161,19 +161,34 @@ test("it is refused while they are blocked or archived, and after their email ch
   pat().banned_until = "2999-01-01T00:00:00Z";
   await refused(t, "blocked");
   pat().banned_until = null;
-  db.rows("profiles")[1].active = false;
+  db.rows("profiles")[1].archived_at = "2026-10-01T00:00:00Z";
   await refused(t, "archived");
-  db.rows("profiles")[1].active = true;
+  db.rows("profiles")[1].archived_at = null;
   pat().email = "new@example.test";
   await refused(t, "email changed");
   pat().email = "pat@example.test";
   assert.equal(await pressed(t), CHOOSE);
 });
 
+test("it works for someone on the team but off the schedule", async () => {
+  db.rows("profiles")[1].active = false;
+  const t = await emailed();
+  assert.match(await open(t), /Choose my password/);
+  assert.equal(await pressed(t), CHOOSE);
+});
+
+test("a link whose account or profile is gone is refused", async () => {
+  const t = await emailed();
+  db.tables.profiles.pop();
+  await refused(t, "no profile");
+  db.authUsers.pop();
+  await refused(t, "no account");
+});
+
 test("a link that was changed or made up is refused", async () => {
   const t = await emailed();
   const [id, expires, sig] = t.split(".");
-  for (const bad of ["", id, `${id}.${expires}`, `${id}.${expires}.`, `${id}.${Number(expires) + DAY}.${sig}`, `${BOSS}.${expires}.${sig}`, `${id}.soon.${sig}`, `${t}.x`, `${id}.${expires}.${"A".repeat(43)}`])
+  for (const bad of ["", id, `${id}.${expires}`, `${id}.${expires}.`, `${id}.${Number(expires) + DAY}.${sig}`, `${BOSS}.${expires}.${sig}`, `${id}.soon.${sig}`, `${t}.x`, `pat.${expires}.${sig}`, `${id}.${expires}.${"A".repeat(43)}`])
     await refused(bad, bad);
   assert.equal(await open(undefined), EXPIRED);
   assert.equal((await press(new Request(`${SITE}/api/auth/invite`, { method: "POST" }))).headers.get("location"), EXPIRED);
@@ -187,8 +202,10 @@ test("without the service key no link is signed", async () => {
 
 test("if Supabase fails, the link is not used up", async () => {
   const t = await emailed();
-  for (failing of ["/auth/v1/admin/generate_link", "/auth/v1/verify"])
-    assert.equal(await pressed(t), `${SITE}/login?error=session`, failing);
+  const retry = `${SITE}/login?error=retry`;
+  for (failing of ["/auth/v1/admin/users/", "/rest/v1/profiles", "/auth/v1/admin/generate_link", "/auth/v1/verify"])
+    assert.equal(await pressed(t), retry, failing);
+  for (failing of ["/auth/v1/admin/users/", "/rest/v1/profiles"]) assert.equal(await open(t), retry, failing);
   failing = null;
   assert.equal(await pressed(t), CHOOSE);
 });

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function InvitePage({ searchParams }: { searchParams: { t?: string | string[] } }) {
   const token = typeof searchParams.t === "string" ? searchParams.t : "";
   const invite = await readInvite(token);
-  if (!invite) redirect(await refusedInvitePath(token, createClient()));
+  if ("refused" in invite) redirect(await refusedInvitePath(token, invite.refused, createClient()));
 
   const first = firstName(invite.full_name);
   return (

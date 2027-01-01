@@ -103,4 +103,5 @@ test("a wrong password goes nowhere and says why", async () => {
 test("sent here by a link that no longer works, the page says so and what to do", async () => {
   const { text } = await signIn("/login?error=link", "wrong");
   assert.match(text, /That link has expired or was already used\. Ask your manager to resend it, or reset your password\./);
+  assert.match((await signIn("/login?error=retry", "wrong")).text, /Wait a minute, then open the link in your email again\./);
 });

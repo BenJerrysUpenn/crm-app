@@ -14,17 +14,17 @@ export async function POST(request: Request) {
   const supabase = createClient();
 
   const invite = await readInvite(token);
-  if (!invite) return go(await refusedInvitePath(token, supabase));
+  if ("refused" in invite) return go(await refusedInvitePath(token, invite.refused, supabase));
 
   const made = await oneTimeToken(invite.email);
   if ("error" in made) {
     console.error("invite sign-in: no token", made.error);
-    return go("/login?error=session");
+    return go("/login?error=retry");
   }
   const { error } = await supabase.auth.verifyOtp({ type: made.type, token_hash: made.token_hash });
   if (error) {
     console.error("invite sign-in: token refused", error.message);
-    return go("/login?error=session");
+    return go("/login?error=retry");
   }
   return go("/auth/set-password");
 }
